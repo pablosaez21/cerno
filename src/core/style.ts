@@ -169,6 +169,9 @@ export function styleTraits(decisions: (Decision & { attr?: StyleAttr })[]): Sty
     // Without variation between games the bootstrap has no spread: fall back to the binomial SE.
     const se = sd > 0 ? sd : Math.sqrt(P.v / Math.max(1, P.n) ** 2 + R.v / Math.max(1, R.n) ** 2);
     const zc = se > 0 ? controlled / se : 0;
+    const zP = z(P);
+    const zR = z(R);
+    const sameDirection = Math.sign(controlled) === Math.sign(zP) && Math.abs(zP) >= STYLE_TRAIT_Z;
     const r = (x: number, d = 4) => Math.round(x * 10 ** d) / 10 ** d;
     return {
       attribute,
@@ -177,11 +180,11 @@ export function styleTraits(decisions: (Decision & { attr?: StyleAttr })[]): Sty
       expected: r(P.e / Math.max(1, P.n)),
       expectedMinus400: r(P.eMinus / Math.max(1, P.n)),
       expectedPlus400: r(P.ePlus / Math.max(1, P.n)),
-      z: r(z(P), 2),
-      zOpponents: r(z(R), 2),
+      z: r(zP, 2),
+      zOpponents: r(zR, 2),
       zControlled: r(zc, 2),
       controlled: r(controlled),
-      trait: Math.abs(zc) >= STYLE_TRAIT_Z && Math.abs(z(R)) < STYLE_TRAIT_Z,
+      trait: Math.abs(zc) >= STYLE_TRAIT_Z && (Math.abs(zR) < STYLE_TRAIT_Z || sameDirection),
     };
   });
 }

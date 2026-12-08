@@ -3,6 +3,7 @@
 // `window.CernoApp`: start an analysis, follow its progress, open the result.
 import { DEFAULT_SETTINGS } from "@/core/analyze";
 import { IdbCache } from "@/core/browser";
+import { CARD_VERSION, cardFromFolio } from "@/core/card";
 import { buildFolioData, FOLIO_DATA_VERSION, ladderTargets, type FolioData, type FolioElo } from "@/core/folio-data";
 import { buildReport, type Report } from "@/core/report";
 import type { AnalyzedGame } from "@/core/analyze";
@@ -117,7 +118,11 @@ function loadScript(src: string): Promise<void> {
 export async function readStudy(): Promise<SavedStudy | undefined> {
   const cache = await IdbCache.open();
   const saved = await cache?.getMeta<SavedStudy>(FOLIO_KEY);
-  return saved && saved.version === FOLIO_DATA_VERSION ? saved : undefined;
+  if (!saved || saved.version !== FOLIO_DATA_VERSION) return undefined;
+  if (saved.data && (!saved.data.card || saved.data.card.version !== CARD_VERSION)) {
+    saved.data.card = cardFromFolio(saved.data);
+  }
+  return saved;
 }
 
 export async function bootFolio(base = "folio/"): Promise<void> {

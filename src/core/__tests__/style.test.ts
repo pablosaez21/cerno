@@ -54,4 +54,40 @@ describe("style traits", () => {
     expect(pawn.zControlled).toBeLessThan(-3);
     expect(pawn.trait).toBe(true);
   });
+
+  function buildSample(playerRate: number, oppRate: number): Decision[] {
+    const out: Decision[] = [];
+    for (let g = 0; g < 40; g++) {
+      for (let i = 0; i < 20; i++) {
+        const mover = i % 2 ? "opponent" : "player";
+        const idx = Math.floor(i / 2);
+        const rate = mover === "player" ? playerRate : oppRate;
+        const played = idx < rate * 10 ? "a2a3" : "g1f3";
+        const d = finishDecision({
+          gameId: `g${g}`, ply: i + 1, mover, color: "white", moveNumber: 20, phase: "middlegame", inScope: true, elo: 1800, eloOpp: 1800, fen, played,
+          engineBest: "g1f3", moves: ["g1f3", "a2a3"], inSet: [true, true], p: preds.map(() => [0.5, 0.5]), mass: Array(5).fill(1), win: [50, 50], winPosition: 50,
+        });
+        d.attr = styleAttr(fen, played, 20, preds);
+        out.push(d);
+      }
+    }
+    return out;
+  }
+
+  it("rejects an opponent-only anomaly when the player matches Maia", () => {
+    const pawn = styleTraits(buildSample(0.5, 0.1)).find((t) => t.attribute === "pawn_move")!;
+    expect(pawn.zOpponents).toBeLessThan(-3);
+    expect(pawn.z).toBeCloseTo(0, 6);
+    expect(pawn.zControlled).toBeGreaterThan(3);
+    expect(pawn.trait).toBe(false);
+  });
+
+  it("keeps a genuine player trait when both sides share a platform offset vs Maia", () => {
+    // Opponents already sit below Maia (0.3 vs 0.5 -> |zOpponents| > 3), and the player goes much further (0.0 vs 0.5).
+    const pawn = styleTraits(buildSample(0.0, 0.3)).find((t) => t.attribute === "pawn_move")!;
+    expect(pawn.zOpponents).toBeLessThan(-3);
+    expect(pawn.z).toBeLessThan(-3);
+    expect(pawn.zControlled).toBeLessThan(-3);
+    expect(pawn.trait).toBe(true);
+  });
 });
