@@ -1,7 +1,7 @@
-// Player card: the page before the preface. Who the player is on five style axes
-// (attack, trading, pieces, caution, pace) against players at their level / opponents,
-// a player type scored from the style traits, performance highlights vs opponents (A/B only),
-// and where the points go. No new statistic: every value comes from the report's profile.
+// Player card: the page before the preface. A pentagon against the opponents of the same
+// games: four performance axes (opening, tactics, endgame, strategy: the estimated gap with its
+// 95% interval) and one style axis (aggression), a player type scored from the style traits,
+// performance highlights (A/B only) and where the points go. No new statistic: every value comes from the report's profile.
 // The interface writes the words (public/folio/card.js); here are only data and rules.
 import type { AnalyzedGame } from "./analyze";
 import type { Category } from "./classify";
@@ -11,18 +11,25 @@ import { STYLE_TRAIT_Z, type StyleAttribute, type StyleTrait } from "./style";
 import type { Color, GameResult, Source, TimeClass } from "./types";
 
 /** Bump when the card's shape changes so saved studies can refresh it on load. */
-export const CARD_VERSION = 2;
+export const CARD_VERSION = 3;
 
-/** The five style axes of the pentagon, in drawing order (clockwise from the top). */
-export const CARD_AXES = ["attack", "trades", "pieces", "caution", "pace"] as const;
+/** The five axes of the pentagon, in drawing order (clockwise from the top). Táctica = forcing demand; Estrategia = quiet demand. */
+export const CARD_AXES = ["phase:opening", "demand:forcing", "phase:endgame", "aggression", "demand:quiet"] as const;
 export type CardAxisId = (typeof CARD_AXES)[number];
-export type StyleAxisId = Exclude<CardAxisId, "pace">;
+export type CardPerformanceAxisId = Exclude<CardAxisId, "aggression">;
+
+/** A performance vertex reaches the rim (or the centre) at this gap in Elo; the interval is clipped there. */
+export const CARD_ELO_RIM = 300;
+/** The aggression vertex reaches the rim (or the centre) at this controlled |z|. */
+export const CARD_Z_RIM = 6;
+/** Half-width of the aggression band in z units (95% interval). */
+const Z95 = 1.96;
 
 /** Performance classes surfaced in the card's prose and links when graded A or B. */
 export const CARD_PERFORMANCE_AXES = ["phase:opening", "phase:middlegame", "phase:endgame", "demand:forcing", "demand:quiet"] as const;
 export type CardPerformanceId = (typeof CARD_PERFORMANCE_AXES)[number];
 
-/** Style and pace axis thresholds: |z| >= 3 confirmed (step ±2), >= 2 suggestive (step ±1). */
+/** Aggression and pace thresholds: |z| >= 3 confirmed (step ±2), >= 2 suggestive (step ±1). */
 export const CARD_CONFIRMED_Z = STYLE_TRAIT_Z;
 export const CARD_SUGGESTIVE_Z = 2;
 /** Minimum games with clock data for the pace axis. */
@@ -32,7 +39,9 @@ export const CARD_MAIN_LOSS = 0.4;
 /** At most this many style traits in the sentence. */
 export const CARD_MAX_TRAITS = 3;
 
-export type CardAxisState = "confirmed" | "suggestive" | "neutral" | "insufficient" | "missing";
+/** confirmed = grade A or |z| >= 3; suggestive = grade B or |z| >= 2; unresolved = grade C (within noise, never "equal");
+ * neutral = aggression |z| < 2; insufficient = under the minimum sample; missing = not computed. */
+export type CardAxisState = "confirmed" | "suggestive" | "unresolved" | "neutral" | "insufficient" | "missing";
 
 export interface CardAxisDriver {
   /** StyleAttribute or PairedStat id (e.g. "pawn_move", "share_moves_under_1_5s"). */
@@ -50,17 +59,31 @@ export interface CardAxisDriver {
 
 export interface CardAxis {
   id: CardAxisId;
-  /** confirmed = |z| >= 3, suggestive = |z| >= 2, neutral = within noise, insufficient = not enough data, missing = not computed. */
+  kind: "performance" | "style";
   state: CardAxisState;
-  /** Outwards ("high") = more of this axis than level/opponents; inwards ("low") = less. */
+  /** Only when confirmed or suggestive. Outwards ("high") = better than the opponents (performance) or more aggressive (style). */
   direction?: "high" | "low";
-  /** Where the vertex sits: 0 on the reference line, ±1 for suggestive, ±2 for confirmed. */
-  step: -2 | -1 | 0 | 1 | 2;
-  /** Signed composite z-score along the axis (>0 = outwards/high, <0 = inwards/low). */
+  /** Where the vertex sits: 0 on the opponents' line, +1 at the rim, -1 at the centre (gap / CARD_ELO_RIM or z / CARD_Z_RIM, clipped). */
+  position: number;
+  /** The 95% interval on the same scale, clipped to [-1, 1]. Absent when insufficient or missing. */
+  band?: [number, number];
+  /** Performance: the class's gap vs the opponents (Elo), its 95% interval, grade, detectable gap and decisions. */
+  gap?: number;
+  ci95?: [number, number];
+  grade?: "A" | "B" | "C";
+  detectableGap?: number;
+  decisions?: number;
+  /** Style: signed composite z (>0 = more aggressive) and its top supporting metrics. */
   z?: number;
-  /** Top supporting metrics (sorted by |z|), for the tap explanation and numbers drawer. */
   drivers: CardAxisDriver[];
-  /** Games with data (used on pace when insufficient). */
+}
+
+/** Internal score of a style or clock composite. */
+interface AxisScore {
+  state: "confirmed" | "suggestive" | "neutral" | "insufficient" | "missing";
+  direction?: "high" | "low";
+  z?: number;
+  drivers: CardAxisDriver[];
   games?: number;
 }
 
@@ -83,18 +106,16 @@ export interface CardTrait {
 export type BoardPlayerTypeId = "attacker" | "simplifier" | "manoeuvrer" | "pawn_stormer" | "structural" | "cautious" | "active_king";
 export type PlayerTypeId = BoardPlayerTypeId | "instinctive" | "deliberate" | "balanced";
 
-/**
- * Disjoint partition of all 15 style attributes across the four board axes.
- * Sign +1 pulls the vertex outwards ("high"); -1 pulls it inwards ("low").
- */
-export const STYLE_AXIS_COMPONENTS: Record<StyleAxisId, readonly [StyleAttribute, 1 | -1][]> = {
-  attack: [["check", 1], ["advance", 1], ["king_side_pawn_move", 1]],
-  trades: [["equal_trade", 1], ["queen_trade", 1], ["capture", 1]],
-  pieces: [["knight_move", 1], ["bishop_move", 1], ["rook_move", 1], ["queen_move", 1], ["pawn_move", -1]],
-  caution: [["retreat", 1], ["castling", 1], ["to_attacked_square", -1], ["king_move", -1]],
-};
+/** Style attributes of the aggression axis; each pulls the vertex outwards when the player does more of it. */
+export const AGGRESSION_COMPONENTS: readonly [StyleAttribute, 1 | -1][] = [
+  ["check", 1],
+  ["capture", 1],
+  ["advance", 1],
+  ["to_attacked_square", 1],
+  ["king_side_pawn_move", 1],
+];
 
-/** Clock metrics for the pace axis. Sign +1 = faster than opponents (outwards). */
+/** Clock metrics for pace (sentence and type only). Sign +1 = faster than opponents. */
 export const PACE_AXIS_COMPONENTS: readonly [string, 1 | -1][] = [
   ["share_moves_under_1_5s", 1],
   ["time_per_move_opening", -1],
@@ -184,8 +205,8 @@ function isOpponentOnly(t: StyleTrait): boolean {
  * metrics: takes the strongest pull, damped by 0.5x of any opposing pull >= 2 so genuine
  * internal conflict settles near neutral while a dominant signal with a minor caveat survives.
  */
-function resolveAxisScore(entries: { signedZ: number; driver: CardAxisDriver }[], id: CardAxisId): CardAxis {
-  if (!entries.length) return { id, state: "missing", step: 0, drivers: [] };
+function resolveAxisScore(entries: { signedZ: number; driver: CardAxisDriver }[]): AxisScore {
+  if (!entries.length) return { state: "missing", drivers: [] };
   let pos = 0;
   let neg = 0;
   for (const e of entries) {
@@ -206,18 +227,17 @@ function resolveAxisScore(entries: { signedZ: number; driver: CardAxisDriver }[]
     const list = strong.length ? strong : matching;
     return [...list].sort((a, b) => Math.abs(b.signedZ) - Math.abs(a.signedZ)).slice(0, 3).map((e) => e.driver);
   };
-  if (abs >= CARD_CONFIRMED_Z) {
-    return { id, state: "confirmed", direction: dir, step: dir === "high" ? 2 : -2, z: r2(score), drivers: pickDrivers(true) };
-  }
-  if (abs >= CARD_SUGGESTIVE_Z) {
-    return { id, state: "suggestive", direction: dir, step: dir === "high" ? 1 : -1, z: r2(score), drivers: pickDrivers(true) };
-  }
-  return { id, state: "neutral", step: 0, z: r2(score), drivers: pickDrivers(false) };
+  if (abs >= CARD_CONFIRMED_Z) return { state: "confirmed", direction: dir, z: r2(score), drivers: pickDrivers(true) };
+  if (abs >= CARD_SUGGESTIVE_Z) return { state: "suggestive", direction: dir, z: r2(score), drivers: pickDrivers(true) };
+  return { state: "neutral", z: r2(score), drivers: pickDrivers(false) };
 }
 
-function styleAxis(id: StyleAxisId, byAttr: Map<StyleAttribute, StyleTrait>): CardAxis {
+const clip = (x: number) => Math.max(-1, Math.min(1, x));
+const r3 = (x: number) => Math.round(x * 1000) / 1000;
+
+function aggressionAxis(byAttr: Map<StyleAttribute, StyleTrait>): CardAxis {
   const entries: { signedZ: number; driver: CardAxisDriver }[] = [];
-  for (const [attr, sign] of STYLE_AXIS_COMPONENTS[id]) {
+  for (const [attr, sign] of AGGRESSION_COMPONENTS) {
     const t = byAttr.get(attr);
     if (!t) continue;
     const rawZ = isOpponentOnly(t) ? 0 : t.zControlled;
@@ -232,10 +252,40 @@ function styleAxis(id: StyleAxisId, byAttr: Map<StyleAttribute, StyleTrait>): Ca
       },
     });
   }
-  return resolveAxisScore(entries, id);
+  const s = resolveAxisScore(entries);
+  const axis: CardAxis = { id: "aggression", kind: "style", state: s.state, position: 0, drivers: s.drivers };
+  if (s.z === undefined) return axis;
+  axis.z = s.z;
+  if (s.direction) axis.direction = s.direction;
+  axis.position = r3(clip(s.z / CARD_Z_RIM));
+  axis.band = [r3(clip((s.z - Z95) / CARD_Z_RIM)), r3(clip((s.z + Z95) / CARD_Z_RIM))];
+  return axis;
 }
 
-function paceAxis(paired: PairedStat[]): CardAxis {
+function performanceAxis(id: CardPerformanceAxisId, c: ProfileClass | undefined): CardAxis {
+  if (!c) return { id, kind: "performance", state: "missing", position: 0, drivers: [] };
+  if (c.insufficient || c.gap === undefined || !c.ci95 || !c.grade) {
+    return { id, kind: "performance", state: "insufficient", position: 0, drivers: [], decisions: c.decisions };
+  }
+  const state = c.grade === "A" ? "confirmed" : c.grade === "B" ? "suggestive" : "unresolved";
+  const axis: CardAxis = {
+    id,
+    kind: "performance",
+    state,
+    position: r3(clip(c.gap / CARD_ELO_RIM)),
+    band: [r3(clip(c.ci95[0] / CARD_ELO_RIM)), r3(clip(c.ci95[1] / CARD_ELO_RIM))],
+    gap: c.gap,
+    ci95: c.ci95,
+    grade: c.grade,
+    detectableGap: c.detectableGap,
+    decisions: c.decisions,
+    drivers: [],
+  };
+  if (state !== "unresolved") axis.direction = c.gap >= 0 ? "high" : "low";
+  return axis;
+}
+
+function paceScore(paired: PairedStat[]): AxisScore {
   const byId = new Map(paired.map((x) => [x.id, x]));
   const entries: { signedZ: number; driver: CardAxisDriver }[] = [];
   let maxGames = 0;
@@ -249,8 +299,8 @@ function paceAxis(paired: PairedStat[]): CardAxis {
       driver: { id: metricId, more: p.mean >= 0, z: r2(p.z), mean: p.mean },
     });
   }
-  if (!entries.length) return { id: "pace", state: "insufficient", step: 0, drivers: [], games: maxGames };
-  return { ...resolveAxisScore(entries, "pace"), games: maxGames };
+  if (!entries.length) return { state: "insufficient", drivers: [], games: maxGames };
+  return { ...resolveAxisScore(entries), games: maxGames };
 }
 
 /** Classifies the player from confirmed style traits and pace; never returns undefined when style is present. */
@@ -310,14 +360,9 @@ function performanceHighlights(P: Profile): CardPerformance[] {
 
 function buildCardProfile(P: Profile): NonNullable<PlayerCard["profile"]> {
   const byAttr = new Map(P.style.map((t) => [t.attribute, t]));
-  const pace = paceAxis(P.clock?.paired ?? []);
-  const axes: CardAxis[] = [
-    styleAxis("attack", byAttr),
-    styleAxis("trades", byAttr),
-    styleAxis("pieces", byAttr),
-    styleAxis("caution", byAttr),
-    pace,
-  ];
+  const byClass = new Map<string, ProfileClass>([...P.classes, ...(P.combined ?? [])].map((c) => [c.id, c]));
+  const pace = paceScore(P.clock?.paired ?? []);
+  const axes: CardAxis[] = CARD_AXES.map((id) => (id === "aggression" ? aggressionAxis(byAttr) : performanceAxis(id, byClass.get(id))));
   const traits: CardTrait[] = P.style
     .filter(isEffectiveTrait)
     .map((t) => ({ attribute: t.attribute, more: t.controlled > 0, zControlled: t.zControlled }));

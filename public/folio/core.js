@@ -107,7 +107,7 @@
   F.themeTo = (theme) => {
     const h = document.documentElement;
     if (F.motionOK()) {
-      h.classList.add("theming"); void h.offsetWidth;
+      h.classList.add("theming");
       clearTimeout(F._themeT); F._themeT = setTimeout(() => h.classList.remove("theming"), 560);
     }
     F.set("theme", theme);

@@ -1,6 +1,21 @@
 /* Cerno-Folio. A chess book typeset in the browser.
  * Paper and ink, one red pencil. Radius 0. Hairlines. Motion: quiet, bookish. */
 
+/* The theme colours are typed so the theme switch can ease them once, on <html>, and every element follows
+ * through var() (see html.theming below). Untyped, they could not be transitioned at all. */
+@property --paper { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --paper-3 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --rule { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --rule-2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ink-2 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --ink-3 { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --red { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --red-wash { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --hatch { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --sq-light { syntax: "<color>"; inherits: true; initial-value: transparent; }
+
 /* The print book (#pv-book, export.js) declares the paper tokens itself: a PDF is always paper,
  * whatever theme the page is in, and the page never changes theme to print it. */
 :root, #pv-book {
@@ -811,7 +826,8 @@ html.rm .cell.s-a path { animation: none; stroke-dashoffset: 0; }
 /* footer tail: cerno, set in his moves; dissolves into the bottom edge */
 .tail { margin-top: 30px; }
 .tail-cap { font: italic 400 13px/1.4 var(--serif); color: var(--ink-3); }
-.tail-art { display: grid; gap: 14px; margin-top: 10px; padding-bottom: 6px; -webkit-mask-image: linear-gradient(to bottom, #000 18%, rgba(0,0,0,.35) 62%, transparent 100%); mask-image: linear-gradient(to bottom, #000 18%, rgba(0,0,0,.35) 62%, transparent 100%); }
+/* clip: the sifted moves fall up to 220px; unclipped they lengthened the page, a scrollbar appeared and the layout shifted */
+.tail-art { display: grid; gap: 14px; margin-top: 10px; padding-bottom: 6px; overflow: clip; -webkit-mask-image: linear-gradient(to bottom, #000 18%, rgba(0,0,0,.35) 62%, transparent 100%); mask-image: linear-gradient(to bottom, #000 18%, rgba(0,0,0,.35) 62%, transparent 100%); }
 .ascii { font: 400 12px/14px var(--mono); width: max-content; margin: 0; white-space: pre; color: var(--ink-2); user-select: none; cursor: crosshair; touch-action: manipulation; }
 .ascii .c { display: inline-block; vertical-align: top; width: 1ch; height: 14px; transition: transform 520ms var(--ease-out), opacity 300ms var(--ease-out); transition-delay: calc(var(--dl, 0ms) * .3); }
 .ascii .c.ink { color: var(--ink); }
@@ -945,14 +961,17 @@ html.mo .skel { animation: breathe 1.6s ease-in-out infinite alternate; }
 @keyframes breathe { to { opacity: .55; } }
 
 /* ---------- theme switch (paper ↔ night), after pdepablo.com ----------
- * html.theming lives ~0.5s: all colour properties ease in place. Ink and paper cross at mid-grey, so the
- * page dims and relights instead of showing two overlapping snapshots. Other transitions pause meanwhile. */
-html.theming, html.theming *, html.theming *::before, html.theming *::after {
-  transition-property: background-color, color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow, caret-color !important;
-  transition-duration: 480ms !important;
-  transition-timing-function: cubic-bezier(.45, 0, .25, 1) !important;
-  transition-delay: 0s !important;
+ * html.theming lives ~0.5s: the theme tokens ease in place on <html> and everything follows through var().
+ * Ink and paper cross at mid-grey, so the page dims and relights instead of showing two overlapping snapshots.
+ * Every other transition is off meanwhile: one transition per element (thousands, each firing events) made
+ * the switch stutter at ~12 fps. The few colours that are not tokens (the night print board, its frame)
+ * keep their own short transition. */
+html.theming {
+  transition: --paper, --paper-2, --paper-3, --rule, --rule-2, --ink, --ink-2, --ink-3, --red, --red-wash, --hatch, --sq-light;
+  transition-duration: 480ms; transition-timing-function: cubic-bezier(.45, 0, .25, 1);
 }
+html.theming body, html.theming body *, html.theming body *::before, html.theming body *::after { transition: none !important; }
+html.theming .cb-sq, html.theming .dia-board { transition: background-color 480ms cubic-bezier(.45, 0, .25, 1), box-shadow 480ms cubic-bezier(.45, 0, .25, 1) !important; }
 
 /* ---------- book icons (icons.js): ink mesh + one red pencil mark ---------- */
 .ico { width: 18px; height: 18px; flex: none; overflow: visible; display: block; }
@@ -1097,7 +1116,6 @@ dialog.xp::backdrop { background: oklch(0.21 0.012 260 / 0.35); }
 .pc-pent { display: block; width: 100%; max-width: 600px; height: auto; margin: 0 auto; overflow: visible; }
 .pc-pent text { font-family: var(--serif); fill: var(--ink); }
 .pc-pent .pc-lb { font-size: 25px; }
-.pc-pent .pc-st { font-size: 17px; font-style: italic; fill: var(--ink-2); }
 .pc-ax { cursor: pointer; outline: none; }
 .pc-ax .pc-hit { fill: transparent; transition: fill var(--dur-mod) var(--ease-out); }
 .pc-ax.pc-sel .pc-hit, .pc-ax:focus-visible .pc-hit { fill: var(--paper-2); }
@@ -1105,8 +1123,6 @@ dialog.xp::backdrop { background: oklch(0.21 0.012 260 / 0.35); }
 @media (hover: hover) { .pc-ax:hover .pc-hit { fill: var(--paper-2); } }
 .pc-ax.pc-sel .pc-lb { font-weight: 650; }
 .pc-ax.pc-none .pc-lb { fill: var(--ink-3); font-style: italic; }
-.pc-ax.pc-conf .pc-st, .pc-ax.pc-weak .pc-st { fill: var(--red); }
-.pc-ax.pc-sugg .pc-st { fill: var(--ink); }
 .pc-outer { fill: none; stroke: var(--ink); stroke-width: 1.6; }
 .pc-spoke { stroke: var(--rule); stroke-width: 1; }
 .pc-riv { fill: none; stroke: var(--ink-2); stroke-width: 1.3; stroke-dasharray: 3 4; }
@@ -1117,6 +1133,9 @@ dialog.xp::backdrop { background: oklch(0.21 0.012 260 / 0.35); }
 .pc-v.pc-a { fill: var(--ink); }
 .pc-v.pc-b { fill: var(--paper); stroke: var(--ink); stroke-width: 2.4; }
 .pc-v.pc-n { fill: var(--paper); stroke: var(--ink-3); stroke-width: 1.4; }
+.pc-v.pc-c { fill: var(--ink-2); }
+.pc-band { stroke: var(--ink); stroke-opacity: .16; stroke-width: 12; stroke-linecap: round; }
+.pc-key .pc-band { stroke-width: 7; }
 .pc-pen { fill: none; stroke: var(--red); stroke-width: 1.7; stroke-linecap: round; }
 .pc-tap { margin-top: 10px; font-size: 18px; line-height: 1.45; min-height: 3em; }
 .pc-tap .pc-def { display: block; margin-top: 4px; font-size: 15px; color: var(--ink-2); }
@@ -1131,5 +1150,5 @@ dialog.xp::backdrop { background: oklch(0.21 0.012 260 / 0.35); }
   .pc-elo { font-size: 64px; }
   .pc-type h1 { font-size: 40px; }
   .pc-sent { font-size: 18px; }
-  .pc-pent .pc-lb { font-size: 31px; } .pc-pent .pc-st { font-size: 23px; } .pc-pent .pc-rivl { font-size: 21px; }
+  .pc-pent .pc-lb { font-size: 31px; } .pc-pent .pc-rivl { font-size: 21px; }
 }

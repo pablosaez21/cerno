@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AnalyzedGame } from "../analyze";
-import { CARD_AXES, CARD_VERSION, cardFromFolio, classifyPlayerType, playerCard, STYLE_AXIS_COMPONENTS } from "../card";
+import { AGGRESSION_COMPONENTS, CARD_AXES, CARD_VERSION, cardFromFolio, classifyPlayerType, playerCard } from "../card";
 import type { Report } from "../report";
 import { STYLE_ATTRIBUTES, type StyleAttribute, type StyleTrait } from "../style";
 
@@ -82,33 +82,45 @@ describe("player card", () => {
     expect(playerCard(report(undefined, 0.35), games).mainLoss).toBeUndefined();
   });
 
-  it("partitions all 15 style attributes disjointly across the four board axes", () => {
-    const seen = Object.values(STYLE_AXIS_COMPONENTS).flat().map(([attr]) => attr);
-    expect(new Set(seen).size).toBe(STYLE_ATTRIBUTES.length);
-    expect(seen).toHaveLength(STYLE_ATTRIBUTES.length);
-    for (const a of STYLE_ATTRIBUTES) expect(seen).toContain(a);
-  });
-
-  it("builds a five-axis style pentagon with confirmed, suggestive, neutral and insufficient states", () => {
-    const style = allNeutralStyle([
-      trait("check", 0.03, 3.6), // attack: confirmed high (+2)
-      trait("equal_trade", -0.02, -2.4, { trait: false }), // trades: suggestive low (-1)
-      trait("pawn_move", -0.05, -3.8), // pieces: confirmed high (+2)
-      trait("knight_move", 0.03, 3.4), // pieces: reinforces high
-      trait("retreat", 0.01, 0.8, { trait: false }), // caution: neutral (0)
-    ]);
-    const c = playerCard(report({ style, clock: { paired: [], classes: [] } }), games);
+  it("draws four performance axes at the estimated gap with its interval, and aggression from style", () => {
+    const style = allNeutralStyle([trait("check", 0.03, 3.6), trait("pawn_move", -0.05, -3.8)]);
+    const c = playerCard(report({
+      style,
+      classes: [
+        graded("phase:opening", 180, "A"),
+        graded("phase:middlegame", -25, "C"),
+        graded("phase:endgame", -60, "C"),
+        cls("demand:forcing", { insufficient: true, decisions: 90 }),
+      ] as never,
+      combined: [graded("demand:quiet", -286, "B")] as never,
+    }), games);
     const axes = c.profile!.axes;
     expect(axes.map((a) => a.id)).toEqual([...CARD_AXES]);
-    expect(axes.map((a) => [a.state, a.step, a.direction])).toEqual([
-      ["confirmed", 2, "high"],
-      ["suggestive", -1, "low"],
-      ["confirmed", 2, "high"],
-      ["neutral", 0, undefined],
-      ["insufficient", 0, undefined],
+    expect(axes.map((a) => [a.id, a.kind, a.state, a.direction, a.position, a.band])).toEqual([
+      ["phase:opening", "performance", "confirmed", "high", 0.6, [0.1, 1]],
+      ["demand:forcing", "performance", "insufficient", undefined, 0, undefined],
+      // Grade C still shows where the estimate sits, with no direction word.
+      ["phase:endgame", "performance", "unresolved", undefined, -0.2, [-0.7, 0.3]],
+      ["aggression", "style", "confirmed", "high", 0.6, [0.273, 0.927]],
+      ["demand:quiet", "performance", "suggestive", "low", -0.953, [-1, -0.453]],
     ]);
-    // Pieces carries both supporting drivers, strongest first.
-    expect(axes[2].drivers.map((d) => `${d.id}:${d.more}`)).toEqual(["pawn_move:false", "knight_move:true"]);
+    expect(axes[0]).toMatchObject({ gap: 180, ci95: [30, 330], grade: "A", detectableGap: 230, decisions: 600 });
+    expect(axes[3].drivers.map((d) => `${d.id}:${d.more}`)).toEqual(["check:true"]);
+  });
+
+  it("marks performance axes missing when the class was not computed", () => {
+    const axes = playerCard(report({ style: allNeutralStyle() }), games).profile!.axes;
+    expect(axes.filter((a) => a.kind === "performance").every((a) => a.state === "missing" && a.position === 0 && !a.band)).toBe(true);
+    expect(axes.find((a) => a.id === "aggression")).toMatchObject({ state: "neutral", position: 0, band: [-0.327, 0.327] });
+  });
+
+  it("builds aggression from checks, captures, advances, attacked squares and king-side pawn pushes", () => {
+    expect(AGGRESSION_COMPONENTS.map(([a, sign]) => `${a}:${sign}`)).toEqual([
+      "check:1", "capture:1", "advance:1", "to_attacked_square:1", "king_side_pawn_move:1",
+    ]);
+    const restrained = playerCard(report({ style: allNeutralStyle([trait("advance", -0.02, -2.5, { trait: false })]) }), games)
+      .profile!.axes.find((a) => a.id === "aggression")!;
+    expect(restrained).toMatchObject({ state: "suggestive", direction: "low", position: -0.417 });
   });
 
   it("classifies a pawn-light knight-heavy player as manoeuvrer instead of no clear type", () => {
@@ -119,8 +131,6 @@ describe("player card", () => {
     const c = playerCard(report({ style }), games);
     expect(c.profile!.type).toBe("manoeuvrer");
     expect(c.profile!.traits.map((t) => `${t.attribute}:${t.more}`)).toEqual(["pawn_move:false", "knight_move:true"]);
-    const pieces = c.profile!.axes.find((a) => a.id === "pieces")!;
-    expect(pieces).toMatchObject({ state: "confirmed", direction: "high", step: 2 });
   });
 
   it("assigns a clear board archetype to every single one of the 30 possible confirmed traits", () => {
@@ -148,21 +158,15 @@ describe("player card", () => {
     expect(c.profile!.traits.map((t) => `${t.attribute}:${t.more}`)).toEqual(["pawn_move:false", "knight_move:true", "equal_trade:false"]);
   });
 
-  it("damps opposing signals inside an axis: deadlock settles to neutral, strong signal softens to suggestive", () => {
-    // Deadlock on caution: castling (+3.4) vs to_attacked_square (+3.2 -> signed -3.2) -> score 3.4 - 1.6 = 1.8 (neutral).
-    const deadlock = playerCard(report({
-      style: allNeutralStyle([trait("castling", 0.03, 3.4), trait("to_attacked_square", 0.03, 3.2)]),
-    }), games).profile!.axes.find((a) => a.id === "caution")!;
-    expect(deadlock.state).toBe("neutral");
-    expect(deadlock.step).toBe(0);
-
-    // Dominant with minor caveat on pieces: pawn_move (-4.0 -> +4.0) vs queen_move (-2.2) -> 4.0 - 1.1 = 2.9 (suggestive).
-    const softened = playerCard(report({
-      style: allNeutralStyle([trait("pawn_move", -0.05, -4.0), trait("queen_move", -0.02, -2.2, { trait: false })]),
-    }), games).profile!.axes.find((a) => a.id === "pieces")!;
-    expect(softened.state).toBe("suggestive");
-    expect(softened.step).toBe(1);
-    expect(softened.direction).toBe("high");
+  it("damps opposing signals inside the aggression axis: deadlock settles to neutral, strong signal softens to suggestive", () => {
+    const aggression = (style: StyleTrait[]) => playerCard(report({ style: allNeutralStyle(style) }), games).profile!.axes.find((a) => a.id === "aggression")!;
+    // Deadlock: check (+3.4) vs capture (-3.2) -> score 3.4 - 1.6 = 1.8 (neutral).
+    const deadlock = aggression([trait("check", 0.03, 3.4), trait("capture", -0.03, -3.2)]);
+    expect(deadlock).toMatchObject({ state: "neutral", z: 1.8, position: 0.3 });
+    expect(deadlock.direction).toBeUndefined();
+    // Dominant with a minor caveat: advance (+4.0) vs to_attacked_square (-2.2) -> 4.0 - 1.1 = 2.9 (suggestive).
+    expect(aggression([trait("advance", 0.05, 4.0), trait("to_attacked_square", -0.02, -2.2, { trait: false })]))
+      .toMatchObject({ state: "suggestive", direction: "high", z: 2.9 });
   });
 
   it("ignores opponent-only style anomalies while keeping genuine traits under a shared platform offset", () => {
@@ -173,8 +177,7 @@ describe("player card", () => {
       trait("pawn_move", -0.05, -4.2, { z: -8.0, zOpponents: -3.5, trait: false }),
     ]);
     const p = playerCard(report({ style }), games).profile!;
-    expect(p.axes.find((a) => a.id === "attack")!.state).toBe("neutral");
-    expect(p.axes.find((a) => a.id === "pieces")!).toMatchObject({ state: "confirmed", direction: "high", step: 2 });
+    expect(p.axes.find((a) => a.id === "aggression")!).toMatchObject({ state: "neutral", z: 0 });
     expect(p.traits.map((t) => t.attribute)).toEqual(["pawn_move"]);
     expect(p.type).toBe("manoeuvrer");
   });
@@ -186,7 +189,6 @@ describe("player card", () => {
     }), games).profile!;
     expect(fast.pace).toBe("faster");
     expect(fast.type).toBe("instinctive");
-    expect(fast.axes.find((a) => a.id === "pace")).toMatchObject({ state: "confirmed", direction: "high", step: 2 });
 
     // Slower middlegame time per move (positive time_per_move_middlegame -> slower -> low / inwards).
     const slow = playerCard(report({
@@ -195,16 +197,14 @@ describe("player card", () => {
     }), games).profile!;
     expect(slow.pace).toBe("slower");
     expect(slow.type).toBe("deliberate");
-    expect(slow.axes.find((a) => a.id === "pace")).toMatchObject({ state: "confirmed", direction: "low", step: -2 });
 
-    // Mild pace (|z| = 2.4): suggestive on the pentagon, balanced overall type, pace not confirmed.
+    // Mild pace (|z| = 2.4): balanced overall type, pace not confirmed.
     const mild = playerCard(report({
       style: allNeutralStyle(),
       clock: { paired: [paired("time_per_move_middlegame", -1.5, -2.4)], classes: [] },
     }), games).profile!;
     expect(mild.pace).toBeUndefined();
     expect(mild.type).toBe("balanced");
-    expect(mild.axes.find((a) => a.id === "pace")).toMatchObject({ state: "suggestive", direction: "high", step: 1 });
   });
 
   it("calls a measured style with no trait balanced, and leaves type out when neither style nor pace exists", () => {
@@ -230,7 +230,7 @@ describe("player card", () => {
     ]);
   });
 
-  it("rebuilds the same v2 player card from saved FolioData via cardFromFolio", () => {
+  it("rebuilds the same v3 player card from saved FolioData via cardFromFolio", () => {
     const r = report({
       style: allNeutralStyle([trait("pawn_move", -0.05, -3.8), trait("knight_move", 0.03, 3.4)]),
       classes: [graded("phase:endgame", -286, "B")] as never,
