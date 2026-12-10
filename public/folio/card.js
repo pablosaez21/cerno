@@ -1,5 +1,5 @@
-/* Cerno: the player card (#/card), the page before the preface. Rating, type of player, a
- * summary sentence and the pentagon against the opponents: opening, tactics, endgame and
+/* Cerno: the player card (#/card), the page before the preface. Rating, type of player (the
+ * area that stands out from the player's own level × aggression), strengths, costs and quirks and the pentagon against the opponents: opening, tactics, endgame and
  * strategy (estimated gap with its 95% band) and aggression (style). Everything comes from
  * D.card (src/core/card.ts); this file only writes the words. Words like "better" or "worse"
  * appear only for grade A or B (|z| >= 2 on aggression); the drawing shows the estimate. */
@@ -13,7 +13,7 @@
     en: {
       capture: ["capture more", "capture less"], check: ["give more checks", "give fewer checks"], pawn_move: ["move your pawns more", "move your pawns less"],
       equal_trade: ["trade pieces more", "trade pieces less"], queen_trade: ["trade queens more", "trade queens less"], castling: ["castle more", "castle less"],
-      king_move: ["move your king more", "move your king less"], knight_move: ["lean on your knights", "use your knights less"], bishop_move: ["lean on your bishops", "use your bishops less"],
+      king_move: ["move your king more", "move your king less"], knight_move: ["lean on your knights more", "use your knights less"], bishop_move: ["lean on your bishops more", "use your bishops less"],
       rook_move: ["move your rooks more", "move your rooks less"], queen_move: ["move your queen more", "move your queen less"], retreat: ["retreat more", "retreat less"],
       advance: ["push your pieces forward more", "push your pieces forward less"], to_attacked_square: ["put pieces on attacked squares more", "put pieces on attacked squares less"],
       king_side_pawn_move: ["push the pawns in front of your king more", "push the pawns in front of your king less"],
@@ -27,31 +27,27 @@
       king_side_pawn_move: ["empujas más los peones de tu enroque", "empujas menos los peones de tu enroque"],
     },
   };
+  /* The type: the area that stands out from the player's own level × aggression. [name, motto] per temper. */
   const TYPE = {
     en: {
-      attacker: ["Attacker", "You go for the king: checks, advances and forcing moves."],
-      simplifier: ["Simplifier", "You trade pieces to reach simpler positions."],
-      manoeuvrer: ["Manoeuvrer", "You lean on your pieces and relocate rather than pushing pawns or forcing trades."],
-      pawn_stormer: ["Pawn stormer", "You push the pawns on your king’s side to open lines."],
-      structural: ["Structural", "You play through your pawns and the structure."],
-      cautious: ["Cautious", "Safety first: you avoid exposing yourself and favour controlled positions."],
-      active_king: ["Active king", "You use your king as an active piece in the fight."],
-      instinctive: ["Instinctive", "Your moves match players at your level, but you play them faster than your opponents."],
-      deliberate: ["Deliberate", "Your moves match players at your level, taking more time per decision than your opponents."],
-      balanced: ["Balanced", "You choose like players at your level; nothing pulls strongly to one side."],
+      "phase:opening": { aggressive: ["Gambiteer", "You come out of the opening with a knife between your teeth."], even: ["Theorist", "The first moves are your turf."], restrained: ["Berlin Wall", "A rock-solid opening, then you wait for them to crack."] },
+      "demand:forcing": { aggressive: ["Attacker", "If there’s blood on the board, you smell it."], even: ["Calculator", "Checks and captures on the board? You do the maths better."], restrained: ["Counterpuncher", "You let them come and catch them on the break."] },
+      "phase:endgame": { aggressive: ["Finisher", "You reach the endgame and you don’t forgive."], even: ["Technician", "When the pieces come off, your best chess comes out."], restrained: ["Grinder", "Endless patience: you squeeze them in the endgame."] },
+      "demand:quiet": { aggressive: ["Dynamo", "You improve your pieces, then you go all in."], even: ["Positional player", "No checks or captures in sight? You know what to do."], restrained: ["Boa constrictor", "You squeeze slowly until they can’t breathe."] },
+      none: { aggressive: ["Brawler", "Whatever the phase, you’re looking for a fight."], even: ["All-rounder", "Your whole game moves as one."], restrained: ["Rock", "No phase stands out, and you don’t stick your neck out."] },
     },
     es: {
-      attacker: ["Atacante", "Vas a por el rey: jaques, avances y jugadas que obligan."],
-      simplifier: ["Simplificador", "Cambias piezas para llegar a posiciones más sencillas."],
-      manoeuvrer: ["Maniobrero", "Te apoyas en las piezas y recolocas antes que empujar peones o forzar cambios."],
-      pawn_stormer: ["Lanzapeones", "Empujas los peones del lado de tu rey para abrir líneas."],
-      structural: ["Estructural", "Juegas con los peones y la estructura antes que con las piezas."],
-      cautious: ["Prudente", "Primero la seguridad: evitas exponerte y buscas posiciones controladas."],
-      active_king: ["Rey activo", "Usas el rey como una pieza más en la lucha."],
-      instinctive: ["Intuitivo", "En el tablero eliges como tu nivel, pero juegas más rápido que tus rivales."],
-      deliberate: ["Reflexivo", "En el tablero eliges como tu nivel, pensando cada jugada más que tus rivales."],
-      balanced: ["Equilibrado", "Eliges como los jugadores de tu nivel; nada se dispara hacia un extremo."],
+      "phase:opening": { aggressive: ["Gambitero", "Sales de la apertura con el cuchillo entre los dientes."], even: ["Teórico", "Las primeras jugadas son tu terreno."], restrained: ["Muro de Berlín", "Apertura de hormigón y a esperar a que el otro se rompa."] },
+      "demand:forcing": { aggressive: ["Atacante", "Si hay sangre en el tablero, la hueles."], even: ["Calculador", "¿Jaques y capturas a la vista? Tú echas mejor las cuentas."], restrained: ["Contragolpeador", "Dejas que vengan y los cazas a la contra."] },
+      "phase:endgame": { aggressive: ["Rematador", "Llegas al final y no perdonas."], even: ["Técnico", "Cuando se van las piezas, sale tu mejor ajedrez."], restrained: ["Triturador", "Paciencia infinita: a tus rivales los exprimes en el final."] },
+      "demand:quiet": { aggressive: ["Dinámico", "Mejoras las piezas y luego vas a por todas."], even: ["Posicional", "¿Ni jaques ni capturas a la vista? Tú sabes qué hacer."], restrained: ["Boa constrictor", "Aprietas despacio hasta que no pueden ni respirar."] },
+      none: { aggressive: ["Pendenciero", "Sea la fase que sea, tú vas buscando pelea."], even: ["Universal", "Todo tu juego va en bloque."], restrained: ["Roca", "Ninguna fase destaca y tú no te expones."] },
     },
+  };
+  /* Area names inside "in X you play … than the rest of your game". */
+  const IN_AREA = {
+    en: { "phase:opening": "the opening", "demand:forcing": "tactics", "phase:endgame": "the endgame", "demand:quiet": "strategy" },
+    es: { "phase:opening": "la apertura", "demand:forcing": "la táctica", "phase:endgame": "los finales", "demand:quiet": "la estrategia" },
   };
   /* [label, definition, highConfirmed, highSuggestive, lowConfirmed, lowSuggestive, highA, highB, lowA, lowB] */
   const AXIS = {
@@ -87,12 +83,24 @@
     "pc.w.neutral": "like your opponents", "pc.w.unresolved": "within noise", "pc.w.insufficient": "not enough data", "pc.w.missing": "not computed",
     "pc.ref": "Your opponents", "pc.refTip": "The players you faced in these games. Where your line leaves the area you play better than them, and where it stays inside, worse. On aggression, leaving the area means attacking more than them.",
     "pc.key.band": "Margin of error", "pc.key.a": "Confirmed", "pc.key.b": "Looks so",
-    "pc.traits": (p) => `Compared with players at your level, you ${p.list}.`,
-    "pc.pace.faster": "You also play faster than your opponents.", "pc.pace.slower": "You also play slower than your opponents.",
-    "pc.weakA": (p) => `you play worse than your opponents in ${p.list}`, "pc.weakB": (p) => `everything points to you playing worse than your opponents in ${p.list}`,
-    "pc.strongA": (p) => `in ${p.list} you are better than them`, "pc.strongB": (p) => `in ${p.list} you seem to be better than them`,
-    "pc.though": (p) => `Although ${p.weak}, ${p.strong}.`,
-    "pc.loss": (p) => `What costs you most is ${p.area}: ${p.share} of what you lose.`,
+    "pc.why.up": (p) => `In ${p.area} you play ${p.gap} Elo above the rest of your game`,
+    "pc.why.none": "With these games, no part of your game separates from the rest beyond noise",
+    "pc.why.aggA": "you attack more than your opponents", "pc.why.aggB": "you seem to attack more than your opponents",
+    "pc.why.resA": "you play more restrained chess than your opponents", "pc.why.resB": "you seem to play more restrained chess than your opponents",
+    "pc.why.and": (p) => `${p.a}, and ${p.b}.`, "pc.why.only": (p) => `${p.a}.`,
+    "pc.shapeNum": (p) => `${p.area}: ${p.gap} Elo vs the rest of your game (${p.lo} to ${p.hi}), grade ${p.grade}`,
+    "pc.shapeFoot": (p) => `Smallest difference these games can detect: ${p.det} Elo. Against your own overall level, with your opponents in the same games as control (Maia-3 reference: Lichess blitz players, not you).`,
+    "pc.shapeOld": "Study saved before this measure: the margin is wider than in a new analysis.",
+    "pc.strong": "Bragging rights", "pc.weak": "Where it hurts", "pc.habits": "Your quirks",
+    "pc.habitList": (p) => `You ${p.list} than your opponents.`,
+    "pc.w.shape": (p) => `In ${p.area} you play ${p.gap} Elo below the rest of your game.`,
+    "pc.s.perfA": (p) => `${p.area}: you outplay your opponents by ${p.gap} Elo.`,
+    "pc.s.perfB": (p) => `${p.area}: looks like ${p.gap} Elo above your opponents, but it needs more games to sign off.`,
+    "pc.s.fast": "Speed: you play faster than your opponents, no hanging about.",
+    "pc.w.perfA": (p) => `${p.area}: your opponents get ${p.gap} Elo on you.`,
+    "pc.w.perfB": (p) => `${p.area}: looks like they get ${p.gap} Elo on you, but it needs more games to sign off.`,
+    "pc.w.loss": (p) => `${p.share} of what you lose goes on ${p.area}.`,
+    "pc.w.lossAnd": (p) => `And ${p.share} of what you lose goes on ${p.area}.`,
     "pc.tap.A": (p) => `${p.clause}${p.why}.`,
     "pc.tap.B": (p) => `${p.clause}${p.why}, though it is not certain yet.`,
     "pc.tap.N0": "On this axis you choose like your opponents.",
@@ -118,12 +126,24 @@
     "pc.w.neutral": "como tus rivales", "pc.w.unresolved": "dentro del ruido", "pc.w.insufficient": "sin datos aún", "pc.w.missing": "sin calcular",
     "pc.ref": "Tus rivales", "pc.refTip": "Los jugadores contra los que has jugado estas partidas. Donde tu línea sale de la zona juegas mejor que ellos, y donde se queda dentro, peor. En agresividad, salir de la zona es atacar más que ellos.",
     "pc.key.band": "Margen de error", "pc.key.a": "Seguro", "pc.key.b": "Parece",
-    "pc.traits": (p) => `Frente a los jugadores de tu nivel, ${p.list}.`,
-    "pc.pace.faster": "Y juegas más rápido que tus rivales.", "pc.pace.slower": "Y juegas más despacio que tus rivales.",
-    "pc.weakA": (p) => `juegas peor que tus rivales en ${p.list}`, "pc.weakB": (p) => `todo apunta a que juegas peor que tus rivales en ${p.list}`,
-    "pc.strongA": (p) => `en ${p.list} eres mejor que ellos`, "pc.strongB": (p) => `en ${p.list} parece que eres mejor que ellos`,
-    "pc.though": (p) => `Aunque ${p.weak}, ${p.strong}.`,
-    "pc.loss": (p) => `Lo que más te cuesta es ${p.area}: el ${p.share} de lo que pierdes.`,
+    "pc.why.up": (p) => `En ${p.area} juegas ${p.gap} Elo por encima del resto de tu juego`,
+    "pc.why.none": "Con estas partidas, ninguna parte de tu juego se separa del resto más allá del ruido",
+    "pc.why.aggA": "atacas más que tus rivales", "pc.why.aggB": "apunta a que atacas más que tus rivales",
+    "pc.why.resA": "juegas más contenido que tus rivales", "pc.why.resB": "apunta a que juegas más contenido que tus rivales",
+    "pc.why.and": (p) => `${p.a}, y ${p.b}.`, "pc.why.only": (p) => `${p.a}.`,
+    "pc.shapeNum": (p) => `${p.area}: ${p.gap} Elo frente al resto de tu juego (de ${p.lo} a ${p.hi}), nota ${p.grade}`,
+    "pc.shapeFoot": (p) => `Diferencia más pequeña que estas partidas pueden detectar: ${p.det} Elo. Frente a tu propio nivel, con tus rivales de estas mismas partidas como control (referencia Maia-3: jugadores de blitz de Lichess, no tú).`,
+    "pc.shapeOld": "Estudio guardado antes de esta medida: el margen es más ancho que en un análisis nuevo.",
+    "pc.strong": "Donde sacas pecho", "pc.weak": "Por donde haces agua", "pc.habits": "Tus manías",
+    "pc.habitList": (p) => `${p.list} que tus rivales.`,
+    "pc.w.shape": (p) => `En ${p.area} juegas ${p.gap} Elo por debajo del resto de tu juego.`,
+    "pc.s.perfA": (p) => `${p.area}: les sacas ${p.gap} Elo a tus rivales.`,
+    "pc.s.perfB": (p) => `${p.area}: apunta a que les sacas ${p.gap} Elo a tus rivales, pero faltan partidas para firmarlo.`,
+    "pc.s.fast": "La velocidad: juegas más rápido que tus rivales, sin darle vueltas.",
+    "pc.w.perfA": (p) => `${p.area}: tus rivales te sacan ${p.gap} Elo.`,
+    "pc.w.perfB": (p) => `${p.area}: apunta a que tus rivales te sacan ${p.gap} Elo, pero faltan partidas para firmarlo.`,
+    "pc.w.loss": (p) => `${p.area} se zampa el ${p.share} de lo que pierdes.`,
+    "pc.w.lossAnd": (p) => `Y encima, ${p.area} se zampa el ${p.share} de lo que pierdes.`,
     "pc.tap.A": (p) => `${p.clause}${p.why}.`,
     "pc.tap.B": (p) => `${p.clause}${p.why}, aunque aún no es seguro.`,
     "pc.tap.N0": "En este eje eliges como tus rivales.",
@@ -173,26 +193,45 @@
     return `${driverPhrase(d)}: ${vs}(z = ${sign(d.z, 1)})`;
   }
 
-  /* ---------- the sentence: rules over the card's data ---------- */
+  /* ---------- the type block: the type from the pentagon, why, then strengths, costs and quirks, each only with evidence ---------- */
+  const traitWord = (x) => (TRAIT[L()][x.attribute] || [x.attribute, x.attribute])[x.more ? 0 : 1];
+  const temperOf = (ty) => ty.temper || "even";
+  F.cardType = (c) => {
+    const p = c.profile, ty = p && p.type;
+    if (!ty) return null;
+    const row = (TYPE[L()][ty.specialty] || TYPE[L()].none)[temperOf(ty)];
+    const shapes = p.shape || [];
+    const top = shapes.find((x) => x.id === ty.specialty);
+    const a = top ? t("pc.why.up", { area: IN_AREA[L()][top.id], gap: n(Math.round(top.shape), 0) }) : t("pc.why.none");
+    const agg = (p.axes || []).find((x) => x.id === "aggression");
+    const b = ty.temper && agg ? t(ty.temper === "aggressive" ? (agg.state === "confirmed" ? "pc.why.aggA" : "pc.why.aggB") : (agg.state === "confirmed" ? "pc.why.resA" : "pc.why.resB")) : "";
+    const tested = shapes.filter((x) => x.state !== "insufficient");
+    const nums = tested.map((x) => t("pc.shapeNum", { area: cap(IN_AREA[L()][x.id]), gap: elo(x.shape), lo: elo(x.ci95[0]), hi: elo(x.ci95[1]), grade: x.grade }));
+    const dets = tested.map((x) => x.detectableShape || 0);
+    const det = dets.length ? (Math.min(...dets) === Math.max(...dets) ? n(dets[0], 0) : `${n(Math.min(...dets), 0)}–${n(Math.max(...dets), 0)}`) : "";
+    const old = tested.some((x) => x.method === "independent");
+    return { name: row[0], motto: row[1], why: t(b ? "pc.why.and" : "pc.why.only", { a, b }), nums, foot: t("pc.shapeFoot", { det }) + (old ? " " + t("pc.shapeOld") : "") };
+  };
   F.cardSentence = (c) => {
-    const out = [];
-    const p = c.profile;
-    if (p) {
-      const traits = p.traits || [];
-      if (traits.length) {
-        out.push(t("pc.traits", { list: list(traits.map((x) => (TRAIT[L()][x.attribute] || [x.attribute, x.attribute])[x.more ? 0 : 1])) }));
-        if (p.pace) out.push(t("pc.pace." + p.pace));
-      }
-      const perf = p.performance || [];
-      const pick = (state, dir) => perf.filter((x) => x.state === state && x.direction === dir).map((x) => PERF[L()][x.id]).filter(Boolean);
-      const wA = pick("confirmed", "weaker"), wB = pick("suggestive", "weaker"), sA = pick("confirmed", "stronger"), sB = pick("suggestive", "stronger");
-      const weak = wA.length ? t("pc.weakA", { list: list(wA) }) : wB.length ? t("pc.weakB", { list: list(wB) }) : "";
-      const strong = sA.length ? t("pc.strongA", { list: list(sA) }) : sB.length ? t("pc.strongB", { list: list(sB) }) : "";
-      if (weak && strong) out.push(t("pc.though", { weak, strong }));
-      else if (weak || strong) out.push(cap(weak || strong.replace(es() ? " ellos" : " them", es() ? " tus rivales" : " your opponents")) + ".");
+    const p = c.profile, out = { strong: [], weak: [], habits: "" };
+    const lossLine = (first) => t(first ? "pc.w.loss" : "pc.w.lossAnd", { area: (first && es() ? cap : (x) => x)(t("loss." + c.mainLoss.area)), share: F.pct(c.mainLoss.share) });
+    if (!p) { if (c.mainLoss) out.weak.push(lossLine(true)); return out; }
+    const traits = (p.traits || []).slice(0, 2);
+    if (traits.length) out.habits = t("pc.habitList", { list: (es() ? cap : (x) => x)(list(traits.map(traitWord))) });
+    const perf = [...(p.performance || [])].sort((a, b) => (a.state === b.state ? Math.abs(b.gap) - Math.abs(a.gap) : a.state === "confirmed" ? -1 : 1));
+    for (const x of perf.filter((x) => x.direction === "stronger").slice(0, 2)) {
+      out.strong.push(t(x.state === "confirmed" ? "pc.s.perfA" : "pc.s.perfB", { area: cap(PERF[L()][x.id]), gap: n(Math.round(x.gap), 0) }));
     }
-    if (c.mainLoss) out.push(t("pc.loss", { area: t("loss." + c.mainLoss.area), share: F.pct(c.mainLoss.share) }));
-    return out.join(" ");
+    if (p.pace === "faster" && out.strong.length < 2) out.strong.push(t("pc.s.fast"));
+    const weak = perf.find((x) => x.direction === "weaker");
+    if (weak) out.weak.push(t(weak.state === "confirmed" ? "pc.w.perfA" : "pc.w.perfB", { area: cap(PERF[L()][weak.id]), gap: n(Math.round(Math.abs(weak.gap)), 0) }));
+    else {
+      // No graded gap against the opponents: the confirmed area furthest below the player's own level, if any.
+      const low = (p.shape || []).filter((x) => x.state === "confirmed" && x.shape < 0).sort((a, b) => a.z - b.z)[0];
+      if (low) out.weak.push(t("pc.w.shape", { area: IN_AREA[L()][low.id], gap: n(Math.round(-low.shape), 0) }));
+    }
+    if (c.mainLoss) out.weak.push(lossLine(!out.weak.length));
+    return out;
   };
 
   /* ---------- the pentagon ---------- */
@@ -296,7 +335,7 @@
       <div class="pc-head"><div class="pc-elo num">${r ? String(r.value) : "–"}<small>${r ? t("pc.rating", { tc: tcLabel, site: SITE[r.source] || r.source }) : t("pc.noRating")}</small></div>
       <div class="pc-who"><b>${esc(c.player)}</b><span class="num">${recText}</span></div></div>`;
     const p = c.profile;
-    const ty = p && p.type && TYPE[L()][p.type] ? p.type : null;
+    const ty = F.cardType(c);
     const perfRec = p && (p.performance || []).map((x) => recOf(x.id)).find(Boolean);
     const perfLink = perfRec
       ? `<a class="more" href="#/preface#rec${perfRec.rank}">${t("pc.train")}</a>`
@@ -305,8 +344,10 @@
         : "";
     const blitzCount = (D.sample && D.sample.byTimeClass && D.sample.byTimeClass.blitz) || (rec.timeClass === "blitz" ? rec.games : 0);
     const sent = F.cardSentence(c);
-    const typeBlock = `<div class="pc-type">${ty ? `<p class="k">${t("pc.type")}</p><h1>${esc(TYPE[L()][ty][0])}</h1><p class="tw">${esc(TYPE[L()][ty][1])}</p>` : ""}
-      ${sent ? `<p class="pc-sent">${sent}</p>` : ""}${perfLink}
+    const row = (k, xs, extra = "") => (xs.length ? `<div class="pc-row"><p class="k">${t(k)}</p>${xs.map((x) => `<p>${esc(x)}</p>`).join("")}${extra}</div>` : "");
+    const tyNums = ty && ty.nums.length ? `<details class="pc-nums"><summary>${t("pc.nums")}</summary><p class="num">${esc(ty.nums.join(" · "))}. ${esc(ty.foot)}</p></details>` : "";
+    const typeBlock = `<div class="pc-type">${ty ? `<p class="k">${t("pc.type")}</p><h1>${esc(ty.name)}</h1><p class="tw">${esc(ty.motto)}</p><p class="pc-why">${esc(ty.why)}</p>${tyNums}` : ""}
+      ${row("pc.strong", sent.strong)}${row("pc.weak", sent.weak, perfLink)}${sent.weak.length ? "" : perfLink}${row("pc.habits", sent.habits ? [sent.habits] : [])}
       ${p ? "" : `<p class="small muted" style="margin-top:12px">${t("lv.none", { reduced: D.level && D.level.mode === "reduced", min: 30, blitz: blitzCount })}</p>`}</div>`;
     const axes = p && p.axes && p.axes.length ? p.axes : null;
     const sel0 = axes ? pickInitialAxis(axes) : null;

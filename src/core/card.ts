@@ -1,17 +1,19 @@
 // Player card: the page before the preface. A pentagon against the opponents of the same
 // games: four performance axes (opening, tactics, endgame, strategy: the estimated gap with its
-// 95% interval) and one style axis (aggression), a player type scored from the style traits,
-// performance highlights (A/B only) and where the points go. No new statistic: every value comes from the report's profile.
+// 95% interval) and one style axis (aggression); a player type from the same pentagon (the area
+// that stands out from the player's own level, crossed with aggression), style traits,
+// performance highlights (A/B only) and where the points go. Every value comes from the report's profile.
 // The interface writes the words (public/folio/card.js); here are only data and rules.
 import type { AnalyzedGame } from "./analyze";
 import type { Category } from "./classify";
 import type { PairedStat, Profile, ProfileClass } from "./profile";
 import type { Report } from "./report";
+import { benjaminiHochberg, BH_Q, normalCdf, POWER_FACTOR } from "./peer-stats";
 import { STYLE_TRAIT_Z, type StyleAttribute, type StyleTrait } from "./style";
 import type { Color, GameResult, Source, TimeClass } from "./types";
 
 /** Bump when the card's shape changes so saved studies can refresh it on load. */
-export const CARD_VERSION = 3;
+export const CARD_VERSION = 4;
 
 /** The five axes of the pentagon, in drawing order (clockwise from the top). Táctica = forcing demand; Estrategia = quiet demand. */
 export const CARD_AXES = ["phase:opening", "demand:forcing", "phase:endgame", "aggression", "demand:quiet"] as const;
@@ -103,8 +105,27 @@ export interface CardTrait {
   zControlled: number;
 }
 
-export type BoardPlayerTypeId = "attacker" | "simplifier" | "manoeuvrer" | "pawn_stormer" | "structural" | "cautious" | "active_king";
-export type PlayerTypeId = BoardPlayerTypeId | "instinctive" | "deliberate" | "balanced";
+/**
+ * The player type: the area that stands out from the player's own level (`shape` grade A and
+ * above), crossed with the aggression axis. `specialty: "none"` = every area was tested and none
+ * stands out; `temper` is absent when aggression is neutral or not computed.
+ */
+export interface PlayerType {
+  specialty: CardPerformanceAxisId | "none";
+  temper?: "aggressive" | "restrained";
+}
+
+/** One area against the player's own overall gap. `paired` = same-bootstrap contrast; `independent` = older saved study, SDs added (covariance >= 0, so wider). */
+export interface CardShape {
+  id: CardPerformanceAxisId;
+  state: "confirmed" | "suggestive" | "unresolved" | "insufficient";
+  shape?: number;
+  ci95?: [number, number];
+  grade?: "A" | "B" | "C";
+  z?: number;
+  detectableShape?: number;
+  method: "paired" | "independent";
+}
 
 /** Style attributes of the aggression axis; each pulls the vertex outwards when the player does more of it. */
 export const AGGRESSION_COMPONENTS: readonly [StyleAttribute, 1 | -1][] = [
@@ -123,41 +144,6 @@ export const PACE_AXIS_COMPONENTS: readonly [string, 1 | -1][] = [
   ["time_per_move_endgame", -1],
 ];
 
-const BOARD_TYPE_ORDER: readonly BoardPlayerTypeId[] = [
-  "attacker",
-  "simplifier",
-  "manoeuvrer",
-  "pawn_stormer",
-  "structural",
-  "cautious",
-  "active_king",
-];
-
-type TraitWeights = Partial<Record<BoardPlayerTypeId, number>>;
-
-/**
- * Scoring weights for every (attribute, more/less) trait. Every one of the 30 possible
- * traits contributes positive weight to at least one board type, so any player with at
- * least one confirmed trait always receives a clear archetype.
- */
-export const PLAYER_TYPE_WEIGHTS: Record<StyleAttribute, { more: TraitWeights; less: TraitWeights }> = {
-  check: { more: { attacker: 1.2 }, less: { cautious: 0.8 } },
-  to_attacked_square: { more: { attacker: 1.1 }, less: { cautious: 1.1 } },
-  advance: { more: { attacker: 1.0 }, less: { cautious: 0.9 } },
-  king_side_pawn_move: { more: { pawn_stormer: 1.4, attacker: 0.6 }, less: { cautious: 0.8 } },
-  equal_trade: { more: { simplifier: 1.3 }, less: { manoeuvrer: 1.1 } },
-  queen_trade: { more: { simplifier: 1.3 }, less: { manoeuvrer: 0.9 } },
-  capture: { more: { simplifier: 0.9, attacker: 0.4 }, less: { manoeuvrer: 1.0 } },
-  pawn_move: { more: { structural: 1.3 }, less: { manoeuvrer: 1.1 } },
-  knight_move: { more: { manoeuvrer: 1.0 }, less: { structural: 0.6 } },
-  bishop_move: { more: { manoeuvrer: 1.0 }, less: { structural: 0.6 } },
-  rook_move: { more: { manoeuvrer: 0.9 }, less: { structural: 0.6 } },
-  queen_move: { more: { attacker: 0.7, manoeuvrer: 0.6 }, less: { simplifier: 0.6 } },
-  retreat: { more: { cautious: 1.2, manoeuvrer: 0.5 }, less: { attacker: 0.8 } },
-  castling: { more: { cautious: 1.2 }, less: { active_king: 0.8, attacker: 0.5 } },
-  king_move: { more: { active_king: 1.4 }, less: { cautious: 0.7 } },
-};
-
 export interface PlayerCard {
   version: typeof CARD_VERSION;
   player: string;
@@ -168,8 +154,10 @@ export interface PlayerCard {
   /** Absent without a profile (no WebGPU, or under 30 blitz games). */
   profile?: {
     axes: CardAxis[];
-    /** Absent only when neither style nor pace was computed. */
-    type?: PlayerTypeId;
+    /** Absent when no area could be compared with the player's own level. */
+    type?: PlayerType;
+    /** The four performance areas against the player's own overall gap, in CARD_AXES order. */
+    shape: CardShape[];
     traits: CardTrait[];
     /** Confirmed faster or slower pace against the opponents (|z| >= 3 on the pace axis). */
     pace?: "faster" | "slower";
@@ -303,33 +291,62 @@ function paceScore(paired: PairedStat[]): AxisScore {
   return { ...resolveAxisScore(entries), games: maxGames };
 }
 
-/** Classifies the player from confirmed style traits and pace; never returns undefined when style is present. */
-export function classifyPlayerType(traits: CardTrait[], pace: "faster" | "slower" | undefined, hasStyle: boolean): PlayerTypeId | undefined {
-  if (!hasStyle && !pace) return undefined;
-  if (!traits.length) {
-    if (pace === "faster") return "instinctive";
-    if (pace === "slower") return "deliberate";
-    return "balanced";
+const SHAPE_AXES = CARD_AXES.filter((id): id is CardPerformanceAxisId => id !== "aggression");
+const Z80 = 1.2816;
+
+/**
+ * Shape of each area. New studies carry the paired bootstrap contrast (profile.shape); studies
+ * saved before it get gap minus overall with the two SDs added (no covariance kept, and it is
+ * positive for a subset of the same games, so this interval is wider, never narrower), graded
+ * with the same Benjamini-Hochberg rule.
+ */
+export function cardShapes(P: Profile): CardShape[] {
+  const stateOf = (g?: "A" | "B" | "C") => (g === "A" ? "confirmed" : g === "B" ? "suggestive" : "unresolved") as CardShape["state"];
+  if (P.shape) {
+    const byId = new Map(P.shape.map((x) => [x.id, x]));
+    return SHAPE_AXES.map((id) => {
+      const x = byId.get(id);
+      if (!x || x.insufficient || x.shape === undefined || !x.grade) return { id, state: "insufficient", method: "paired" };
+      return { id, state: stateOf(x.grade), shape: x.shape, ci95: x.ci95, grade: x.grade, z: x.z, detectableShape: x.detectableShape, method: "paired" };
+    });
   }
-  const scores: Record<BoardPlayerTypeId, number> = {
-    attacker: 0,
-    simplifier: 0,
-    manoeuvrer: 0,
-    pawn_stormer: 0,
-    structural: 0,
-    cautious: 0,
-    active_king: 0,
-  };
-  for (const t of traits) {
-    const w = PLAYER_TYPE_WEIGHTS[t.attribute][t.more ? "more" : "less"];
-    const mag = Math.abs(t.zControlled);
-    for (const [k, weight] of Object.entries(w) as [BoardPlayerTypeId, number][]) {
-      scores[k] += weight * mag;
-    }
-  }
-  let best: BoardPlayerTypeId = BOARD_TYPE_ORDER[0];
-  for (const id of BOARD_TYPE_ORDER) if (scores[id] > scores[best]) best = id;
-  return scores[best] > 0 ? best : "balanced";
+  const byClass = new Map<string, ProfileClass>([...P.classes, ...(P.combined ?? [])].map((c) => [c.id, c]));
+  const all = P.overall;
+  const rows = SHAPE_AXES.map((id) => {
+    const c = byClass.get(id);
+    if (!c || !all || c.insufficient || all.insufficient || c.gap === undefined || all.gap === undefined || !c.sd || all.sd === undefined) return { id, p: NaN };
+    const shape = c.gap - all.gap;
+    const sd = Math.sqrt(c.sd ** 2 + all.sd ** 2);
+    const z = shape / sd;
+    return { id, shape, sd, z, p: 2 * (1 - normalCdf(Math.abs(z))), atEdge: !!(c.atEdge || all.atEdge) };
+  });
+  const tested = rows.filter((r) => Number.isFinite(r.p));
+  const qs = benjaminiHochberg(tested.map((r) => r.p));
+  return rows.map((r) => {
+    const i = tested.indexOf(r);
+    if (i < 0 || r.shape === undefined || r.sd === undefined || r.z === undefined) return { id: r.id, state: "insufficient", method: "independent" } as CardShape;
+    const lo80 = r.shape - Z80 * r.sd, hi80 = r.shape + Z80 * r.sd;
+    const grade = qs[i] <= BH_Q && !r.atEdge ? "A" : lo80 > 0 || hi80 < 0 ? "B" : "C";
+    return {
+      id: r.id,
+      state: stateOf(grade),
+      shape: Math.round(r.shape),
+      ci95: [Math.round(r.shape - Z95 * r.sd), Math.round(r.shape + Z95 * r.sd)],
+      grade,
+      z: r2(r.z),
+      detectableShape: Math.round(POWER_FACTOR * r.sd),
+      method: "independent",
+    };
+  });
+}
+
+/** The type: the confirmed area furthest above the player's own level (largest z), and the aggression axis when confirmed or suggestive. */
+export function classifyPlayerType(shapes: CardShape[], aggression: CardAxis | undefined): PlayerType | undefined {
+  if (shapes.every((x) => x.state === "insufficient")) return undefined;
+  const best = shapes.filter((x) => x.state === "confirmed" && (x.shape ?? 0) > 0).sort((a, b) => (b.z ?? 0) - (a.z ?? 0))[0];
+  const type: PlayerType = { specialty: best ? best.id : "none" };
+  if (aggression && (aggression.state === "confirmed" || aggression.state === "suggestive")) type.temper = aggression.direction === "high" ? "aggressive" : "restrained";
+  return type;
 }
 
 /** Traits for the sentence: strongest first; "fewer captures" is dropped when "fewer equal trades" says it. */
@@ -368,9 +385,11 @@ function buildCardProfile(P: Profile): NonNullable<PlayerCard["profile"]> {
     .map((t) => ({ attribute: t.attribute, more: t.controlled > 0, zControlled: t.zControlled }));
   const paceDir: "faster" | "slower" | undefined =
     pace.state === "confirmed" ? (pace.direction === "high" ? "faster" : "slower") : undefined;
+  const shape = cardShapes(P);
   return {
     axes,
-    type: classifyPlayerType(traits, paceDir, P.style.length > 0),
+    type: classifyPlayerType(shape, axes.find((a) => a.id === "aggression")),
+    shape,
     traits: sentenceTraits(traits),
     pace: paceDir,
     performance: performanceHighlights(P),

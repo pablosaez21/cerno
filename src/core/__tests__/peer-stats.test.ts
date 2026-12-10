@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { benjaminiHochberg, bootstrapIndices, classStat, eloShift, gamesToConfirm, gradeClasses, gradeCombined, gradeFamily, percentile, profileStats, ALL_CLASS, type ClassStat } from "../peer-stats";
+import { benjaminiHochberg, bootstrapIndices, classStat, eloShift, gamesToConfirm, gradeClasses, gradeCombined, gradeFamily, gradeShapes, percentile, profileStats, ALL_CLASS, type ClassStat, type ShapeStat } from "../peer-stats";
 import { simulate } from "../peer-sim";
 import { finishDecision, PEER_ELO_DELTAS, type Decision } from "../peers";
 import { rng } from "../review";
@@ -74,12 +74,12 @@ describe("helpers", () => {
   });
 });
 
-/** 400 synthetic decisions per side over 40 games from a seeded policy model. */
-function fixture(): Decision[] {
+/** 400 synthetic decisions per side over 40 games from a seeded policy model (`plies` per game, the first `opening` in the opening). */
+function fixture(games = 40, plies = 20, opening = 6): Decision[] {
   const rand = rng(42);
   const out: Decision[] = [];
-  for (let g = 0; g < 40; g++) {
-    for (let i = 0; i < 20; i++) {
+  for (let g = 0; g < games; g++) {
+    for (let i = 0; i < plies; i++) {
       // Good-move probability rises with Elo; the rest is split between a mistake and a blunder.
       const base = 0.5 + 0.3 * rand();
       const p = PEER_ELO_DELTAS.map((delta) => {
@@ -89,7 +89,7 @@ function fixture(): Decision[] {
       out.push(
         finishDecision({
           gameId: `g${String(g).padStart(3, "0")}`, ply: i + 1, mover: i % 2 ? "opponent" : "player", color: i % 2 ? "black" : "white",
-          moveNumber: 15, phase: i < 6 ? "opening" : "middlegame", inScope: true, elo: 1800, eloOpp: 1800,
+          moveNumber: 15, phase: i < opening ? "opening" : "middlegame", inScope: true, elo: 1800, eloOpp: 1800,
           fen: "4k3/8/8/8/8/8/8/4K2R w - - 0 1", played: "h1h8", engineBest: "h1h8", moves: ["h1h8", "h1h2", "e1d1"], inSet: [true, true, true],
           p, mass: p.map((r) => r[0] + r[1] + r[2]), win: [60, 50, 40], winPosition: 60,
         }),
@@ -139,6 +139,32 @@ describe("profile statistics on synthetic players", () => {
     const sum = ["demand:pawn", "demand:piece"].map((id) => stats.classes.find((c) => c.id === id)!.decisions).reduce((a, b) => a + b, 0);
     expect(quiet.decisions).toBe(sum);
     expect(stats.classes.map((c) => c.id)).not.toContain("demand:quiet");
+  });
+
+  it("measures each card area against the player's own overall gap, paired on the same resamples", () => {
+    const big = fixture(100, 40, 14);
+    // Seeded: the player plays the opening 200 Elo above the opponents and the rest 200 below.
+    const sim = simulate(big, (d) => (d.phase === "opening" ? 200 : -200), rng(11));
+    const stats = profileStats(sim, { resamples: 200 })!;
+    expect(stats.shape.map((x) => x.id)).toEqual(["phase:opening", "demand:forcing", "phase:endgame", "demand:quiet"]);
+    const opening = stats.shape[0];
+    const cls = stats.classes.find((c) => c.id === "phase:opening")!;
+    expect(Math.abs(opening.shape! - (cls.gap! - stats.overall.gap!))).toBeLessThanOrEqual(1);
+    expect(opening.shape).toBeGreaterThan(200);
+    expect(opening.grade).toBe("A");
+    // Pairing removes the shared part: narrower than adding the two SDs.
+    expect(opening.sd!).toBeLessThan(Math.sqrt(cls.sd! ** 2 + stats.overall.sd! ** 2));
+    // The fixture has no endgame and no quiet moves; every decision is forcing, so its shape is 0.
+    expect(stats.shape[2]).toEqual({ id: "phase:endgame", insufficient: true });
+    expect(stats.shape[3]).toEqual({ id: "demand:quiet", insufficient: true });
+    expect(stats.shape[1]).toMatchObject({ shape: 0, grade: "C" });
+  });
+
+  it("grades shapes with BH within their own family", () => {
+    const sh = (id: string, p: number, ci80: [number, number]) => ({ id, p, ci80, atEdge: false });
+    const fam: ShapeStat[] = [sh("a", 0.001, [100, 300]), sh("b", 0.15, [5, 120]), sh("c", 0.7, [-60, 80]), { id: "d", insufficient: true }];
+    gradeShapes(fam);
+    expect(fam.map((x) => x.grade)).toEqual(["A", "B", "C", undefined]);
   });
 
   it("needs at least 30 games for a profile", () => {

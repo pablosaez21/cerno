@@ -228,6 +228,17 @@ function totalsOf(rows: Float64Array[], idx?: Int32Array): number[] {
  * of interest (in-scope for the primary family). `gameIds` fixes the game order.
  */
 export function classStat(def: ClassDef, decisions: Decision[], gameIds: string[], boot: Int32Array[], opts: { minDecisions?: number; minGames?: number } = {}): ClassStat {
+  return classStatBoot(def, decisions, gameIds, boot, opts).stat;
+}
+
+/** A class's statistics plus its unrounded point gap and raw bootstrap gaps (NaN where a resample was skipped), for contrasts. */
+interface ClassBoot {
+  stat: ClassStat;
+  gap?: number;
+  gaps?: Float64Array;
+}
+
+function classStatBoot(def: ClassDef, decisions: Decision[], gameIds: string[], boot: Int32Array[], opts: { minDecisions?: number; minGames?: number } = {}): ClassBoot {
   const G = gameIds.length;
   const gi = new Map(gameIds.map((g, i) => [g, i]));
   const P = emptySide(G);
@@ -261,23 +272,25 @@ export function classStat(def: ClassDef, decisions: Decision[], gameIds: string[
   };
   const minD = opts.minDecisions ?? MIN_CLASS_DECISIONS;
   const minG = opts.minGames ?? MIN_CLASS_GAMES;
-  if (P.n < minD || R.n < minD || P.games.size < minG) return { ...base, insufficient: true };
+  if (P.n < minD || R.n < minD || P.games.size < minG) return { stat: { ...base, insufficient: true } };
   const ep = eloShift(totalsOf(P.q));
   const er = eloShift(totalsOf(R.q));
   const gaps: number[] = [];
   const sGaps: number[] = [];
+  const raw = new Float64Array(boot.length).fill(NaN);
   let skipped = 0;
-  for (const idx of boot) {
+  boot.forEach((idx, b) => {
     const tp = totalsOf(P.q, idx);
     const tr = totalsOf(R.q, idx);
     if (tp.every((x) => x === 0) || tr.every((x) => x === 0)) {
       skipped++;
-      continue;
+      return;
     }
-    gaps.push(eloShift(tp).shift - eloShift(tr).shift);
+    raw[b] = eloShift(tp).shift - eloShift(tr).shift;
+    gaps.push(raw[b]);
     sGaps.push(eloShift(totalsOf(P.s, idx)).shift - eloShift(totalsOf(R.s, idx)).shift);
-  }
-  if (skipped > 0.05 * boot.length) return { ...base, insufficient: true };
+  });
+  if (skipped > 0.05 * boot.length) return { stat: { ...base, insufficient: true } };
   const gap = ep.shift - er.shift;
   const styleGap = eloShift(totalsOf(P.s)).shift - eloShift(totalsOf(R.s)).shift;
   const factor = SD_INFLATION[def.id] ?? SD_INFLATION_DEFAULT;
@@ -289,7 +302,7 @@ export function classStat(def: ClassDef, decisions: Decision[], gameIds: string[
   const sorted = [...wide].sort((a, b) => a - b);
   const sWide = widen(sGaps, styleGap);
   const sSorted = [...sWide].sort((a, b) => a - b);
-  return {
+  const stat: ClassStat = {
     ...base,
     player: Math.round(ep.shift),
     opponents: Math.round(er.shift),
@@ -305,6 +318,7 @@ export function classStat(def: ClassDef, decisions: Decision[], gameIds: string[
     gamesToConfirm: gamesToConfirm(G, z),
     style: { gap: Math.round(styleGap), sd: Math.round(std(sWide)), ci95: [Math.round(percentile(sSorted, 2.5)), Math.round(percentile(sSorted, 97.5))] },
   };
+  return { stat, gap, gaps: raw };
 }
 
 /** Grades: A confirmed (BH q <= 0.10, or p <= 0.05 for the single overall test), B suggestive (80% CI excludes 0), C within noise. */
@@ -343,6 +357,66 @@ export function gradeFamily(stats: ClassStat[]): void {
   });
 }
 
+/** The card's four performance areas, each compared with the player's own overall gap. */
+export const SHAPE_CLASSES = ["phase:opening", "demand:forcing", "phase:endgame", "demand:quiet"] as const;
+
+/**
+ * Shape of one area: the player's gap there minus their overall gap (`all`), in Elo. Positive =
+ * the area stands out above the player's own level against the same opponents. Point and
+ * bootstrap resamples are paired (same game indices), so the large shared part cancels.
+ * Deviations are widened by the area's SD_INFLATION, as for its gap.
+ */
+export interface ShapeStat {
+  id: string;
+  insufficient?: boolean;
+  shape?: number;
+  sd?: number;
+  z?: number;
+  p?: number;
+  q?: number;
+  ci80?: [number, number];
+  ci95?: [number, number];
+  atEdge?: boolean;
+  grade?: Grade;
+  detectableShape?: number;
+}
+
+function shapeStat(id: string, area: ClassBoot | undefined, all: ClassBoot): ShapeStat {
+  if (!area || area.stat.insufficient || all.stat.insufficient || area.gap === undefined || all.gap === undefined || !area.gaps || !all.gaps) return { id, insufficient: true };
+  const point = area.gap - all.gap;
+  const factor = SD_INFLATION[id] ?? SD_INFLATION_DEFAULT;
+  const wide: number[] = [];
+  for (let b = 0; b < area.gaps.length; b++) {
+    const d = area.gaps[b] - all.gaps[b];
+    if (Number.isFinite(d)) wide.push(point + factor * (d - point));
+  }
+  const sd = std(wide);
+  const z = sd > 0 ? point / sd : 0;
+  const sorted = wide.sort((a, b) => a - b);
+  return {
+    id,
+    shape: Math.round(point),
+    sd: Math.round(sd),
+    z: Math.round(z * 100) / 100,
+    p: Math.round(2 * (1 - normalCdf(Math.abs(z))) * 10000) / 10000,
+    ci80: [Math.round(percentile(sorted, 10)), Math.round(percentile(sorted, 90))],
+    ci95: [Math.round(percentile(sorted, 2.5)), Math.round(percentile(sorted, 97.5))],
+    atEdge: !!(area.stat.atEdge || all.stat.atEdge),
+    detectableShape: Math.round(POWER_FACTOR * sd),
+  };
+}
+
+/** Grades for the shape family: BH over the tested areas; A at q <= 0.10 (not at the grid's edge), B when the 80% interval excludes 0, else C. */
+export function gradeShapes(shapes: ShapeStat[]): void {
+  const tested = shapes.filter((c) => !c.insufficient);
+  const qs = benjaminiHochberg(tested.map((c) => c.p!));
+  tested.forEach((c, i) => {
+    c.q = Math.round(qs[i] * 10000) / 10000;
+    const [lo, hi] = c.ci80!;
+    c.grade = c.q <= BH_Q && !c.atEdge ? "A" : lo > 0 || hi < 0 ? "B" : "C";
+  });
+}
+
 export interface ProfileStats {
   games: number;
   overall: ClassStat;
@@ -351,6 +425,8 @@ export interface ProfileStats {
   combined: ClassStat[];
   secondary: ClassStat[];
   clock: ClassStat[];
+  /** SHAPE_CLASSES against the player's own overall gap, graded within their own family. */
+  shape: ShapeStat[];
 }
 
 /** The whole profile from decision records of both sides. */
@@ -360,16 +436,22 @@ export function profileStats(decisions: Decision[], opts: { resamples?: number; 
   const scopeGames = new Set(inScope.filter((d) => d.mover === "player").map((d) => d.gameId)).size;
   if (scopeGames < MIN_PROFILE_GAMES) return undefined;
   const boot = bootstrapIndices(gameIds.length, opts.resamples, opts.seed);
-  const overall = classStat(ALL_CLASS, inScope, gameIds, boot);
-  const classes = PRIMARY_CLASSES.map((c) => ({ ...classStat(c, inScope, gameIds, boot), tau: CLASS_TAU[c.id] }));
+  const all = classStatBoot(ALL_CLASS, inScope, gameIds, boot);
+  const overall = all.stat;
+  const primary = PRIMARY_CLASSES.map((c) => classStatBoot(c, inScope, gameIds, boot));
+  const classes = primary.map((b, i) => ({ ...b.stat, tau: CLASS_TAU[PRIMARY_CLASSES[i].id] }));
   gradeClasses(overall, classes);
-  const combined = COMBINED_CLASSES.map((c) => classStat(c, inScope, gameIds, boot));
+  const combinedBoot = COMBINED_CLASSES.map((c) => classStatBoot(c, inScope, gameIds, boot));
+  const combined = combinedBoot.map((b) => b.stat);
   gradeCombined(classes, combined);
   const secondary = SECONDARY_CLASSES.map((c) => classStat(c, inScope, gameIds, boot));
   // Clock family: all decisions, graded within its own family (BH over its 3 classes).
   const clock = CLOCK_CLASSES.map((c) => classStat(c, decisions, gameIds, boot, { minDecisions: 50, minGames: 10 }));
   gradeFamily(clock);
-  return { games: gameIds.length, overall, classes, combined, secondary, clock };
+  const byId = new Map([...primary, ...combinedBoot].map((b) => [b.stat.id, b]));
+  const shape = SHAPE_CLASSES.map((id) => shapeStat(id, byId.get(id), all));
+  gradeShapes(shape);
+  return { games: gameIds.length, overall, classes, combined, secondary, clock, shape };
 }
 
 export { DELTA_ZERO };

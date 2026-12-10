@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AnalyzedGame } from "../analyze";
-import { AGGRESSION_COMPONENTS, CARD_AXES, CARD_VERSION, cardFromFolio, classifyPlayerType, playerCard } from "../card";
+import { AGGRESSION_COMPONENTS, CARD_AXES, CARD_VERSION, cardFromFolio, cardShapes, classifyPlayerType, playerCard, type CardAxis, type CardShape } from "../card";
+import type { Profile } from "../profile";
 import type { Report } from "../report";
 import { STYLE_ATTRIBUTES, type StyleAttribute, type StyleTrait } from "../style";
 
@@ -46,6 +47,7 @@ const cats = (tactics: number) => {
   const rest = (1 - tactics) / 3;
   return { tactics: { winLossShare: tactics }, strategy: { winLossShare: rest }, openings: { winLossShare: rest }, endgames: { winLossShare: rest } };
 };
+const shapeRow = (id: string, shape: number, grade: "A" | "B" | "C", z: number) => ({ id, shape, grade, z, sd: 60, ci95: [shape - 118, shape + 118], ci80: [shape - 77, shape + 77], detectableShape: 168 });
 const paired = (id: string, mean: number, z: number, games = 80) => ({ id, games, mean, se: z ? Math.abs(mean / z) : 0.01, z });
 
 function report(profile: Partial<NonNullable<Report["profile"]>> | undefined, tactics = 0.71, gameRows?: Report["games"]): Report {
@@ -123,26 +125,63 @@ describe("player card", () => {
     expect(restrained).toMatchObject({ state: "suggestive", direction: "low", position: -0.417 });
   });
 
-  it("classifies a pawn-light knight-heavy player as manoeuvrer instead of no clear type", () => {
-    const style = allNeutralStyle([
-      trait("pawn_move", -0.05, -3.8),
-      trait("knight_move", 0.03, 3.4),
+  it("names the type from the area that stands out from the player's own level, crossed with aggression", () => {
+    const p = playerCard(report({
+      style: allNeutralStyle([trait("check", 0.03, 3.6)]),
+      shape: [
+        shapeRow("phase:opening", 60, "B", 1.9),
+        shapeRow("demand:forcing", 140, "A", 3.4),
+        shapeRow("phase:endgame", 190, "A", 3.1),
+        shapeRow("demand:quiet", -50, "A", -3.6),
+      ] as never,
+    }), games).profile!;
+    // Two confirmed areas above the player's level: the larger z wins, not the larger Elo.
+    expect(p.type).toEqual({ specialty: "demand:forcing", temper: "aggressive" });
+    expect(p.shape.map((x) => [x.id, x.state, x.shape, x.method])).toEqual([
+      ["phase:opening", "suggestive", 60, "paired"],
+      ["demand:forcing", "confirmed", 140, "paired"],
+      ["phase:endgame", "confirmed", 190, "paired"],
+      ["demand:quiet", "confirmed", -50, "paired"],
     ]);
-    const c = playerCard(report({ style }), games);
-    expect(c.profile!.type).toBe("manoeuvrer");
-    expect(c.profile!.traits.map((t) => `${t.attribute}:${t.more}`)).toEqual(["pawn_move:false", "knight_move:true"]);
   });
 
-  it("assigns a clear board archetype to every single one of the 30 possible confirmed traits", () => {
-    for (const attribute of STYLE_ATTRIBUTES) {
-      for (const more of [true, false]) {
-        const ty = classifyPlayerType([{ attribute, more, zControlled: more ? 3.5 : -3.5 }], undefined, true);
-        expect(ty).toBeDefined();
-        expect(ty).not.toBe("balanced");
-        expect(ty).not.toBe("instinctive");
-        expect(ty).not.toBe("deliberate");
-      }
-    }
+  it("gives no specialty for grade B or for areas below the player's level, and no temper when aggression is neutral", () => {
+    const p = playerCard(report({
+      style: allNeutralStyle(),
+      shape: [shapeRow("phase:opening", 150, "B", 2.2), shapeRow("demand:forcing", -180, "A", -3.5), { id: "phase:endgame", insufficient: true }, shapeRow("demand:quiet", 20, "C", 0.6)] as never,
+    }), games).profile!;
+    expect(p.type).toEqual({ specialty: "none" });
+    expect(p.shape[2]).toEqual({ id: "phase:endgame", state: "insufficient", method: "paired" });
+    const restrained = playerCard(report({
+      style: allNeutralStyle([trait("advance", -0.02, -2.5, { trait: false })]),
+      shape: [shapeRow("phase:endgame", 200, "A", 3.3)] as never,
+    }), games).profile!;
+    expect(restrained.type).toEqual({ specialty: "phase:endgame", temper: "restrained" });
+  });
+
+  it("leaves the type out when no area could be compared with the player's level", () => {
+    expect(playerCard(report({ style: allNeutralStyle([trait("check", 0.03, 3.6)]) }), games).profile!.type).toBeUndefined();
+    const agg = { id: "aggression", state: "confirmed", direction: "high" } as CardAxis;
+    expect(classifyPlayerType([{ id: "phase:opening", state: "insufficient", method: "paired" }], agg)).toBeUndefined();
+  });
+
+  it("falls back for studies saved before the paired shape: gap minus overall with both SDs added, BH over the four areas", () => {
+    const sdCls = (id: string, gap: number, sd: number, grade: "A" | "B" | "C") => cls(id, { gap, sd, grade, ci95: [gap - 2 * sd, gap + 2 * sd], ci80: [gap - sd, gap + sd], detectableGap: 2.8 * sd });
+    const P = {
+      overall: sdCls("all", -100, 40, "A"),
+      classes: [sdCls("phase:opening", 160, 80, "A"), sdCls("phase:endgame", -60, 90, "C"), sdCls("demand:forcing", -150, 70, "C")],
+      combined: [sdCls("demand:quiet", -80, 45, "B")],
+    } as unknown as Profile;
+    const shapes = cardShapes(P);
+    // Opening: 160 - (-100) = 260, sd = sqrt(80^2 + 40^2) = 89.4, z = 2.91, p = 0.0036 -> q = 0.0145 (BH over 4) -> A.
+    expect(shapes[0]).toMatchObject({ id: "phase:opening", state: "confirmed", shape: 260, z: 2.91, ci95: [85, 435], detectableShape: 250, method: "independent" });
+    // Endgame: 40 over sd 98.5 -> C. Forcing: -50 over sd 80.6 -> C. Quiet: 20 over sd 60.2 -> C.
+    expect(shapes.slice(1).map((x: CardShape) => [x.id, x.grade, x.shape])).toEqual([
+      ["demand:forcing", "C", -50],
+      ["phase:endgame", "C", 40],
+      ["demand:quiet", "C", 20],
+    ]);
+    expect(classifyPlayerType(shapes, undefined)).toEqual({ specialty: "phase:opening" });
   });
 
   it("drops fewer captures when fewer equal trades is present, and keeps at most three traits", () => {
@@ -154,7 +193,6 @@ describe("player card", () => {
       trait("rook_move", 0.01, 1, { trait: false }),
     ]);
     const c = playerCard(report({ style }), games);
-    expect(c.profile!.type).toBe("manoeuvrer");
     expect(c.profile!.traits.map((t) => `${t.attribute}:${t.more}`)).toEqual(["pawn_move:false", "knight_move:true", "equal_trade:false"]);
   });
 
@@ -179,16 +217,14 @@ describe("player card", () => {
     const p = playerCard(report({ style }), games).profile!;
     expect(p.axes.find((a) => a.id === "aggression")!).toMatchObject({ state: "neutral", z: 0 });
     expect(p.traits.map((t) => t.attribute)).toEqual(["pawn_move"]);
-    expect(p.type).toBe("manoeuvrer");
   });
 
-  it("reads pace from instant moves and per-phase move times, and classifies pace-only players", () => {
+  it("reads pace from instant moves and per-phase move times", () => {
     const fast = playerCard(report({
       style: allNeutralStyle(),
       clock: { paired: [paired("share_moves_under_1_5s", 0.04, 3.2)], classes: [] },
     }), games).profile!;
     expect(fast.pace).toBe("faster");
-    expect(fast.type).toBe("instinctive");
 
     // Slower middlegame time per move (positive time_per_move_middlegame -> slower -> low / inwards).
     const slow = playerCard(report({
@@ -196,20 +232,13 @@ describe("player card", () => {
       clock: { paired: [paired("time_per_move_middlegame", 2.4, 3.5)], classes: [] },
     }), games).profile!;
     expect(slow.pace).toBe("slower");
-    expect(slow.type).toBe("deliberate");
 
-    // Mild pace (|z| = 2.4): balanced overall type, pace not confirmed.
+    // Mild pace (|z| = 2.4): not confirmed.
     const mild = playerCard(report({
       style: allNeutralStyle(),
       clock: { paired: [paired("time_per_move_middlegame", -1.5, -2.4)], classes: [] },
     }), games).profile!;
     expect(mild.pace).toBeUndefined();
-    expect(mild.type).toBe("balanced");
-  });
-
-  it("calls a measured style with no trait balanced, and leaves type out when neither style nor pace exists", () => {
-    expect(playerCard(report({ style: allNeutralStyle() }), games).profile!.type).toBe("balanced");
-    expect(playerCard(report({ style: [], clock: { paired: [], classes: [] } }), games).profile!.type).toBeUndefined();
   });
 
   it("surfaces only A and B performance classes in profile.performance, dropping C and insufficient", () => {
@@ -230,7 +259,7 @@ describe("player card", () => {
     ]);
   });
 
-  it("rebuilds the same v3 player card from saved FolioData via cardFromFolio", () => {
+  it("rebuilds the same player card from saved FolioData via cardFromFolio", () => {
     const r = report({
       style: allNeutralStyle([trait("pawn_move", -0.05, -3.8), trait("knight_move", 0.03, 3.4)]),
       classes: [graded("phase:endgame", -286, "B")] as never,

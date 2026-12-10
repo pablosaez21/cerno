@@ -2,7 +2,7 @@
 // per-move Maia fields of judged errors.
 // Population: Lichess blitz players of the same Elo according to Maia-3.
 // Control: the player's opponents in the same games.
-import { ALL_CLASS, BOOTSTRAP_RESAMPLES, BOOTSTRAP_SEED, CLOCK_CLASSES, COMBINED_CLASSES, eloShift, PRIMARY_CLASSES, profileStats, SECONDARY_CLASSES, type ClassStat, type ProfileStats } from "./peer-stats";
+import { ALL_CLASS, BOOTSTRAP_RESAMPLES, BOOTSTRAP_SEED, CLOCK_CLASSES, COMBINED_CLASSES, eloShift, PRIMARY_CLASSES, profileStats, SECONDARY_CLASSES, type ClassStat, type ProfileStats, type ShapeStat } from "./peer-stats";
 import { PEER_COVERAGE, PEER_ELO_DELTAS, PEER_MAX_MOVES, type Decision } from "./peers";
 import { repertoire, type RepertoireNode } from "./repertoire";
 import { styleTraits, type StyleTrait } from "./style";
@@ -59,6 +59,8 @@ export interface Profile {
   secondary: ProfileClass[];
   /** Clock family: graded within its own family; includes moves under 30 s (Maia calibrated there too). */
   clock: { paired: PairedStat[]; classes: ProfileClass[] };
+  /** Each card area's gap minus the overall gap, graded within its own family. Absent in studies saved before card v4. */
+  shape?: ShapeStat[];
   style: StyleTrait[];
   repertoire: RepertoireNode[];
 }
@@ -239,6 +241,7 @@ export function buildProfile(
     combined: stats.combined.map((c) => ext(c, COMBINED_CLASSES)),
     secondary: stats.secondary.map((c) => ext(c, SECONDARY_CLASSES)),
     clock: { paired: pairedClock(decisions), classes: stats.clock.map((c) => ext(c, CLOCK_CLASSES, true)) },
+    shape: stats.shape,
     style: styleTraits(decisions),
     repertoire: repertoire(decisions, extras.points ?? new Map(), extras.judgedLoss),
   };
