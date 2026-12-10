@@ -85,8 +85,8 @@
     "pc.record.all": (p) => `${p.n} games · ${p.w} won, ${p.d} drawn, ${p.l} lost`,
     "pc.record.of": (p) => ` (of ${p.total})`,
     "pc.w.neutral": "like your opponents", "pc.w.unresolved": "within noise", "pc.w.insufficient": "not enough data", "pc.w.missing": "not computed",
-    "pc.line": "like your opponents",
-    "pc.key.out": "Outwards: better (aggression: more)", "pc.key.in": "Inwards: worse (aggression: less)", "pc.key.band": "95% interval", "pc.key.a": "Confirmed", "pc.key.b": "Looks so",
+    "pc.ref": "Your opponents", "pc.refTip": "The hatched area is your opponents in these same games. Where your line leaves it, you play better than them; where it stays inside, worse. On aggression, outside means more aggressive.",
+    "pc.key.band": "Margin of error", "pc.key.a": "Confirmed", "pc.key.b": "Looks so",
     "pc.traits": (p) => `Compared with players at your level, you ${p.list}.`,
     "pc.pace.faster": "You also play faster than your opponents.", "pc.pace.slower": "You also play slower than your opponents.",
     "pc.weakA": (p) => `you play worse than your opponents in ${p.list}`, "pc.weakB": (p) => `everything points to you playing worse than your opponents in ${p.list}`,
@@ -116,8 +116,8 @@
     "pc.record.all": (p) => `${p.n} partidas · ${p.w} ganadas, ${p.d} tablas, ${p.l} perdidas`,
     "pc.record.of": (p) => ` (de ${p.total})`,
     "pc.w.neutral": "como tus rivales", "pc.w.unresolved": "dentro del ruido", "pc.w.insufficient": "sin datos aún", "pc.w.missing": "sin calcular",
-    "pc.line": "como tus rivales",
-    "pc.key.out": "Hacia fuera: mejor (agresividad: más)", "pc.key.in": "Hacia dentro: peor (agresividad: menos)", "pc.key.band": "Margen del 95 %", "pc.key.a": "Seguro", "pc.key.b": "Parece",
+    "pc.ref": "Tus rivales", "pc.refTip": "La zona rayada son tus rivales de estas mismas partidas. Donde tu línea sale de ella, juegas mejor que ellos; donde se queda dentro, peor. En agresividad, fuera es más agresivo.",
+    "pc.key.band": "Margen de error", "pc.key.a": "Seguro", "pc.key.b": "Parece",
     "pc.traits": (p) => `Frente a los jugadores de tu nivel, ${p.list}.`,
     "pc.pace.faster": "Y juegas más rápido que tus rivales.", "pc.pace.slower": "Y juegas más despacio que tus rivales.",
     "pc.weakA": (p) => `juegas peor que tus rivales en ${p.list}`, "pc.weakB": (p) => `todo apunta a que juegas peor que tus rivales en ${p.list}`,
@@ -203,16 +203,20 @@
     const SPAN = 2 * STEP + 8, rad = (v) => R0 + (v || 0) * SPAN;
     const rv = axes.map((a) => rad(a.position));
     const nd = (a) => a.state === "insufficient" || a.state === "missing";
-    let g = `<circle class="pc-outer" cx="${CX}" cy="${CY}" r="${RO}"/>`;
+    let g = `<defs><pattern id="pc-hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="pc-hl" x1="0" y1="0" x2="0" y2="9"/></pattern></defs><circle class="pc-outer" cx="${CX}" cy="${CY}" r="${RO}"/>`;
     axes.forEach((_, i) => { const [x, y] = pt(RO, i); g += `<line class="pc-spoke" x1="${CX}" y1="${CY}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`; });
-    g += `<polygon class="pc-riv" points="${axes.map((_, i) => P(pt(R0, i))).join(" ")}"/>`;
+    g += `<polygon class="pc-riv" data-ref tabindex="0" role="button" aria-label="${esc(t("pc.ref"))}: ${esc(t("pc.refTip"))}" fill="url(#pc-hatch)" points="${axes.map((_, i) => P(pt(R0, i))).join(" ")}"/>`;
+    // Red-pencil loop around the opponents' area, drawn when its note is open (same hand as .ring).
+    const wob = [27, 21, 30, 22, 25], lp = axes.map((_, i) => pt(R0 + wob[i % wob.length], i));
+    const mid = (a, b, f = 0.5) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+    let d = `M${P(mid(lp[0], lp[1], 0.42))}`;
+    for (let i = 1; i <= k; i++) d += ` Q${P(lp[i % k])} ${P(mid(lp[i % k], lp[(i + 1) % k], i === k ? 0.62 : 0.5))}`;
+    g += `<path class="pc-trace" pathLength="1" d="${d}"/>`;
     axes.forEach((a, i) => {
       if (!a.band) return;
       const [x0, y0] = pt(rad(a.band[0]), i), [x1, y1] = pt(rad(a.band[1]), i);
       g += `<line class="pc-band" x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}"/>`;
     });
-    const [l1, l2] = t("pc.line").split(/ (?=\S+ \S+$)/);
-    g += `<text class="pc-rivl" x="${CX}" y="${CY + 4}" text-anchor="middle">${esc(l1)}</text><text class="pc-rivl" x="${CX}" y="${CY + 24}" text-anchor="middle">${esc(l2 || "")}</text>`;
     g += `<polygon class="pc-you" points="${axes.map((_, i) => P(pt(rv[i], i))).join(" ")}"/>`;
     axes.forEach((a, i) => {
       const j = (i + 1) % k, [x0, y0] = pt(rv[i], i), [x1, y1] = pt(rv[j], j);
@@ -266,7 +270,7 @@
     return `<p class="pc-tap">${name}${esc(body)} ${def}</p>${nums}`;
   }
 
-  const key = () => `<div class="pc-key"><span>${t("pc.key.out")}</span><span>${t("pc.key.in")}</span>
+  const key = () => `<div class="pc-key"><span><i class="pc-sw" aria-hidden="true"></i>${t("pc.ref")}</span>
     <span><svg viewBox="0 0 22 16" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><line x1="3" y1="8" x2="19" y2="8" class="pc-band"/></svg>${t("pc.key.band")}</span>
     <span><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" class="pc-v pc-a"/></svg>${t("pc.key.a")}</span>
     <span><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" class="pc-v pc-b"/></svg>${t("pc.key.b")}</span></div>`;
@@ -314,12 +318,33 @@
       after(root) {
         if (!axes) return;
         const box = root.querySelector("[data-pent]"), tapBox = root.querySelector("[data-tap]");
+        let cur = sel0, refOn = false;
         const pick = (el) => {
           const a = axes.find((x) => x.id === el.dataset.axis); if (!a) return;
+          cur = a; refOn = false; tapBox.style.minHeight = "";
           box.innerHTML = pentagon(axes, a.id); tapBox.innerHTML = tap(a);
           box.querySelector(`[data-axis="${a.id}"]`)?.focus();
         };
-        box.addEventListener("click", (e) => { const el = e.target.closest("[data-axis]"); if (el) pick(el); });
+        // The hatched area explains itself on hover, focus or tap: the red pencil loops it and a margin
+        // note takes the place of the axis text below; nothing is written inside the drawing.
+        const showRef = (on) => {
+          if (on === refOn) return;
+          refOn = on;
+          box.querySelector(".pc-pent")?.classList.toggle("pc-on", on);
+          if (on) {
+            tapBox.style.minHeight = `${tapBox.offsetHeight}px`;
+            tapBox.innerHTML = `<p class="note hard pc-refnote sw-in"><span class="nt">${esc(t("pc.ref"))}</span>${esc(t("pc.refTip"))}</p>`;
+          } else { tapBox.innerHTML = tap(cur); tapBox.style.minHeight = ""; }
+        };
+        box.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse" && e.target.closest("[data-ref]")) showRef(true); });
+        box.addEventListener("pointerout", (e) => { if (e.pointerType === "mouse" && e.target.closest("[data-ref]")) showRef(false); });
+        box.addEventListener("focusin", (e) => showRef(!!e.target.closest("[data-ref]")));
+        box.addEventListener("focusout", () => showRef(false));
+        root.addEventListener("click", (e) => { if (!e.target.closest("[data-ref]")) showRef(false); });
+        box.addEventListener("click", (e) => {
+          if (e.target.closest("[data-ref]")) { showRef(!refOn); return; }
+          const el = e.target.closest("[data-axis]"); if (el) pick(el);
+        });
         box.addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== " ") return; const el = e.target.closest("[data-axis]"); if (el) { e.preventDefault(); pick(el); } });
       },
     };

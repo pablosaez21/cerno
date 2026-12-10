@@ -1125,16 +1125,25 @@ dialog.xp::backdrop { background: oklch(0.21 0.012 260 / 0.35); }
 .pc-ax.pc-none .pc-lb { fill: var(--ink-3); font-style: italic; }
 .pc-outer { fill: none; stroke: var(--ink); stroke-width: 1.6; }
 .pc-spoke { stroke: var(--rule); stroke-width: 1; }
-.pc-riv { fill: none; stroke: var(--ink-2); stroke-width: 1.3; stroke-dasharray: 3 4; }
-.pc-pent .pc-rivl { font-size: 15px; font-style: italic; fill: var(--ink-2); }
-.pc-you { fill: var(--ink); opacity: .07; }
+.pc-riv { stroke: var(--ink-2); stroke-width: 1.3; stroke-dasharray: 2 4; fill-opacity: .7; outline: none; cursor: help; transition: fill-opacity var(--dur-mod) var(--ease-out); }
+.pc-hl { stroke: var(--hatch); stroke-width: 1.3; }
+.pc-riv:focus-visible { stroke: var(--ink); stroke-dasharray: none; }
+.pc-on .pc-riv { fill-opacity: 1; }
+@media (hover: hover) { .pc-riv:hover { fill-opacity: 1; } }
+.pc-trace { fill: none; stroke: var(--red); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+.pc-on .pc-trace { opacity: 1; stroke-dashoffset: 0; }
+html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-bezier(.45,.05,.3,1) forwards; }
+.pc-you { fill: none; }
+.pc-you, .pc-edge, .pc-band, .pc-v, .pc-trace { pointer-events: none; }
+.pc-refnote { margin-top: 10px; }
+.pc-refnote .nt { font-family: var(--serif); font-size: 17px; margin-bottom: 2px; }
 .pc-edge { stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; }
 .pc-edge.pc-nd { stroke: var(--ink-3); stroke-width: 1.4; stroke-dasharray: 2 5; }
 .pc-v.pc-a { fill: var(--ink); }
 .pc-v.pc-b { fill: var(--paper); stroke: var(--ink); stroke-width: 2.4; }
 .pc-v.pc-n { fill: var(--paper); stroke: var(--ink-3); stroke-width: 1.4; }
 .pc-v.pc-c { fill: var(--ink-2); }
-.pc-band { stroke: var(--ink); stroke-opacity: .16; stroke-width: 12; stroke-linecap: round; }
+.pc-band { stroke: var(--ink); stroke-opacity: .16; stroke-width: 12; stroke-linecap: butt; }
 .pc-key .pc-band { stroke-width: 7; }
 .pc-pen { fill: none; stroke: var(--red); stroke-width: 1.7; stroke-linecap: round; }
 .pc-tap { margin-top: 10px; font-size: 18px; line-height: 1.45; min-height: 3em; }
@@ -1144,11 +1153,12 @@ dialog.xp::backdrop { background: oklch(0.21 0.012 260 / 0.35); }
 .pc-nums p { margin: 2px 0 0; }
 .pc-key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font: 400 13px/1.3 var(--sans); color: var(--ink-2); }
 .pc-key span { display: inline-flex; align-items: center; gap: 7px; }
+.pc-key .pc-sw { width: 14px; height: 14px; flex: none; border: 1px dashed var(--ink-2); background: repeating-linear-gradient(-45deg, var(--hatch) 0 1px, transparent 1px 4px); }
 .pc-key svg { width: 16px; height: 16px; flex: none; overflow: visible; }
 .pc-key svg[preserveAspectRatio] { width: 22px; }
 @media (max-width: 560px) {
   .pc-elo { font-size: 64px; }
   .pc-type h1 { font-size: 40px; }
   .pc-sent { font-size: 18px; }
-  .pc-pent .pc-lb { font-size: 31px; } .pc-pent .pc-rivl { font-size: 21px; }
+  .pc-pent .pc-lb { font-size: 31px; }
 }
