@@ -96,12 +96,16 @@
   // Every Elo here is on the scale of the games' source (D.eloScale); the data already carries it converted
   // (src/core/folio-data.ts). Maia's own Elo (Lichess) stays in the fields named maiaElo*.
   M.eloScale = D.eloScale || { shown: "lichess", maiaOffset: 0 };
-  // Elo curve interpolation between the ladder's points (17 points, 100 apart). `topElo`: the point `top` comes from.
+  // Elo curve interpolation between the ladder's points. `topElo`: the point `top` comes from.
   M.curveAt = (curve, elo) => {
-    const c = curve.curve, at = (k) => Object.assign({}, k, { topElo: k.elo });
+    const c = curve && curve.curve;
+    if (!c || !c.length) return { elo, pGood: 0, pPlayed: 0, top: [], topElo: elo };
+    const at = (k) => Object.assign({}, k, { topElo: k.elo });
     if (elo <= c[0].elo) return at(c[0]);
     if (elo >= c[c.length - 1].elo) return at(c[c.length - 1]);
-    const i = Math.floor((elo - c[0].elo) / 100), a = c[i], b = c[i + 1], t = (elo - a.elo) / 100;
+    let i = 0;
+    while (i < c.length - 2 && c[i + 1].elo <= elo) i++;
+    const a = c[i], b = c[i + 1], span = b.elo - a.elo || 1, t = (elo - a.elo) / span;
     return { elo, pGood: a.pGood + (b.pGood - a.pGood) * t, pPlayed: a.pPlayed + (b.pPlayed - a.pPlayed) * t, top: t < 0.5 ? a.top : b.top, topElo: t < 0.5 ? a.elo : b.elo };
   };
   // The player's rating in that game, as the source gives it. null when the game has none: no mark is drawn.
@@ -132,6 +136,7 @@
     return list;
   };
   M.split = (lv, occ) => {
+    if (!lv) return { occ: occ || 0, below: 0, hard: 0, mid: 0, out: occ || 0, inScope: 0 };
     const mid = Math.max(0, lv.inScope - lv.belowLevel - lv.hard);
     return { occ, below: lv.belowLevel, hard: lv.hard, mid, out: Math.max(0, occ - lv.inScope), inScope: lv.inScope };
   };

@@ -33,6 +33,7 @@
     const ck = cpp + (classic ? "c" : "p");
     if (cache[ck]) return cache[ck];
     const stream = streamOf(classic);
+    const chars = stream.length ? stream : [["·", ""]];
     const word = "cerno", rows = 7, W = word.length * 9 + 1, lines = [];
     let si = 0, kept = 0;
     for (let y = -1; y < rows + 1; y++) {
@@ -42,7 +43,7 @@
         const on = y >= 0 && y < rows && x >= 0 && li < word.length && lx < 8 && GLYPHS[word[li]][y][lx] === "#";
         for (let k = 0; k < cpp; k++) {
           if (on) {
-            const [ch, tag] = stream[si++ % stream.length];
+            const [ch, tag] = chars[si++ % chars.length];
             if (tag) kept++;
             ln += `<span class="c ${tag || "ink"}" style="--fy:${60 + ((si * 37) % 160)}px;--dl:${(px * 13 + y * 41 + k * 7) % 420}ms">${ch}</span>`;
           } else ln += `<span class="c mesh">${(px + y) % 2 === 0 && k === 0 ? "·" : " "}</span>`;
@@ -52,7 +53,10 @@
     }
     let grid = "";
     if (classic) for (let r = 0; r < 10; r++) grid += Array(10).fill(`<span class="rq">·</span>`).join(" ") + "\n";
-    else for (let r = 0; r < 10; r++) grid += chron.slice(r * 10, r * 10 + 10).map((g) => `<span class="r${g.result[0]}">${g.result === "win" ? "." : g.result === "loss" ? "#" : "="}</span>`).join(" ") + "\n";
+    else {
+      const gridRows = Math.max(1, Math.ceil(chron.length / 10));
+      for (let r = 0; r < gridRows; r++) grid += chron.slice(r * 10, r * 10 + 10).map((g) => `<span class="r${g.result[0]}">${g.result === "win" ? "." : g.result === "loss" ? "#" : "="}</span>`).join(" ") + "\n";
+    }
     return (cache[ck] = { html: lines.join("\n"), used: si, kept, grid });
   }
   F.asciiTail = (opts = {}) => {

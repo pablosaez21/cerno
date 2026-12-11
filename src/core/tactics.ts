@@ -213,15 +213,18 @@ export function tacticEvidence(input: TacticInput): TacticEvidence | undefined {
 
 /**
  * The opponent's first reply captures a non-pawn piece that the move left
- * undefended (and it is not simply recapturing in a trade the player started).
+ * undefended or open to capture by a lower-value piece (and it is not simply
+ * recapturing in a trade the player started).
  */
 function isHangingCapture(afterPos: Chess, reply: string | undefined, played: string, beforePos: Chess): boolean {
   if (!reply) return false;
   const mv = parseStdUci(afterPos, reply) as NormalMove | undefined;
   if (!mv) return false;
   const victim = afterPos.board.get(mv.to);
-  if (!victim || victim.role === "pawn" || victim.color === afterPos.turn) return false;
-  if (isDefended(afterPos, mv.to, victim)) return false;
+  const capturer = afterPos.board.get(mv.from);
+  if (!victim || !capturer || victim.role === "pawn" || victim.color === afterPos.turn) return false;
+  const vulnerable = !isDefended(afterPos, mv.to, victim) || (capturer.role !== "king" && PIECE_VALUE[victim.role] > PIECE_VALUE[capturer.role]);
+  if (!vulnerable) return false;
   // Trade: the player just captured something at least as valuable on that square.
   const pm = parseStdUci(beforePos, played) as NormalMove | undefined;
   const taken = pm ? beforePos.board.get(pm.to) : undefined;

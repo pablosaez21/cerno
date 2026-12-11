@@ -42,12 +42,12 @@
   F.lbl = (k, p) => LBL.t(F.state.lang, k, p);
   F.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const nf = {};
-  F.n = (x, d = 0) => { const k = F.state.lang + d; nf[k] = nf[k] || new Intl.NumberFormat(F.state.lang, { minimumFractionDigits: d, maximumFractionDigits: d }); return nf[k].format(x); };
-  F.pct = (x01, d = 0) => (F.state.lang === "es" ? F.n(x01 * 100, d) + "\u00a0%" : F.n(x01 * 100, d) + "%");
-  F.pctv = (x100, d = 0) => (F.state.lang === "es" ? F.n(x100, d) + "\u00a0%" : F.n(x100, d) + "%");
-  F.date = (ms, o = { day: "numeric", month: "short", year: "numeric" }) => new Intl.DateTimeFormat(F.state.lang === "es" ? "es-ES" : "en-GB", o).format(new Date(ms));
+  F.n = (x, d = 0) => { if (x == null || !Number.isFinite(+x)) return "–"; const k = F.state.lang + d; nf[k] = nf[k] || new Intl.NumberFormat(F.state.lang, { minimumFractionDigits: d, maximumFractionDigits: d }); return nf[k].format(+x); };
+  F.pct = (x01, d = 0) => (x01 == null || !Number.isFinite(+x01) ? "–" : F.state.lang === "es" ? F.n(+x01 * 100, d) + "\u00a0%" : F.n(+x01 * 100, d) + "%");
+  F.pctv = (x100, d = 0) => (x100 == null || !Number.isFinite(+x100) ? "–" : F.state.lang === "es" ? F.n(+x100, d) + "\u00a0%" : F.n(+x100, d) + "%");
+  F.date = (ms, o = { day: "numeric", month: "short", year: "numeric" }) => (ms == null || !Number.isFinite(+ms) ? "" : new Intl.DateTimeFormat(F.state.lang === "es" ? "es-ES" : "en-GB", o).format(new Date(+ms)));
   F.dateShort = (ms) => F.date(ms, { day: "numeric", month: "short" });
-  F.clockFmt = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  F.clockFmt = (s) => { if (s == null || !Number.isFinite(+s)) return "–"; s = Math.max(0, Math.round(+s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
   F.catName = (a) => F.lbl("cat." + a);
   F.findingTitle = (f) => LBL.findingTitle(F.state.lang, f);
 
@@ -461,7 +461,7 @@
   };
   F.levTag = (k, text) => `<span class="levtag ${k}"><i aria-hidden="true"></i>${text || F.t("lvl." + k)}</span>`;
   F.splitBar = (s) => {
-    const tot = s.occ || 1;
+    if (!s || !s.occ) return "";
     const seg = (k, v) => (v > 0 ? `<span class="${k}" style="flex:${v}" title="${F.t("lvl." + k)}: ${v}"></span>` : "");
     return `<div class="split"><div class="bar" role="img" aria-label="${F.esc(F.t("split.legend", s))}">${seg("below", s.below)}${seg("hard", s.hard)}${seg("mid", s.mid)}${seg("out", s.out)}</div>
       <div class="keys">${["below", "hard", "mid", "out"].map((k) => F.levTag(k, `<b>${s[k]}</b>&nbsp;${F.t("lvl." + k).toLowerCase()}`)).join("")}</div></div>`;
@@ -474,29 +474,48 @@
   // Maia curve: % of Lichess blitz players at each Elo who find a good move; your move in red pencil.
   // The Elo axis is on the scale of the games' source (M.eloScale), as the data gives it.
   F.maiaFigure = (p, { dno, fno, dia } = {}) => {
-    if (!p.curve) return `<p class="small faint" style="margin-top:14px">${F.t("f.noCurve")}</p>`;
+    if (!p.curve || !p.curve.curve || p.curve.curve.length < 2) return `<p class="small faint" style="margin-top:14px">${F.t("f.noCurve")}</p>`;
     const id = "mf" + ++uid;
     const n = fno || ++F.figCount;
     const C = p.curve.curve, W = 440, H = 262, L = 40, R = 18, T = 30, B = 50;
-    const lo = C[0].elo, hi = C[C.length - 1].elo;
-    const x = (e) => L + ((e - lo) / (hi - lo)) * (W - L - R), y = (v) => T + (1 - v) * (H - T - B);
+    const lo = C[0].elo, hi = C[C.length - 1].elo, span = hi - lo || 1;
+    const x = (e) => L + ((e - lo) / span) * (W - L - R), y = (v) => T + (1 - v) * (H - T - B);
     const path = (k) => C.map((c, i) => (i ? "L" : "M") + x(c.elo).toFixed(1) + "," + y(c[k]).toFixed(1)).join(" ");
     const area = path("pGood") + ` L${x(hi)},${y(0)} L${x(lo)},${y(0)} Z`;
     const me = M.playerElo(p);
-    const start = me == null ? (lo + hi) / 2 : me;
-    const meLeft = me != null && me > lo + 0.68 * (hi - lo);
+    const meIn = me != null && me >= lo && me <= hi;
+    const meOut = me != null && !meIn;
+    const start = me == null ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, me));
+    const meLeft = meIn && me > lo + 0.68 * span;
     // round marks 400 apart, whatever the scale's end points are
     const ticks = [];
     for (let e = Math.ceil(lo / 200) * 200; e <= hi; e += 400) ticks.push(e);
     const site = { chesscom: "Chess.com", lichess: "Lichess" }[M.eloScale.shown];
     const xAxis = site ? F.t("fig.maia.xAxis", { site }) : F.t("fig.maia.xAxisBare");
-    const lastG = C[C.length - 1].pGood, lastP = C[C.length - 1].pPlayed;
+    const lastG = C[C.length - 1].pGood;
     // series labels sit at the right end of each line; keep them from colliding with each other
     // each label clears its own line over the whole width it spans, not just at the right end
-    const spanY = (k, txt) => { const x0 = W - R - txt.length * 6.8 - 6; const ys = C.filter((c) => x(c.elo) >= x0).map((c) => y(c[k])); return [Math.min(...ys), Math.max(...ys)]; };
+    const spanY = (k, txt) => {
+      const x0 = W - R - txt.length * 6.8 - 6;
+      const ys = C.filter((c) => x(c.elo) >= x0).map((c) => y(c[k]));
+      if (!ys.length) { const yy = y(C[C.length - 1][k]); return [yy, yy]; }
+      return [Math.min(...ys), Math.max(...ys)];
+    };
+    const clampY = (v) => Math.max(T + 10, Math.min(y(0) - 6, v));
     const [gTop, gBot] = spanY("pGood", F.t("fig.maia.find")), [pTop, pBot] = spanY("pPlayed", F.t("fig.maia.played", { san: p.played.san }));
-    let gy = lastG > 0.8 ? gBot + 17 : gTop - 8, py = pTop - 8 < T ? pBot + 17 : pTop - 8;
-    if (Math.abs(gy - py) < 16) py = gy + (py >= gy ? 16 : -16);
+    let gy = clampY(lastG > 0.8 ? gBot + 17 : gTop - 8), py = clampY(pTop - 8 < T ? pBot + 17 : pTop - 8);
+    if (Math.abs(gy - py) < 16) py = clampY(gy + (py >= gy ? 16 : -16));
+    const meMark = meIn
+      ? `<g class="mf-me">
+        <line x1="${x(me)}" x2="${x(me)}" y1="${T - 2}" y2="${y(0)}" style="stroke:var(--red);stroke-width:1.3;opacity:.75"/>
+        <circle cx="${x(me)}" cy="${y(M.curveAt(p.curve, me).pGood)}" r="5" style="fill:var(--red);stroke:var(--paper);stroke-width:2"/>
+        <text x="${x(me) + (meLeft ? -8 : 8)}" y="${T + 8}" text-anchor="${meLeft ? "end" : "start"}" class="mf-lbl" style="fill:var(--red)">${F.t("fig.maia.you")} · ${me}</text>
+      </g>`
+      : meOut
+        ? `<g class="mf-me">
+        <text x="${me < lo ? L + 6 : W - R - 6}" y="${T + 8}" text-anchor="${me < lo ? "start" : "end"}" class="mf-lbl" style="fill:var(--red)">${me < lo ? "← " : ""}${F.t("fig.maia.you")} · ${me}${me > hi ? " →" : ""}</text>
+      </g>`
+        : "";
     const svg = `<svg viewBox="0 0 ${W} ${H}" class="scrub mfig" data-mf="${id}" role="img" aria-label="${F.esc(F.t("fig.maia.title"))}">
       <defs><pattern id="h${id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--ink);stroke-width:.7;opacity:.22"/></pattern></defs>
       <g class="ax mf-ax">
@@ -508,11 +527,7 @@
       <path class="mf-area" d="${area}" fill="url(#h${id})"/>
       <path class="mf-good" d="${path("pGood")}" pathLength="1" style="fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round"/>
       <path class="mf-played" d="${path("pPlayed")}" style="fill:none;stroke:var(--red);stroke-width:2;stroke-dasharray:5 4"/>
-      ${me == null ? "" : `<g class="mf-me">
-        <line x1="${x(me)}" x2="${x(me)}" y1="${T - 2}" y2="${y(0)}" style="stroke:var(--red);stroke-width:1.3;opacity:.75"/>
-        <circle cx="${x(me)}" cy="${y(M.curveAt(p.curve, me).pGood)}" r="5" style="fill:var(--red);stroke:var(--paper);stroke-width:2"/>
-        <text x="${x(me) + (meLeft ? -8 : 8)}" y="${T + 8}" text-anchor="${meLeft ? "end" : "start"}" class="mf-lbl" style="fill:var(--red)">${F.t("fig.maia.you")} · ${me}</text>
-      </g>`}
+      ${meMark}
       <text class="mf-lbl mf-l1" x="${W - R}" y="${gy}" text-anchor="end" style="fill:var(--ink)">${F.t("fig.maia.find")}</text>
       <text class="mf-lbl mf-l2" x="${W - R}" y="${py}" text-anchor="end" style="fill:var(--red)">${F.esc(F.t("fig.maia.played", { san: p.played.san }))}</text>
       <g class="cur" style="display:none"><line y1="${T}" y2="${y(0)}" style="stroke:var(--ink-3);stroke-width:1"/><circle r="4" style="fill:var(--ink);stroke:var(--paper);stroke-width:1.5"/></g>
@@ -529,7 +544,8 @@
       }
       const ro = el.closest("figure").querySelector(".readout"), cur = el.querySelector(".cur");
       const show = (elo, user, rest) => {
-        const c = M.curveAt(p.curve, elo);
+        const clamped = Math.max(lo, Math.min(hi, elo));
+        const c = M.curveAt(p.curve, clamped);
         const bd = dia && F.board(dia);
         if (bd && user) {
           // the ladder: Maia's three likeliest moves for this rating, drawn on the diagram (thicker = more players)
@@ -539,11 +555,11 @@
           if (ln) ln.innerHTML = `<span class="faint">${F.t("fig.maia.onBoard", { elo: c.topElo })}</span>`;
         }
         const tops = (c.top || []).slice(0, 3).map(([u, pr]) => `${F.san(F.uciSan(p.fen, u), { cls: u === p.played.uci ? "bad" : "" })} ${F.pct(pr)}`).join(" · ");
-        ro.innerHTML = `<b>${F.t("fig.maia.at", { elo: Math.round(elo) })}</b>: ${F.pct(c.pGood)} ${F.t("fig.maia.find")} · ${F.pct(c.pPlayed, c.pPlayed < 0.01 ? 1 : 0)} ${F.esc(F.t("fig.maia.played", { san: "" }))}${F.san(p.played.san, { cls: "bad" })}<br><span class="faint">${F.t("fig.maia.top")}: ${tops}</span>`;
-        cur.style.display = rest ? "none" : ""; cur.querySelector("line").setAttribute("x1", x(elo)); cur.querySelector("line").setAttribute("x2", x(elo));
-        cur.querySelector("circle").setAttribute("cx", x(elo)); cur.querySelector("circle").setAttribute("cy", y(c.pGood));
+        ro.innerHTML = `<b>${F.t("fig.maia.at", { elo: Math.round(c.elo) })}</b>: ${F.pct(c.pGood)} ${F.t("fig.maia.find")} · ${F.pct(c.pPlayed, c.pPlayed < 0.01 ? 1 : 0)} ${F.esc(F.t("fig.maia.played", { san: "" }))}${F.san(p.played.san, { cls: "bad" })}<br><span class="faint">${F.t("fig.maia.top")}: ${tops}</span>`;
+        cur.style.display = rest ? "none" : ""; cur.querySelector("line").setAttribute("x1", x(clamped)); cur.querySelector("line").setAttribute("x2", x(clamped));
+        cur.querySelector("circle").setAttribute("cx", x(clamped)); cur.querySelector("circle").setAttribute("cy", y(c.pGood));
       };
-      const fromEv = (e) => { const r = el.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; return Math.max(lo, Math.min(hi, lo + ((px - L) / (W - L - R)) * (hi - lo))); };
+      const fromEv = (e) => { const r = el.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; return Math.max(lo, Math.min(hi, lo + ((px - L) / (W - L - R)) * span)); };
       let down = false;
       el.addEventListener("pointerdown", (e) => { down = true; el.setPointerCapture(e.pointerId); show(fromEv(e), true); });
       el.addEventListener("pointermove", (e) => { if (down) show(fromEv(e), true); else if (e.pointerType === "mouse") show(fromEv(e)); });

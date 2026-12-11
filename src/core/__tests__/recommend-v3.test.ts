@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { finishDecision, type Decision } from "../peers";
 import { repertoire } from "../repertoire";
-import { profileTargets } from "../report";
+import { orderV3Recommendations, profileTargets, type Finding } from "../report";
 
 describe("version-3 recommendation targets", () => {
   const c = (id: string, family: string, grade: string, z: number, direction = "weaker") => ({ id, family, grade, z, direction });
@@ -25,6 +25,28 @@ describe("version-3 recommendation targets", () => {
 
   it("ignores stronger classes, grade C and insufficient samples", () => {
     expect(profileTargets([c("phase:opening", "phase", "A", 3, "stronger"), c("demand:pawn", "demand", "C", -1), { id: "phase:endgame", family: "phase", insufficient: true }])).toEqual([]);
+  });
+
+  it("places heavy 1-move blunders ahead of Grade B profile gaps while keeping Grade A gaps first", () => {
+    const mk = (id: string, kind: Finding["kind"], key: string, impact: number, params: Finding["params"] = {}): Finding => ({
+      id, area: kind === "profile_gap" ? "profile" : "tactics", kind, key, params,
+      occurrences: 10, games: 10, winLoss: impact * 20, impact, evidence: [{ gameId: "g1", ply: 1 }],
+    });
+    const findings: Finding[] = [
+      mk("profile:phase:opening", "profile_gap", "phase:opening", 4, { grade: "A" }),
+      mk("profile:demand:pawn", "profile_gap", "demand:pawn", 3, { grade: "B" }),
+      mk("tactics:hanging_piece", "tactic_tag", "hanging_piece", 12),
+      mk("tactics:allowed_mate", "tactic_tag", "allowed_mate", 6), // below threshold (8)
+      mk("tactics:allowed_tactic", "tactic_tag", "allowed_tactic", 15), // multi-move, not 1-move blunder
+    ];
+    const ordered = orderV3Recommendations(findings, ["phase:opening", "demand:pawn"], 20);
+    expect(ordered.map((f) => f.id)).toEqual([
+      "profile:phase:opening",
+      "tactics:hanging_piece",
+      "profile:demand:pawn",
+      "tactics:allowed_tactic",
+      "tactics:allowed_mate",
+    ]);
   });
 });
 

@@ -11,12 +11,12 @@
   /* ---------- prose rules for a finding ---------- */
   F.claim = (f) => {
     const P = I.prose[F.state.lang];
-    const p = { occ: f.occurrences, games: f.games, n: M.N, impact: pp(f.impact), pct: F.pct(f.winLoss / M.totalWinLoss), fork: f.params.fork || 0, brm: f.params.back_rank_mate || 0 };
+    const p = { occ: f.occurrences, games: f.games, n: M.N, impact: pp(f.impact), pct: M.totalWinLoss > 0 ? F.pct(f.winLoss / M.totalWinLoss) : F.pct(0), fork: f.params.fork || 0, brm: f.params.back_rank_mate || 0, mateIn1: f.params.mateIn1 || 0 };
     if (f.kind === "strategy_errors") return P.middlegame_no_tactic({ ...p, level: f.params.whenLevel, ahead: f.params.whenAhead, behind: f.params.whenBehind });
     if (f.kind === "endgame_type") return P.endgame_type({ ...p, type: F.lbl("eg." + f.key).toLowerCase() });
     if (f.kind === "opening_line") {
       const o = M.openingByKey[f.params.family + ":" + f.params.color];
-      return P.opening_line({ ...p, family: f.params.family, color: F.t(f.params.color === "white" ? "asWhite" : "asBlack"), score: F.pct(f.params.score), rec: t("record", o.rec), after: F.pctv(f.params.avgWinAfterOpening, 1), weakExit: f.params.weakExit });
+      return P.opening_line({ ...p, family: f.params.family, color: F.t(f.params.color === "white" ? "asWhite" : "asBlack"), score: F.pct(f.params.score), rec: o ? t("record", o.rec) : "", after: F.pctv(f.params.avgWinAfterOpening, 1), weakExit: f.params.weakExit });
     }
     if (f.kind === "repeated_mistake") return P.repeated_mistake({ ...p, played: F.san(f.params.played, { cls: "bad" }), best: F.san(f.params.best) });
     if (f.key === "lost_with_time_left") return P.lost_with_time_left({ ...p, losses: D.sample.results.loss });
@@ -150,7 +150,7 @@
     const toc = `<div class="colhead"><span></span><span>${t("toc.colShare")} · ${t("toc.colImpact")}</span></div>
       <ul class="toc">
         ${D.card ? `<li class="ch"><a class="tl" href="#/card"><span class="no"></span><span class="t">${t("pc.title")}</span><span class="ld"></span><span class="v"></span></a></li>` : ""}
-        <li class="ch"><a class="tl" href="#/preface"><span class="no"></span><span class="t">${t("toc.preface")}</span><span class="ld"></span><span class="v">3</span></a></li>
+        <li class="ch"><a class="tl" href="#/preface"><span class="no"></span><span class="t">${t("toc.preface")}</span><span class="ld"></span><span class="v">${D.recommendations.length}</span></a></li>
         ${M.chapters.map(chLine).join("")}
         ${M.sections.profile ? `<li class="ch"><a class="tl" href="#/level"><span class="no">N</span><span class="t">${t("lv.title")}</span><span class="ld"></span><span class="v"></span></a><ul class="toc">${M.sections.profile.map(subLine).join("")}</ul></li>` : ""}
         <li class="ch"><a class="tl" href="#/clock"><span class="no">I</span><span class="t">${t("interlude")}: ${t("clk.title").toLowerCase()}</span><span class="ld"></span><span class="v"></span></a>
@@ -162,13 +162,16 @@
       const f = M.findingById[r.findingId];
       return `<li><span class="rn">${roman[r.rank - 1]}.</span><a href="#/preface#rec${r.rank}"><span class="pt">${I.recTitle[F.state.lang][f.key] || F.findingTitle(f)}</span><span class="pr">${t("pre.because")} ${F.findingTitle(f).toLowerCase()}: ${r.reason.occurrences} ${t("f.numbers.times")} · ${r.reason.games} ${t("f.numbers.games")}</span></a></li>`;
     }).join("")}</ol>`;
+    const siteName = { chesscom: "Chess.com", lichess: "Lichess" }[M.eloScale.shown] || "";
+    const dateSpan = D.sample.from && D.sample.to ? `${F.date(D.sample.from)} – ${F.date(D.sample.to)}` : "";
+    const startHref = (M.exSets[tact.area] || []).length ? `#/exercises/${tact.area}/1` : "#/exercises";
     const html = `<div class="spread">
       <div class="row"><div class="v">
         <p class="kicker">${t("toc.title")}</p>
         <h1 class="title">${t("brand.sub", { n: M.N, user: `<em>${M.user}</em>` })}</h1>
-        <p class="meta">${t("toc.meta", { n: M.N, from: F.date(D.sample.from), to: F.date(D.sample.to), tc: tcLine })} · <span class="num">${t("record", { w: rec.win, d: rec.draw, l: rec.loss })}</span></p>
-        <p class="verdict">${t("toc.verdict", { share: F.pct(tact.winLossShare, 1) })}</p>
-        <div class="btnrow" style="margin-top:22px"><a class="btn primary" href="#/exercises/${tact.area}/1">${t("toc.start")} <span class="arr">→</span></a><a class="btn ghost" href="#/preface">${t("nav.preface")}</a></div>
+        <p class="meta">${t("toc.meta", { n: M.N, site: siteName, dates: dateSpan, from: F.date(D.sample.from), to: F.date(D.sample.to), tc: tcLine })} · <span class="num">${t("record", { w: rec.win, d: rec.draw, l: rec.loss })}</span></p>
+        <p class="verdict">${t("toc.verdict", { cat: F.catName(tact.area).toLowerCase(), share: F.pct(tact.winLossShare, 1) })}</p>
+        <div class="btnrow" style="margin-top:22px"><a class="btn primary" href="${startHref}">${t("toc.start")} <span class="arr">→</span></a><a class="btn ghost" href="#/preface">${t("nav.preface")}</a></div>
         <div style="margin-top:30px">${F.sieveFigure(1)}</div>
       </div><div class="r">
         ${fp ? F.diagram({ p: fp, label: t("toc.frontispiece"), tap: (b, el) => F.flyTo(trainHrefFor(fp), el) }) : ""}
@@ -198,20 +201,24 @@
   F.route(/^\/preface(?:#\w+)?$/, () => {
     const rows = D.recommendations.map((r) => {
       const f = M.findingById[r.findingId];
-      const set = M.recSets[r.rank - 1];
-      const s = M.split(r.reason.level, r.reason.occurrences);
+      const set = M.recSets[r.rank - 1] || [];
+      const lv = r.reason.level;
+      const s = lv ? M.split(lv, r.reason.occurrences) : null;
       const p0 = set[0];
+      const reasonLine = lv
+        ? t("pre.reason", { occ: r.reason.occurrences, games: r.reason.games, n: r.reason.gamesAnalysed, impact: pp(r.reason.impact), below: lv.belowLevel, inScope: lv.inScope })
+        : t("pre.reasonNoMaia", { occ: r.reason.occurrences, games: r.reason.games, n: r.reason.gamesAnalysed, impact: pp(r.reason.impact) });
       return `<div class="row" id="rec${r.rank}"><div class="v">
         <p class="chno" style="font-size:54px;color:var(--red)">${roman[r.rank - 1]}.</p>
         <h2 class="title" style="font-size:32px;margin-top:4px">${I.recTitle[F.state.lang][f.key] || F.findingTitle(f)}</h2>
-        <p class="claim" style="margin-top:18px"><a class="link" href="${findingUrl(f)}">${F.findingTitle(f)}</a>. ${t("pre.reason", { occ: r.reason.occurrences, games: r.reason.games, n: r.reason.gamesAnalysed, impact: pp(r.reason.impact), below: r.reason.level.belowLevel, inScope: r.reason.level.inScope })}.</p>
-        ${F.splitBar(s)}
+        <p class="claim" style="margin-top:18px"><a class="link" href="${findingUrl(f)}">${F.findingTitle(f)}</a>. ${reasonLine}.</p>
+        ${s ? F.splitBar(s) : ""}
         <p class="kicker" style="margin-top:24px">${t("pre.train")}</p>
         <ol class="pref" style="margin-top:2px">${r.prescription.methods.map((m, i) => `<li><span class="rn">${i + 1}</span><span class="pt" style="font-size:17.5px">${F.lbl("method." + m)}</span></li>`).join("")}</ol>
-        <p class="kicker" style="margin-top:20px">${t("pre.positions", { n: set.length })}</p>
+        ${set.length ? `<p class="kicker" style="margin-top:20px">${t("pre.positions", { n: set.length })}</p>
         <div class="strip">${set.slice(0, 6).map((p, i) => `<a href="#/train/${r.rank}/${i + 1}">${F.diagram({ p, size: "small", caption: false, number: false })}<p class="cap"><b>${p.no}</b> ${F.mvn(p.ply, p.played.san, { cls: "bad", glyph: M.glyph(p.judgement) })}</p></a>`).join("")}</div>
-        <div class="btnrow" style="margin-top:20px"><a class="btn primary" href="#/train/${r.rank}/1">${t("pre.go", { n: set.length })} <span class="arr">→</span></a></div>
-      </div><div class="r desk-only">${F.diagram({ p: p0, tools: F.diaTools(p0) })}</div></div>`;
+        <div class="btnrow" style="margin-top:20px"><a class="btn primary" href="#/train/${r.rank}/1">${t("pre.go", { n: set.length })} <span class="arr">→</span></a></div>` : ""}
+      </div><div class="r desk-only">${p0 ? F.diagram({ p: p0, tools: F.diaTools(p0) }) : ""}</div></div>`;
     }).join("");
     const html = `<div class="spread"><div class="row"><div class="v"><p class="kicker">${t("nav.preface")}</p><h1 class="title">${es() ? "Qué trabajar" : "What to work on"}</h1><p class="lede">${t("pre.lede")}</p></div><div class="r"></div></div>${rows}</div>`;
     return {
@@ -232,17 +239,16 @@
     const repeated = secs.filter((f) => f.kind === "repeated_mistake");
     const total = c.counts.inaccuracy + c.counts.mistake + c.counts.blunder;
     const lede = t("ch.lede", { share: F.pct(c.winLossShare, 1), total, b: c.counts.blunder, m: c.counts.mistake, i: c.counts.inaccuracy, per100: n(c.errorsPer100, 1) }) + (c.decidedGames ? t("ch.decided", { cat: t("cat." + area + ".lc"), d: c.decidedGames }) : "");
-    const s = M.split(c.level, total);
+    const s = c.level ? M.split(c.level, total) : null;
     const first = main[0] ? M.evidence(main[0])[0] : null;
     const notes = area === "strategy" ? `<aside class="note" style="margin-top:20px"><span class="nt">${es() ? "Una advertencia" : "A caution"}</span>${t("ch.strategyNote")}</aside>`
-      : area === "endgames" ? `<aside class="note out" style="margin-top:20px"><span class="nt">${es() ? "Muestra pequeña" : "Small sample"}</span>${t("ch.endgameNote", { n: c.level.inScope })}</aside>` : "";
+      : area === "endgames" && c.level && c.level.inScope < 25 ? `<aside class="note out" style="margin-top:20px"><span class="nt">${es() ? "Muestra pequeña" : "Small sample"}</span>${t("ch.endgameNote", { n: c.level.inScope })}</aside>` : "";
     let html = `<div class="spread"><div class="row"><div class="v">
       <p class="kicker">${t("chapter")}</p>
       <p class="chno" aria-hidden="true">${c.no}${F.icon(area, "chico")}</p>
       <h1 class="title">${F.catName(area)}</h1>
       <p class="lede">${lede}</p>
-      <p class="kicker" style="margin-top:26px">${t("ch.maia")}</p>
-      ${F.splitBar(s)}
+      ${s ? `<p class="kicker" style="margin-top:26px">${t("ch.maia")}</p>${F.splitBar(s)}` : ""}
       ${notes}
       <p class="kicker" style="margin-top:26px">${t("ch.sections")}</p>
       <ul class="toc">${main.map((f) => `<li class="sub"><a class="tl" style="padding-left:0" href="#s-${M.sectionNo[f.id]}" data-jump="s-${M.sectionNo[f.id]}"><span class="no">${M.sectionNo[f.id]}</span><span class="t">${F.findingTitle(f)}</span><span class="ld"></span><span class="v">${pp(f.impact)}</span></a></li>`).join("")}
@@ -271,11 +277,11 @@
     const ev = M.evidence(f);
     const p = pOverride || ev[0];
     const no = M.sectionNo[f.id];
-    const s = M.split(f.level, f.occurrences);
+    const s = f.level ? M.split(f.level, f.occurrences) : null;
     return `<div class="row sect" id="s-${no}"><div class="v">
       <h2 class="h2"><span class="secno">§${no}</span>${F.findingTitle(f)}</h2>
       <p class="claim">${F.claim(f)}</p>
-      ${F.splitBar(s)}
+      ${s ? F.splitBar(s) : ""}
       <a class="more" style="margin-top:10px" href="${findingUrl(f)}">${t("ch.readMore", { n: no, k: f.evidence.length })}</a>
     </div><div class="r">${p ? F.diagram({ p, tools: F.diaTools(p) }) : ""}</div></div>`;
   }
@@ -285,7 +291,7 @@
     return `<div class="row full"><div class="v"><div class="hatchrule"></div>
       <h2 class="h2">${t("ch.exEnd")}: <em>${t("toc.exercises", { a: c.no + ".1", b: c.no + "." + set.length })}</em></h2>
       <p class="prose muted" style="margin-top:8px">${t("ch.exLede", { k: set.length })}</p>
-      <div class="strip">${set.slice(0, 8).map((x, i) => `<a href="#/exercises/${area}/${i + 1}" data-fly>${F.diagram({ p: x, size: "small", caption: false, number: false, mode: "fen" })}<p class="cap"><b>${x.no}</b> · ${t("toPlay." + x.turn).replace(/^\S+ \S+ /, "") === t("toPlay." + x.turn) ? "" : ""}${F.t("toPlay." + x.turn)}${exStatus(x.id) ? " · " + t("ex.status." + exStatus(x.id)) : ""}</p></a>`).join("")}</div>
+      <div class="strip">${set.slice(0, 8).map((x, i) => `<a href="#/exercises/${area}/${i + 1}" data-fly>${F.diagram({ p: x, size: "small", caption: false, number: false, mode: "fen" })}<p class="cap"><b>${x.no}</b> · ${F.t("toPlay." + x.turn)}${exStatus(x.id) ? " · " + t("ex.status." + exStatus(x.id)) : ""}</p></a>`).join("")}</div>
       <div class="btnrow" style="margin-top:20px"><a class="btn primary" href="#/exercises/${area}/1">${t("ch.allEx")} <span class="arr">→</span></a></div></div></div>`;
   }
   function repertoireRow() {
@@ -306,11 +312,15 @@
   F.route(/^\/clock$/, () => {
     const C = D.clock;
     const secs = M.sections.clock || [];
+    const hasFinding = secs.some((f) => f.key === "time_trouble");
+    const lede = C.movesInTimeTrouble > 0 && C.errorsPer100InTrouble != null
+      ? t("clk.lede", { trouble: C.movesInTimeTrouble, normal: n(C.errorsPer100Normal, 1), inTrouble: n(C.errorsPer100InTrouble, 1), hasFinding })
+      : t("clk.ledeNone", { normal: n(C.errorsPer100Normal, 1) });
     const html = `<div class="spread"><div class="row"><div class="v">
       <p class="kicker">${t("interlude")}</p>
       <p class="chno" aria-hidden="true" style="font-size:70px">I${F.icon("clock", "chico")}</p>
       <h1 class="title">${t("clk.title")}</h1>
-      <p class="lede">${t("clk.lede", { trouble: C.movesInTimeTrouble, normal: n(C.errorsPer100Normal, 1), inTrouble: n(C.errorsPer100InTrouble, 1) })}</p>
+      <p class="lede">${lede}</p>
       <p class="lede">${t("clk.lede2", { left: C.lostWithTimeLeft, onTime: C.lostOnTime })}</p>
       <div class="figs"><div class="red"><b>${C.lostWithTimeLeft}</b><span>${es() ? "derrotas con medio reloj o más" : "losses with half the clock or more"}</span></div><div><b>${C.fastCriticalErrors}</b><span>${es() ? "errores críticos jugados demasiado rápido" : "critical errors played too fast"}</span></div><div><b>${C.lostOnTime}</b><span>${es() ? "perdidas por tiempo" : "lost on time"}</span></div></div>
     </div><div class="r">${clockScatter()}</div></div>
@@ -318,9 +328,21 @@
     return { html, nav: "contents", ribbon: "clock", where: `${t("interlude")} · ${t("clk.title")}`, title: t("clk.title"), after(root) { Object.entries(F.pending).forEach(([id, o]) => { if (o.tools) F.wireDiaTools(root, id, o.p); }); } };
   });
   function clockScatter() {
-    const W = 600, H = 300, L = 36, R = 12, T = 12, B = 34, XMAX = 200;
-    const pts = D.errors.filter((e) => e.timeClass === "blitz" && e.clockBefore != null);
-    const x = (s) => L + (Math.min(s, XMAX) / XMAX) * (W - L - R), y = (v) => T + (1 - v / 100) * (H - T - B);
+    const withClk = D.errors.filter((e) => e.clockBefore != null);
+    if (!withClk.length) return `<figure class="fig"><div class="ft"><span class="fno">${t("figure")} I.1</span>${t("clk.fig")}</div><p class="small faint" style="margin-top:14px">${t("clk.noClock")}</p></figure>`;
+    const counts = {};
+    withClk.forEach((e) => { counts[e.timeClass] = (counts[e.timeClass] || 0) + 1; });
+    const tc = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (a === "blitz" ? -1 : b === "blitz" ? 1 : 0))[0];
+    const pts = withClk.filter((e) => e.timeClass === tc);
+    const maxData = Math.max(60, ...pts.map((e) => e.clockBefore), ...D.games.filter((g) => g.timeClass === tc && g.tc).map((g) => g.tc.base));
+    const NICE = [60, 120, 180, 200, 300, 600, 900, 1200, 1800, 3600];
+    const XMAX = NICE.find((v) => v >= maxData) || Math.ceil(maxData / 600) * 600;
+    const W = 600, H = 300, L = 36, R = 16, T = 12, B = 34;
+    const x = (s) => L + (Math.min(Math.max(0, s), XMAX) / XMAX) * (W - L - R), y = (v) => T + (1 - v / 100) * (H - T - B);
+    const step = XMAX <= 120 ? 30 : XMAX <= 200 ? 30 : XMAX <= 300 ? 60 : XMAX <= 600 ? 120 : XMAX <= 900 ? 180 : XMAX <= 1200 ? 300 : XMAX <= 1800 ? 300 : 600;
+    const ticks = [];
+    for (let s = 0; s <= XMAX; s += step) ticks.push(s);
+    const fmtTick = (s) => (XMAX <= 200 ? String(s) : s === 0 ? "0" : F.clockFmt(s));
     const mark = (e) => {
       const k = e.outOfScope ? "out" : e.peer ? (e.peer.level === "below_level" ? "below" : e.peer.level === "hard" ? "hard" : "mid") : "out";
       const cx = x(e.clockBefore).toFixed(1), cy = y(e.loss).toFixed(1);
@@ -329,18 +351,20 @@
       if (k === "mid") return `<circle cx="${cx}" cy="${cy}" r="3.2" style="fill:var(--paper);stroke:var(--ink);stroke-width:1"/>`;
       return `<circle cx="${cx}" cy="${cy}" r="2.4" style="fill:var(--ink-3);opacity:.5"/>`;
     };
-    const rapid = D.errors.length - pts.length;
+    const other = D.errors.length - pts.length;
+    const tcLabel = (F.lbl("tc." + tc) === "tc." + tc ? tc : F.lbl("tc." + tc)).toLowerCase();
+    const show30 = tc === "blitz" && 30 < XMAX;
+    const bandW = x(30) - x(0);
     return `<figure class="fig"><div class="ft"><span class="fno">${t("figure")} I.1</span>${t("clk.fig")}</div>
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("clk.fig"))}" data-draw>
       <defs><pattern id="chh" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="3" style="stroke:var(--ink);stroke-width:1"/></pattern>
       <pattern id="chz" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--ink);stroke-width:.7;opacity:.25"/></pattern></defs>
-      <rect x="${x(0)}" y="${T}" width="${x(30) - x(0)}" height="${H - T - B}" fill="url(#chz)"/>
-      <text x="${x(15)}" y="${H - B - 6}" text-anchor="middle" style="fill:var(--ink-3);font-size:11px;font-style:italic">&lt;30 s</text>
+      ${show30 ? `<rect x="${x(0)}" y="${T}" width="${bandW}" height="${H - T - B}" fill="url(#chz)"/>${bandW >= 28 ? `<text x="${x(15)}" y="${H - B - 6}" text-anchor="middle" style="fill:var(--ink-3);font-size:11px;font-style:italic">&lt;30 s</text>` : ""}` : ""}
       <g class="ax">${[0, 25, 50, 75, 100].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" ${v ? 'stroke-dasharray="2 4"' : ""}/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join("")}
-      ${[0, 30, 60, 90, 120, 150, 180].map((s) => `<text x="${x(s)}" y="${H - 14}" text-anchor="middle">${s}</text>`).join("")}
-      <text x="${W - R}" y="${H - 1}" text-anchor="end">${t("clk.axisX")} →</text><text x="${L}" y="${T - 2}" text-anchor="start" dy="-2">↑ ${t("clk.axisY")}</text></g>
+      ${ticks.map((s) => `<text x="${x(s)}" y="${H - 14}" text-anchor="middle">${fmtTick(s)}</text>`).join("")}
+      <text x="${W - R}" y="${H - 1}" text-anchor="end">${XMAX <= 200 ? t("clk.axisX") : t("clk.axisXMin")} →</text><text x="${L}" y="${T - 2}" text-anchor="start" dy="-2">↑ ${t("clk.axisY")}</text></g>
       <g class="wipe">${pts.map(mark).join("")}</g>
-      </svg><figcaption>${t("clk.figCap", { n: pts.length })} ${F.why("clk.why", { rapid })}</figcaption></figure>`;
+      </svg><figcaption>${t("clk.figCap", { n: pts.length, tc: tcLabel })} ${F.why("clk.why", { tc: tcLabel, other, blitz: tc === "blitz" })}</figcaption></figure>`;
   }
 
   /* =============== Finding (section) =============== */
@@ -349,10 +373,9 @@
     if (!f) return { html: notFoundPage() };
     const ev = M.evidence(f);
     const show = F._evShow && F._evShow.id === id ? F._evShow.k : 6;
-    const s = M.split(f.level, f.occurrences);
+    const s = f.level ? M.split(f.level, f.occurrences) : null;
     const no = M.sectionNo[f.id];
     const order = M.sectionOrder, i = order.indexOf(f), prev = order[i - 1], next = order[i + 1];
-    const p0 = ev[0];
     let html = `<div class="spread"><div class="row"><div class="v">
       <p class="kicker"><a href="${areaUrl(f.area)}" style="text-decoration:none">${areaLabel(f.area)}</a></p>
       <h1 class="title"><span class="secno">§${no}</span>${F.findingTitle(f)}</h1>
@@ -361,12 +384,11 @@
         <div><b>${f.occurrences}</b><span>${t("f.numbers.times")}</span></div>
         <div><b>${f.games}</b><span>${t("f.numbers.games")} ${t("of")} ${M.N}</span></div>
         <div class="red"><b>${pp(f.impact)}</b><span>${t("f.numbers.perGame")}</span></div>
-        <div><b>${F.pct(f.winLoss / M.totalWinLoss, 1)}</b><span>${t("f.numbers.ofAll")}</span></div>
+        <div><b>${M.totalWinLoss > 0 ? F.pct(f.winLoss / M.totalWinLoss, 1) : F.pct(0, 1)}</b><span>${t("f.numbers.ofAll")}</span></div>
       </div>
       ${f.kind === "game_pattern" ? `<p class="small muted" style="margin-top:14px">${t("f.patternNote")}</p>` : ""}
       ${f.kind === "strategy_errors" ? `<aside class="note" style="margin-top:16px"><span class="nt">${es() ? "Sin motivo inventado" : "No invented reasons"}</span>${t("ch.strategyNote")}</aside>` : ""}
-      <p class="kicker" style="margin-top:24px">${t("f.maiaSplit")}</p>
-      ${F.splitBar(s)}
+      ${s ? `<p class="kicker" style="margin-top:24px">${t("f.maiaSplit")}</p>${F.splitBar(s)}` : ""}
     </div><div class="r">${gamesFigure(f)}</div></div>
     <div class="row full"><div class="v"><div class="hatchrule" style="margin:8px 0 22px"></div><h2 class="h2">${t("f.evidence")}</h2>
       <p class="small muted" style="margin-top:6px">${t("f.evidenceLede", { k: ev.length, s: Math.min(show, ev.length) })}</p></div></div>`;
@@ -426,8 +448,9 @@
     <div class="row full"><div class="v">
       ${list.length ? `<ul class="glist">${list.map((g) => {
         const o = M.opponent(g), sc = M.score(g);
-        return `<li><a href="#/game/${encodeURIComponent(g.id)}" data-gid="${g.id}"><span class="gn">${g.no}.</span><span class="go">${esc(o.name)}<small>${o.rating}</small></span><span class="gr ${sc === 0 ? "l" : ""}">${sc === 0.5 ? "½" : sc} <span class="faint" style="font-size:13px">${g.color === "white" ? (es() ? "bl." : "W") : (es() ? "ng." : "B")}</span></span>
-          <span class="gd">${esc(g.opening.family)} · ${F.pctv(g.accuracy, 1)} · ${F.dateShort(g.endTime)}</span></a></li>`;
+        const meta = [esc(g.opening.family), g.accuracy != null ? F.pctv(g.accuracy, 1) : "", F.dateShort(g.endTime)].filter(Boolean).join(" · ");
+        return `<li><a href="#/game/${encodeURIComponent(g.id)}" data-gid="${g.id}"><span class="gn">${g.no}.</span><span class="go">${esc(o.name)}${o.rating != null ? `<small>${o.rating}</small>` : ""}</span><span class="gr ${sc === 0 ? "l" : ""}">${sc === 0.5 ? "½" : sc} <span class="faint" style="font-size:13px">${g.color === "white" ? (es() ? "bl." : "W") : (es() ? "ng." : "B")}</span></span>
+          <span class="gd">${meta}</span></a></li>`;
       }).join("")}</ul>` : `<p class="muted">${t("app.none")}</p>`}
     </div></div></div>`;
     return {
@@ -437,17 +460,19 @@
         if (!box || !matchMedia("(min-width: 1000px)").matches) { box && box.remove(); return; }
         const show = (id) => {
           const g = M.gameById[id]; if (!g) return;
-          const last = g.plies[g.plies.length - 1];
+          const last = g.plies.length ? g.plies[g.plies.length - 1] : null;
           const e = (M.errorsByGame[g.id] || []).filter((x) => x.judgement !== "inaccuracy").sort((a, c) => c.loss - a.loss)[0];
-          const p = e ? M.posFromError(e) : { fen: last.fen, orientation: g.color, turn: "w" };
-          box.innerHTML = F.diagram({ p, size: "small", caption: false, number: false, mode: e ? "mistake" : "fen", draw: false }) + `<p class="small" style="margin-top:8px"><b class="num">${g.no}.</b> ${F.lbl("result." + g.result)} · ${esc(M.opponent(g).name)} · ${F.dateShort(g.endTime)}</p><p class="small muted">${e ? F.capLine(p) : es() ? "Sin errores graves." : "No serious errors."}</p>`;
+          const p = e ? M.posFromError(e) : { fen: last ? last.fen : g.startFen, orientation: g.color, turn: "w" };
+          const dStr = F.dateShort(g.endTime);
+          box.innerHTML = F.diagram({ p, size: "small", caption: false, number: false, mode: e ? "mistake" : "fen", draw: false }) + `<p class="small" style="margin-top:8px"><b class="num">${g.no}.</b> ${F.lbl("result." + g.result)} · ${esc(M.opponent(g).name)}${dStr ? " · " + dStr : ""}</p><p class="small muted">${e ? F.capLine(p) : es() ? "Sin errores graves." : "No serious errors."}</p>`;
           F.mountAll(box);
           F.swapIn(box);
         };
         let cur = null;
         const over = (ev) => { const c = ev.target.closest("[data-id],[data-gid]"); if (!c) return; const id = c.dataset.id || c.dataset.gid; if (id !== cur) { cur = id; show(id); } };
         root.addEventListener("pointerover", over);
-        show(M.frontispiece.gameId);
+        const firstId = (M.frontispiece && M.frontispiece.gameId) || (list[0] && list[0].id);
+        if (firstId) show(firstId);
       },
     };
   });
@@ -458,9 +483,7 @@
     if (!g) return { html: notFoundPage() };
     const errs = (M.errorsByGame[id] || []).slice().sort((a, b) => a.ply - b.ply);
     const errByPly = {}; errs.forEach((e) => (errByPly[e.ply] = e));
-    const me = M.me(g), op = M.opponent(g);
     const start = plyStr ? Math.min(+plyStr, g.plies.length) : 0;
-    const resTxt = g.result === "draw" ? t("res.d") : M.pgnResult(g) === "1–0" ? t("res.w") : t("res.b");
     // score with inline variations for mistakes/blunders
     let score = "";
     g.plies.forEach((pl, i) => {
@@ -476,12 +499,21 @@
       }
     });
     score += ` <b class="num">${M.pgnResult(g)}</b>`;
+    const tcTxt = g.tc ? `${g.timeClass} ${Math.round((g.tc.base / 60) * 10) / 10}+${g.tc.increment}` : g.timeClass;
+    const metaParts = [
+      `${esc(g.opening.name)} (${g.opening.eco})`,
+      tcTxt,
+      F.date(g.endTime),
+      g.accuracy != null ? `${F.pctv(g.accuracy, 1)} ${t("g.accuracy")}` : "",
+      t("g.errors", { b: g.errors.blunder, m: g.errors.mistake, i: g.errors.inaccuracy }),
+    ].filter(Boolean).join(" · ");
     const head = `<p class="kicker">${t("appendix")} A · ${t("g.game", { n: g.no })}</p>
-      <p class="players"><span class="${g.color === "white" ? "me" : ""}">${esc(g.white.name)}</span> <span class="rt">${g.white.rating}</span> – <span class="${g.color === "black" ? "me" : ""}">${esc(g.black.name)}</span> <span class="rt">${g.black.rating}</span> <b class="num" style="margin-left:6px">${M.pgnResult(g)}</b></p>
-      <p class="meta">${esc(g.opening.name)} (${g.opening.eco}) · ${g.timeClass} ${g.tc.base / 60}+${g.tc.increment} · ${F.date(g.endTime)} · ${F.pctv(g.accuracy, 1)} ${t("g.accuracy")} · ${t("g.errors", { b: g.errors.blunder, m: g.errors.mistake, i: g.errors.inaccuracy })}</p>`;
+      <p class="players"><span class="${g.color === "white" ? "me" : ""}">${esc(g.white.name)}</span>${g.white.rating != null ? ` <span class="rt">${g.white.rating}</span>` : ""} – <span class="${g.color === "black" ? "me" : ""}">${esc(g.black.name)}</span>${g.black.rating != null ? ` <span class="rt">${g.black.rating}</span>` : ""} <b class="num" style="margin-left:6px">${M.pgnResult(g)}</b></p>
+      <p class="meta">${metaParts}</p>`;
     const pos0 = { fen: start ? g.plies[start - 1].fen : g.startFen, orientation: g.color, turn: "w" };
     const curveFig = winCurve(g, errs);
     const pats = g.patterns.length ? `<p class="kicker" style="margin-top:20px">${t("g.patterns")}</p><ul class="toc">${g.patterns.map((pt) => { const f = D.findings.find((x) => x.key === pt.pattern); return `<li class="sub"><a class="tl" style="padding-left:0" href="${f ? findingUrl(f) : "#"}"><span class="t">${F.lbl("finding." + pt.pattern + ".title")}</span><span class="ld"></span><span class="v">${M.moveLabel(pt.ply).replace(/[.…]$/, "")}</span></a></li>`; }).join("")}</ul>` : "";
+    const siteLinkLabel = g.url ? (g.url.includes("lichess.org") ? t("g.onLichess") : g.url.includes("chess.com") ? t("g.onChess") : t("g.onSite")) : "";
     const html = `<div class="spread gv">
       <div class="row"><div class="v gv-left"><div class="gv-head" style="margin-bottom:18px">${head}</div>
         <div class="gv-sticky">
@@ -496,7 +528,7 @@
         <h2 class="h2" style="margin-top:6px">${t("g.score")}</h2>
         <div class="score">${score}</div>
         ${pats}
-        <p style="margin-top:18px"><a class="more" href="${g.url}" target="_blank" rel="noopener">${t("g.onChess")} ↗</a></p>
+        ${g.url ? `<p style="margin-top:18px"><a class="more" href="${esc(g.url)}" target="_blank" rel="noopener">${siteLinkLabel} ↗</a></p>` : ""}
       </div></div></div>`;
     return {
       html, nav: "games", ribbon: "games", where: `${t("appendix")} A · ${t("g.game", { n: g.no })}`, title: t("g.game", { n: g.no }), footGame: g,
@@ -506,7 +538,7 @@
         const curEl = root.querySelector("[data-cur]");
         const cursor = root.querySelector("[data-wc-cur]");
         const W = 600, L = 8, R = 8;
-        const xOf = (pl) => L + (pl / g.plies.length) * (W - L - R);
+        const xOf = (pl) => L + (g.plies.length ? pl / g.plies.length : 0) * (W - L - R);
         const setPly = (pl, anim) => {
           pl = Math.max(0, Math.min(g.plies.length, pl));
           const prev = ply; ply = pl;
@@ -516,15 +548,14 @@
           if (pl) { const u = g.plies[pl - 1].uci; hl[u.slice(0, 2)] = "last"; hl[u.slice(2, 4)] = "last"; }
           b.highlight(hl);
           const e = errByPly[pl];
-          const mine = pl && ((pl % 2 === 1) === (g.color === "white"));
           if (e && (e.judgement !== "inaccuracy")) {
-            b.pencil({ seed: e.gameId + pl, rings: e.refutationUci ? [e.refutationUci[0].slice(2, 4)] : [], pencil: [], ink: [{ from: e.best.uci.slice(0, 2), to: e.best.uci.slice(2, 4), dashed: true }], glyph: { sq: e.played.uci.slice(2, 4), text: M.glyph(e.judgement) } }, { draw: !F.reduced() });
+            b.pencil({ seed: e.gameId + pl, rings: e.refutationUci && e.refutationUci[0] ? [e.refutationUci[0].slice(2, 4)] : [], pencil: [], ink: e.best && e.best.uci ? [{ from: e.best.uci.slice(0, 2), to: e.best.uci.slice(2, 4), dashed: true }] : [], glyph: { sq: e.played.uci.slice(2, 4), text: M.glyph(e.judgement) } }, { draw: !F.reduced() });
           } else b.pencil({}, {});
           root.querySelectorAll(".mv").forEach((m) => m.classList.toggle("cur", +m.dataset.ply === pl));
           const curBtn = root.querySelector(`.mv[data-ply="${pl}"]`);
           if (curBtn && innerWidth >= 1000) { const r = curBtn.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight - 20) curBtn.scrollIntoView({ block: "center" }); }
           const pl0 = g.plies[pl - 1];
-          curEl.innerHTML = pl ? `${F.mvn(pl, pl0.san, { cls: pl0.j ? "bad" : "", glyph: pl0.j ? M.glyph(pl0.j) : "" })}${pl0.clk != null ? ` <span class="faint num">· ${F.clockFmt(pl0.clk)} ${es() ? "en el reloj" : "on the clock"}${pl0.t != null ? ` · ${n(pl0.t, 1)} s` : ""}</span>` : ""}${e ? ` · <span class="faint">${t("g.var")}</span> ${F.san(e.best.san)} <span class="faint num">(−${n(e.loss, 1)})</span>` : ""}${!mine ? "" : ""}`
+          curEl.innerHTML = pl ? `${F.mvn(pl, pl0.san, { cls: pl0.j ? "bad" : "", glyph: pl0.j ? M.glyph(pl0.j) : "" })}${pl0.clk != null ? ` <span class="faint num">· ${F.clockFmt(pl0.clk)} ${es() ? "en el reloj" : "on the clock"}${pl0.t != null ? ` · ${n(pl0.t, 1)} s` : ""}</span>` : ""}${e && e.best ? ` · <span class="faint">${t("g.var")}</span> ${F.san(e.best.san)} <span class="faint num">(−${n(e.loss, 1)})</span>` : ""}`
             : `<span class="faint">${es() ? "Posición inicial" : "Starting position"}</span>`;
           if (cursor) { cursor.setAttribute("x1", xOf(pl)); cursor.setAttribute("x2", xOf(pl)); }
           history.replaceState(null, "", `#/game/${encodeURIComponent(id)}/${pl}`);
@@ -554,7 +585,9 @@
     };
   });
   function winCurve(g, errs) {
-    const W = 600, H = 170, L = 8, R = 8, T = 10, B = 18, N = g.plies.length;
+    const N = g.plies.length;
+    if (!N || !g.winCurve || g.winCurve.length < 2) return "";
+    const W = 600, H = 170, L = 8, R = 8, T = 10, B = 18;
     const x = (pl) => L + (pl / N) * (W - L - R), y = (v) => T + (1 - v / 100) * (H - T - B);
     const pts = g.winCurve.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
     const area = `M${x(0)},${y(0)} L${pts.join(" L")} L${x(g.winCurve.length - 1)},${y(0)} Z`;
@@ -587,11 +620,14 @@
     const L = D.level || { scope: { errors: 0, inScope: 0, outOfScope: {}, outOfScopeShare: 0 } }, S = D.settings;
     const ES = M.eloScale, ci = ES.maiaOffsetCi95 || [];
     const scale = ES.maiaOffset ? t("m.eloScale", { site: "Chess.com", off: ES.maiaOffset, lo: ci[0], hi: ci[1], at: ES.measuredAt }) : ES.shown === "pgn" ? t("m.eloScale.pgn") : "";
+    const shift = L.opponentsTotalShift;
+    const offsetNote = L.offsetWarning && shift != null
+      ? `<aside class="note out" style="margin-top:14px"><span class="nt">${t("m.offsetWarnTitle")}</span>${t("m.offsetWarn", { shift: (shift > 0 ? "+" : "") + n(shift) })}</aside>` : "";
     const html = `<div class="spread"><div class="row"><div class="v">
       <p class="kicker">${t("appendix")} B</p><h1 class="title">${t("m.title")}</h1><p class="lede">${t("m.lede")}</p>
       <h2 class="h3" style="margin-top:28px">${t("m.engine")}</h2><p class="prose" style="margin-top:6px">${t("m.engineBody", { p1: n(S.pass1Nodes), p2: n(S.pass2Nodes) })}</p>
       <h2 class="h3" style="margin-top:22px">${t("m.samples")}</h2><p class="prose" style="margin-top:6px">${t("m.samplesBody", { occ: S.minSample.occurrences, games: S.minSample.games, og: S.minSample.openingGames, rg: S.minSample.repeatedGames })}</p>
-      <h2 class="h3" style="margin-top:22px">${t("m.maia")}</h2><p class="prose" style="margin-top:6px">${t("m.maiaBody", { scale, errors: L.scope.errors, inScope: L.scope.inScope, out: L.scope.errors - L.scope.inScope, share: F.pct(L.scope.outOfScopeShare, 1), clock: L.scope.outOfScope.clock || 0, tc: L.scope.outOfScope.time_class || 0 })}</p>
+      <h2 class="h3" style="margin-top:22px">${t("m.maia")}</h2><p class="prose" style="margin-top:6px">${t("m.maiaBody", { scale, errors: L.scope.errors, inScope: L.scope.inScope, out: L.scope.errors - L.scope.inScope, share: F.pct(L.scope.outOfScopeShare, 1), clock: L.scope.outOfScope.clock || 0, tc: L.scope.outOfScope.time_class || 0, noRating: L.scope.outOfScope.no_rating || 0 })}</p>${offsetNote}
       <h2 class="h3" style="margin-top:22px">${t("m.strategy")}</h2><p class="prose" style="margin-top:6px">${t("m.strategyBody")}</p>
       <h2 class="h3" style="margin-top:22px">${t("m.endgames")}</h2><p class="prose" style="margin-top:6px">${t("m.endgamesBody", { n: D.categories.endgames && D.categories.endgames.level ? D.categories.endgames.level.inScope : 0, od: D.categories.openings ? D.categories.openings.decidedGames : 0 })}</p>
       <p class="prose" style="margin-top:22px;font-style:italic">${t("m.noLLM")}</p>
@@ -606,8 +642,10 @@
     const cls = (D.profile && D.profile.classes) || [];
     const ph = ["opening", "middlegame", "endgame"].map((k) => [k, cls.find((c) => c.id === "phase:" + k)]).filter(([, c]) => c && c.ci95);
     if (!ph.length) return `<p class="small faint" style="margin-top:14px">${t("m.noProfile")}</p>`;
-    const lo = Math.min(-400, ...ph.map(([, c]) => c.ci95[0])), hi = Math.max(400, ...ph.map(([, c]) => c.ci95[1]));
-    const W = 600, H = 70 + ph.length * 48, L = 120, R = 110, x = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
+    const rawLo = Math.min(-400, ...ph.map(([, c]) => c.ci95[0])), rawHi = Math.max(400, ...ph.map(([, c]) => c.ci95[1]));
+    const step = rawHi - rawLo > 1200 ? 400 : 200;
+    const lo = Math.floor(rawLo / step) * step, hi = Math.ceil(rawHi / step) * step;
+    const W = 600, H = 70 + ph.length * 48, L = 120, R = 140, x = (v) => L + ((v - lo) / (hi - lo || 1)) * (W - L - R);
     const sg = (v) => (v > 0 ? "+" : "") + n(v);
     const rows = ph.map(([k, c], i) => {
       const y = 40 + i * 48;
@@ -615,11 +653,12 @@
         <line x1="${x(c.ci95[0])}" x2="${x(c.ci95[1])}" y1="${y}" y2="${y}" style="stroke:var(--ink);stroke-width:2"/>
         <line x1="${x(c.ci95[0])}" x2="${x(c.ci95[0])}" y1="${y - 6}" y2="${y + 6}" style="stroke:var(--ink);stroke-width:1.5"/><line x1="${x(c.ci95[1])}" x2="${x(c.ci95[1])}" y1="${y - 6}" y2="${y + 6}" style="stroke:var(--ink);stroke-width:1.5"/>
         <rect x="${x(c.gap) - 5}" y="${y - 5}" width="10" height="10" style="fill:${c.grade === "A" ? "var(--red)" : "var(--ink)"}"/>
-        <text x="${W - R + 10}" y="${y + 4}" style="font-size:13px">${sg(c.gap)} <tspan style="fill:var(--ink-3)">(${sg(c.ci95[0])} a ${sg(c.ci95[1])})</tspan></text>
+        <text x="${W - R + 10}" y="${y + 4}" style="font-size:12.5px">${sg(c.gap)} <tspan style="fill:var(--ink-3)">(${sg(c.ci95[0])} ${es() ? "a" : "to"} ${sg(c.ci95[1])})</tspan></text>
         <text x="${L - 14}" y="${y + 19}" text-anchor="end" style="font-size:11px;fill:var(--ink-3);font-style:italic">n=${c.decisions}</text>`;
     }).join("");
     const crossing = ph.filter(([, c]) => c.ci95[0] < 0 && c.ci95[1] > 0).length;
-    const ticks = [-400, -200, 0, 200, 400].filter((v) => v >= lo && v <= hi);
+    const ticks = [];
+    for (let v = lo; v <= hi; v += step) ticks.push(v);
     return `<figure class="fig" style="margin-top:16px"><div class="ft"><span class="fno">${t("figure")} B.1</span>${t("m.phaseFig")}</div>
       <svg viewBox="0 0 ${W} ${H}" class="forest" role="img" aria-label="${esc(t("m.phaseFig"))}">
       <line x1="${x(0)}" x2="${x(0)}" y1="14" y2="${H - 26}" style="stroke:var(--red);stroke-width:1.2;stroke-dasharray:4 3"/>
@@ -629,7 +668,6 @@
 
   /* =============== Errata: states =============== */
   F.route(/^\/errata$/, () => {
-    const p = M.frontispiece;
     const html = `<div class="page">
       <p class="kicker">${t("toc.errata")}</p><h1 class="title">${t("er.title")}</h1><p class="lede">${t("er.lede")}</p>
       <div class="state"><div class="lab">${t("er.notfound")}</div><div class="formerr" style="margin-top:0"><p class="et">${t("err.notfound.t", { user: "nobody", src: "Chess.com" })}</p><p>${t("err.notfound.b")}</p></div></div>
@@ -660,7 +698,7 @@
       <div class="set-group"><div class="lab">${t("set.pieces")}</div><div class="opts">${sets.map((s) => opt("pieces", s, s, `<img src="folio/pieces/${s}/wN.svg" alt="">`)).join("")}</div></div>
       <div class="set-group"><div class="lab">${t("set.board")}</div><div class="opts">${["print", "grey", "pencil", "wood"].map((b) => opt("board", b, t("set.board." + b), sw(b))).join("")}</div>
         <div style="max-width:240px;margin-top:16px">${F.diagram({ p: M.frontispiece || { fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", orientation: "white", turn: "w" }, caption: false, number: false, mode: "fen" })}</div></div>
-      <div class="set-group"><div class="lab">${t("set.notation")}</div><div class="opts">${opt("notation", "fig", t("set.notation.fig") + " · " + F.state.notation === "fig" ? "" : "", `<span>${t("set.notation.fig")} <span class="san"><i class="fg fg-N"></i>f3</span></span>`)}${opt("notation", "letters", "", `<span>${t("set.notation.letters")} <span class="san">Nf3</span></span>`)}</div></div>
+      <div class="set-group"><div class="lab">${t("set.notation")}</div><div class="opts">${opt("notation", "fig", "", `<span>${t("set.notation.fig")} <span class="san"><i class="fg fg-N"></i>f3</span></span>`)}${opt("notation", "letters", "", `<span>${t("set.notation.letters")} <span class="san">Nf3</span></span>`)}</div></div>
       <div class="set-group"><div class="lab">${t("set.motion")}</div><div class="opts">${opt("motion", "auto", t("set.motion.auto"))}${opt("motion", "reduced", t("set.motion.reduced"))}</div></div>
       <div class="set-group"><div class="lab">${t("set.data")}</div><div class="btnrow">
         <a class="btn sm" href="#/">${t("set.newRun")}</a>${M.empty ? "" : `<a class="btn sm" href="#/typesetting">${t("set.replay")}</a>`}${F.exportBtn ? F.exportBtn("btn sm") : ""}<button class="btn sm ghost" data-reset>${t("set.resetEx")}</button><button class="btn sm ghost" data-forget>${t("set.forget")}</button></div>

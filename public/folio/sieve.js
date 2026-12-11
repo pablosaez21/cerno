@@ -20,7 +20,9 @@
   const curveCache = {};
   function curvePath(g) {
     if (curveCache[g.id]) return curveCache[g.id];
-    const c = myCurve(g), N = c.length, step = Math.max(1, Math.floor(N / 48)), W = 40, H = 40, P = 3;
+    const c = myCurve(g), N = c ? c.length : 0;
+    if (N < 2) return (curveCache[g.id] = "");
+    const step = Math.max(1, Math.floor(N / 48)), W = 40, H = 40, P = 3;
     let d = "";
     for (let i = 0; i < N; i += step) d += (d ? "L" : "M") + (P + (i / (N - 1)) * (W - 2 * P)).toFixed(1) + " " + (P + (1 - c[i] / 100) * (H - 2 * P)).toFixed(1);
     d += "L" + (W - P) + " " + (P + (1 - c[N - 1] / 100) * (H - 2 * P)).toFixed(1);
@@ -50,7 +52,7 @@
 
   // ---------- the sieve figure (Contents) ----------
   F.sieveFigure = (fno) => {
-    const f = M.funnel, max = Math.log10(f.moves);
+    const f = M.funnel, max = Math.log10(Math.max(10, f.moves || 10));
     const rows = [
       [f.games, t("sv.l.games"), "#/appendix"],
       [f.moves, t("sv.l.moves"), "#/appendix"],
@@ -59,8 +61,9 @@
       [f.patterns, t("sv.l.patterns"), "#/contents#toc"],
       [f.train, t("sv.l.train"), "#/preface"],
     ];
+    const barW = (v) => (v > 0 ? Math.max(3, (Math.log10(v) / max) * 100).toFixed(1) : "0");
     return `<figure class="fig sieve"><div class="ft"><span class="fno">${t("figure")} ${fno}</span>${t("sv.fig")}</div>
-      <ol class="sv-rows">${rows.map(([v, l, h], i) => `<li class="${i === rows.length - 1 ? "fin" : ""}"><a href="${h}"><span class="v num">${n(v)}</span><span class="l">${l}</span><span class="bar"><i style="width:${Math.max(3, (Math.log10(v) / max) * 100).toFixed(1)}%"></i></span></a></li>`).join("")}</ol>
+      <ol class="sv-rows">${rows.map(([v, l, h], i) => `<li class="${i === rows.length - 1 ? "fin" : ""}"><a href="${h}"><span class="v num">${n(v)}</span><span class="l">${l}</span><span class="bar"><i style="width:${barW(v)}%"></i></span></a></li>`).join("")}</ol>
       <figcaption>${t("sv.cap")} ${F.why("sv.why")}</figcaption></figure>`;
   };
 
@@ -248,16 +251,19 @@
           STG.forEach((k) => stage(k, k === "maia" && noMaia ? "" : "done"));
           stage("sf", "done", `${sub - failN.length}/${sub}`); stage("pat", "done", String(tot.pat)); stage("ex", "done", String(nEx));
           if (!noMaia) stage("maia", "done", `${inScope}/${inScope}`);
-          lead.innerHTML = failN.length ? t("sv.t.donePart", { k: 100 - failN.length }) : t("sv.t.done");
+          lead.innerHTML = failN.length ? t("sv.t.donePart", { k: M.N - failN.length, total: M.N }) : t("sv.t.done");
           F.swapIn(lead);
           clk.textContent = fmt(P.exEnd); eta.textContent = t("sv.cached");
           pl.style.transform = "scaleX(1)";
-          if (failN.length) line(t("sv.n.failEnd", { a: failN.join(es() ? " y " : " and "), k: 100 - failN.length }), "pat");
+          if (failN.length) line(t("sv.n.failEnd", { a: failN.join(es() ? " y " : " and "), k: M.N - failN.length }), "pat");
           if (noMaia) line(t("sv.n.noMaia"), "pat");
           D.recommendations.slice().reverse().forEach((r) => line(t("sv.n.rec", { r: ["i", "ii", "iii"][r.rank - 1], f: window.FOLIO_I18N.recTitle[F.state.lang][M.findingById[r.findingId].key] || F.findingTitle(M.findingById[r.findingId]) }), "pat"));
           // the galley shows the frontispiece: the costliest below-your-level mistake
-          const fp = M.frontispiece; b.setOrientation(fp.orientation); b.setFen(fp.fen); b.pencil(F.pencilFor(fp), { draw: !rm });
-          gcap.innerHTML = `<b class="num">${fp.game.no}</b> · ${F.capLine(fp)}`;
+          const fp = M.frontispiece;
+          if (fp) {
+            b.setOrientation(fp.orientation); b.setFen(fp.fen); b.pencil(F.pencilFor(fp), { draw: !rm });
+            gcap.innerHTML = `<b class="num">${fp.game.no}</b> · ${F.capLine(fp)}`;
+          }
           $(".done-cta").hidden = false; $(".ts-ctrl").hidden = true;
         };
         const loop = (now) => {

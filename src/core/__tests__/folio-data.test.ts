@@ -115,7 +115,7 @@ describe("eloLadder", () => {
       seen.push(...qs);
       // Stronger ratings play the engine move more often.
       return qs.map((q) => {
-        const good = (q.eloSelf - 1000) / 2000;
+        const good = (q.eloSelf - 600) / 2500;
         return { policy: { d2d4: good, c3d5: 1 - good }, wdl: [0.3, 0.4, 0.3] };
       });
     };
@@ -123,19 +123,19 @@ describe("eloLadder", () => {
     expect(seen).toHaveLength(LADDER_MAIA_ELOS.length);
     // Maia is still asked on the Lichess scale, whatever the source.
     expect(seen.map((q) => q.eloSelf)).toEqual(LADDER_MAIA_ELOS);
-    expect(LADDER_MAIA_ELOS[0]).toBe(1000);
-    expect(LADDER_MAIA_ELOS[16]).toBe(2600);
+    expect(LADDER_MAIA_ELOS[0]).toBe(600);
+    expect(LADDER_MAIA_ELOS[20]).toBe(2600);
     expect(seen[0].fens).toHaveLength(5);
     expect(seen.every((q) => q.eloSelf === q.eloOppo)).toBe(true);
     const pos = ladder.positions["C#5"];
     // d2d4 loses 0 (good), c3d5 loses 22 (not good).
     expect(pos.good).toEqual(["d2d4"]);
     expect(pos.engine.map((m) => m.uci)).toEqual(["d2d4", "c3d5"]);
-    // Chess.com games: the curve is shown 360 lower than Maia was asked.
-    expect(pos.curve[0]).toMatchObject({ elo: 640, maiaElo: 1000, pGood: 0, pPlayed: 1 });
-    expect(pos.curve[16]).toMatchObject({ elo: 2240, maiaElo: 2600, pGood: 0.8, pPlayed: 0.2 });
+    // Chess.com games: the curve is shown 360 lower than Maia was asked (240..2240, covering 300-400 Elo beginners).
+    expect(pos.curve[0]).toMatchObject({ elo: 240, maiaElo: 600, pGood: 0, pPlayed: 1 });
+    expect(pos.curve[20]).toMatchObject({ elo: 2240, maiaElo: 2600, pGood: 0.8, pPlayed: 0.2 });
     expect(ladder.meta.maiaElos).toEqual(LADDER_MAIA_ELOS);
-    expect(pos.curve[16].top[0]).toEqual(["d2d4", 0.8]);
+    expect(pos.curve[20].top[0]).toEqual(["d2d4", 0.8]);
   });
 
   it("falls back to pass 2's lines when there is no peer record", async () => {

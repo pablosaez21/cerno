@@ -1,7 +1,7 @@
 // Report + analysed games -> the data the Folio interface reads (public/folio/*.js,
 // `window.CERNO_DATA` and `window.CERNO_ELO`). Nothing here computes a new finding:
 // it reshapes the report and adds what the viewer needs (moves, clocks, win curves)
-// and, for Maia's Elo ladder, Maia-3's move distribution at 17 ratings.
+// and, for Maia's Elo ladder, Maia-3's move distribution at 21 ratings.
 // Elo scales: the analysis and the report work in Maia's Elo (Lichess). Here, and
 // only here, every Elo the interface shows is put on the scale of the games' source
 // (`shownElo`): fields named `elo` are shown, fields named `maiaElo*` are Maia's.
@@ -17,8 +17,13 @@ import { judge, winPercentFor, winPercentWhite } from "./winprob";
 
 /** 2: Elo fields on the source's scale (`eloScale`, `peer.elo`, the ladder's `curve[].elo`). */
 export const FOLIO_DATA_VERSION = 2;
-/** Ratings Maia is asked at for the Elo ladder (Lichess blitz scale). */
-export const LADDER_MAIA_ELOS = Array.from({ length: 17 }, (_, i) => 1000 + i * 100);
+/**
+ * Ratings Maia is asked at for the Elo ladder (Lichess blitz scale): 600 to 2600
+ * every 100 (240 to 2240 on Chess.com). Probing maia3-5m.onnx across 8 positions
+ * shows smooth policy progression from 600 upwards (mean L1 step 0.07–0.13) and
+ * out-of-distribution collapse below 600 (0.33–0.57 per 200 Elo).
+ */
+export const LADDER_MAIA_ELOS = Array.from({ length: 21 }, (_, i) => 600 + i * 100);
 /** A move is "good" on the ladder when it loses less than this (win %), as in the report's inaccuracy threshold. */
 export const LADDER_GOOD_LOSS = 5;
 

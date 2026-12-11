@@ -45,6 +45,9 @@ export const OPENING_WEAK_EXIT = 42;
 export const TIME_TROUBLE_RATE_RATIO = 1.5;
 /** Max share of shared evidence between two recommendations. */
 export const RECOMMENDATION_MAX_OVERLAP = 0.5;
+/** One-move tactical blunders losing at least this many win % per game step ahead of suggestive (grade B) profile gaps. */
+export const ONE_MOVE_BLUNDER_PRIORITY_IMPACT = 8;
+const ONE_MOVE_BLUNDER_TAGS = new Set<TacticTag>(["hanging_piece", "missed_capture", "allowed_mate", "missed_mate"]);
 export const EXERCISES_PER_CATEGORY = 25;
 
 /** "profile": a gap against the opponents of the same games (version 3). */
@@ -490,7 +493,9 @@ export function buildReport(
   for (const tag of tags) {
     const ms = tacticMoves.filter((m) => m.tactic!.tag === tag);
     const motifCount = (mo: Motif) => ms.filter((m) => m.tactic!.motifs.includes(mo)).length;
-    fromMoves({ id: `tactics:${tag}`, area: "tactics", kind: "tactic_tag", key: tag, params: { fork: motifCount("fork"), back_rank_mate: motifCount("back_rank_mate") } }, ms);
+    const params: Finding["params"] = { fork: motifCount("fork"), back_rank_mate: motifCount("back_rank_mate") };
+    if (tag === "allowed_mate" || tag === "missed_mate") params.mateIn1 = ms.filter((m) => m.tactic!.mateIn === 1).length;
+    fromMoves({ id: `tactics:${tag}`, area: "tactics", kind: "tactic_tag", key: tag, params }, ms);
   }
 
   // Repeated mistakes: same position, same move, several games.
@@ -730,17 +735,16 @@ export function buildReport(
   const NEW_KINDS: FindingKind[] = ["profile_gap", "style_trait", "repertoire_leak"];
   const legacy = recommend(findings.filter((f) => !NEW_KINDS.includes(f.kind)));
   // Version 3 (plan 3.12): per family, the weakest graded class (A or B); A before B, then z.
-  // choice:several_good is never a target (everything but critical positions: too broad to train).
-  // Then fill with level-typical findings by the loss players 200 Elo higher avoid.
+  // choice:several_good and clock:>=60 are never targets (too broad to train).
+  // One-move tactical blunders (hanging pieces, missed free captures, short mates)
+  // costing at least ONE_MOVE_BLUNDER_PRIORITY_IMPACT win % per game step ahead of
+  // suggestive (grade B) profile gaps so beginners are told to stop dropping pieces
+  // before working on suggestive quiet-move gaps. Then fill with level-typical
+  // findings by the loss players 200 Elo higher avoid.
   let recommendations: Recommendation[];
   if (profile) {
-    const targets = profileTargets([...profile.classes, ...profile.clock.classes])
-      .map((id) => findings.find((x) => x.id === `profile:${id}`))
-      .filter((f): f is Finding => !!f);
-    const fromProfile = recommend(targets);
-    const perGameNext = (f: Finding) => (f.level?.nextLevelLoss ?? 0) / Math.max(1, N);
-    const fill = findings.filter((f) => !NEW_KINDS.includes(f.kind)).sort((a, b) => perGameNext(b) - perGameNext(a));
-    recommendations = recommend(fill, fromProfile);
+    const targetIds = profileTargets([...profile.classes, ...profile.clock.classes]);
+    recommendations = recommend(orderV3Recommendations(findings, targetIds, N));
   } else {
     recommendations = legacy;
   }
@@ -899,7 +903,7 @@ export function prescribe(f: Finding): Prescription {
       const table: Record<TacticTag, Pick<Prescription, "methods" | "themes">> = {
         hanging_piece: { methods: ["blunder_check", "puzzles", "own_positions"], themes: ["hangingPiece"] },
         missed_capture: { methods: ["puzzles", "own_positions"], themes: ["hangingPiece"] },
-        allowed_mate: { methods: ["blunder_check", "puzzles"], themes: ["mateIn2", ...backRank] },
+        allowed_mate: { methods: ["blunder_check", "puzzles", "own_positions"], themes: ["mateIn1", "mateIn2", ...backRank] },
         missed_mate: { methods: ["puzzles", "own_positions"], themes: ["mateIn1", "mateIn2", ...backRank] },
         allowed_tactic: { methods: ["blunder_check", "puzzles", "own_positions"], themes: fork.length ? fork : ["mix"] },
         missed_tactic: { methods: ["puzzles", "own_positions"], themes: fork.length ? fork : ["mix"] },
@@ -997,4 +1001,30 @@ export function profileTargets(classes: { id: string; family: string; insufficie
     if (c) out.push({ id: c.id, grade: c.grade!, z: c.z! });
   }
   return out.sort((a, b) => (a.grade === b.grade ? a.z - b.z : a.grade === "A" ? -1 : 1)).map((x) => x.id);
+}
+
+/**
+ * Orders candidate findings for version-3 recommendations:
+ * 1. Confirmed (grade A) profile gaps vs opponents.
+ * 2. Heavy 1-move tactical blunders (hanging pieces, missed free captures, short mates)
+ *    with impact >= ONE_MOVE_BLUNDER_PRIORITY_IMPACT.
+ * 3. Suggestive (grade B) profile gaps vs opponents.
+ * 4. Remaining level-typical findings ordered by next-level avoidable loss per game (then impact).
+ */
+export function orderV3Recommendations(findings: Finding[], targetIds: string[], gamesAnalysed: number): Finding[] {
+  const v3Kinds = new Set<FindingKind>(["profile_gap", "style_trait", "repertoire_leak"]);
+  const targets = targetIds
+    .map((id) => findings.find((x) => x.id === `profile:${id}`))
+    .filter((f): f is Finding => !!f);
+  const confirmed = targets.filter((f) => f.params.grade === "A");
+  const suggestive = targets.filter((f) => f.params.grade !== "A");
+  const perGameNext = (f: Finding) => (f.level?.nextLevelLoss ?? 0) / Math.max(1, gamesAnalysed);
+  const heavyOneMove = findings
+    .filter((f) => f.kind === "tactic_tag" && ONE_MOVE_BLUNDER_TAGS.has(f.key as TacticTag) && f.impact >= ONE_MOVE_BLUNDER_PRIORITY_IMPACT)
+    .sort((a, b) => perGameNext(b) - perGameNext(a) || b.impact - a.impact);
+  const heavyIds = new Set(heavyOneMove.map((f) => f.id));
+  const fill = findings
+    .filter((f) => !v3Kinds.has(f.kind) && !heavyIds.has(f.id))
+    .sort((a, b) => perGameNext(b) - perGameNext(a) || b.impact - a.impact);
+  return [...confirmed, ...heavyOneMove, ...suggestive, ...fill];
 }

@@ -99,4 +99,38 @@ describe("report", () => {
   it("never emits a finding without evidence", () => {
     for (const f of report.findings) expect(f.evidence.length).toBeGreaterThan(0);
   });
+
+  it("records mateIn1 count and prescribes mateIn1 + own_positions for allowed_mate", () => {
+    // White allows Scholar's-style mate in 1 (1. f3 e5 2. g4 Qh4#; ply 3 g4 allows Qh4#).
+    const mateGame = (id: string, prefix: string): AnalyzedGame => {
+      const record: GameRecord = {
+        id, source: "pgn", pgn: `[White "alice"]\n[Black "bob"]\n[Result "0-1"]\n\n${prefix} 0-1`,
+        white: { name: "alice" }, black: { name: "bob" }, playerColor: "white", result: "loss", termination: "checkmate", timeClass: "rapid",
+      };
+      const parsed = parseGameMoves(record);
+      const ply = 5;
+      const ev = (score: { cp: number } | { mate: number }, pv: string[] = []): PositionEval => ({ lines: [{ score, pv, depth: 10 }], score, nodes: 1 });
+      const evals = [parsed.startFen, ...parsed.plies.map((p) => p.fenAfter)].map((_, i) => (i < ply ? ev({ cp: 0 }, ["e2e4"]) : ev({ mate: -1 })));
+      return {
+        game: record, parsed, evals,
+        deep: {
+          [ply]: {
+            before: { lines: [{ score: { cp: 0 }, pv: ["e2e4"], depth: 18 }, { score: { cp: -30 }, pv: ["d2d4"], depth: 18 }], score: { cp: 0 }, nodes: 1 },
+            after: ev({ mate: -1 }, ["d8h4"]),
+          },
+        },
+      };
+    };
+    const mGames = [
+      mateGame("M1", "1. f3 e5 2. a3 a6 3. g4 Qh4#"),
+      mateGame("M2", "1. f3 e5 2. b3 a6 3. g4 Qh4#"),
+      mateGame("M3", "1. f3 e5 2. h3 a6 3. g4 Qh4#"),
+    ];
+    const r = buildReport(mGames, "alice");
+    const f = r.findings.find((x) => x.id === "tactics:allowed_mate")!;
+    expect(f.params.mateIn1).toBe(3);
+    const rec = r.recommendations.find((x) => x.findingId === "tactics:allowed_mate")!;
+    expect(rec.prescription.themes).toContain("mateIn1");
+    expect(rec.prescription.methods).toContain("own_positions");
+  });
 });

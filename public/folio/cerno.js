@@ -20,7 +20,15 @@
     "lv.repertoire": "Repertoire", "lv.repLede": "Positions you reach in three or more games before move 12.",
     "lv.col.pos": "Position", "lv.col.you": "You", "lv.col.plus": "+400 play", "lv.col.engine": "Engine", "lv.col.games": "Games",
     "lv.none": (p) => (p.reduced ? "No profile: without WebGPU, Maia-3 only checks your judged moves." : `No profile yet: it needs ${p.min} blitz games with ratings, and this study has ${p.blitz}.`),
-    "m.maiaBody": (p) => `Maia-3 predicts what Lichess blitz players of a given rating play: it describes that population, not you. ${p.scale}Of your ${p.errors} mistakes and blunders, ${p.inScope} were asked; ${p.out} came from games that are not blitz.`,
+    "m.maiaBody": (p) => {
+      const why = [];
+      if (p.tc) why.push(`${p.tc} not blitz`);
+      if (p.noRating) why.push(`${p.noRating} unrated`);
+      if (p.clock) why.push(`${p.clock} under 30 s`);
+      return `Maia-3 predicts what Lichess blitz players of a given rating play: it describes that population, not you. ${p.scale}Of your ${p.errors} mistakes and blunders, ${p.inScope} were asked${p.out ? `; ${p.out} (${p.share}) were out of scope${why.length ? ` (${why.join(", ")})` : ""}` : ""}.`;
+    },
+    "m.offsetWarnTitle": "Rating conversion warning",
+    "m.offsetWarn": (p) => `Your opponents played ${p.shift} Elo from Maia’s scale in these games. The Chess.com → Lichess conversion was measured around 1453 Chess.com and may be off at this rating; read “below your level” and “hard” labels with caution.`,
     "m.eloScale": (p) => `Ratings in this book are ${p.site}’s; Maia is asked ${p.off} higher (${p.lo} to ${p.hi}), an equivalence measured on a single player rated ${p.at}. `,
     "m.eloScale.pgn": "Ratings are the PGN’s; Maia is asked with them unconverted. ",
     "elo.scale": (p) => `The axis is in ${p.site} rating: Maia is asked ${p.off} higher. `,
@@ -80,7 +88,15 @@
     "lv.repertoire": "Repertorio", "lv.repLede": "Posiciones a las que llegas en tres partidas o más antes de la jugada 12.",
     "lv.col.pos": "Posición", "lv.col.you": "Tú", "lv.col.plus": "+400 juegan", "lv.col.engine": "Motor", "lv.col.games": "Partidas",
     "lv.none": (p) => (p.reduced ? "Sin perfil: sin WebGPU, Maia-3 solo revisa tus jugadas marcadas." : `Aún sin perfil: hacen falta ${p.min} partidas de blitz con Elo, y este estudio tiene ${p.blitz}.`),
-    "m.maiaBody": (p) => `Maia-3 predice qué juegan los jugadores de blitz de Lichess de un Elo dado: describe a esa población, no a ti. ${p.scale}De tus ${p.errors} errores y errores graves, se le preguntaron ${p.inScope}; ${p.out} eran de partidas que no son blitz.`,
+    "m.maiaBody": (p) => {
+      const why = [];
+      if (p.tc) why.push(`${p.tc} no son blitz`);
+      if (p.noRating) why.push(`${p.noRating} sin Elo`);
+      if (p.clock) why.push(`${p.clock} con menos de 30 s`);
+      return `Maia-3 predice qué juegan los jugadores de blitz de Lichess de un Elo dado: describe a esa población, no a ti. ${p.scale}De tus ${p.errors} errores y errores graves, se le preguntaron ${p.inScope}${p.out ? `; ${p.out} (${p.share}) quedaron fuera de alcance${why.length ? ` (${why.join(", ")})` : ""}` : ""}.`;
+    },
+    "m.offsetWarnTitle": "Aviso de escala de Elo",
+    "m.offsetWarn": (p) => `Tus rivales jugaron a ${p.shift} Elo respecto a la escala de Maia en estas partidas. La equivalencia Chess.com → Lichess se midió cerca de 1453 en Chess.com y puede desviarse en este nivel; lee las etiquetas «por debajo de tu nivel» y «difícil» con cautela.`,
     "m.eloScale": (p) => `Los Elo del libro son de ${p.site}; a Maia se le pregunta con ${p.off} más (entre ${p.lo} y ${p.hi}), una equivalencia medida con un solo jugador de ${p.at}. `,
     "m.eloScale.pgn": "Los Elo son los del PGN; a Maia se le pregunta con ellos sin convertir. ",
     "elo.scale": (p) => `El eje va en Elo de ${p.site}: a Maia se le pregunta con ${p.off} más. `,
@@ -130,10 +146,18 @@
   });
   I.recTitle.en["phase:opening"] = "Fix your openings"; I.recTitle.es["phase:opening"] = "Arregla tus aperturas";
   I.recTitle.en["phase:middlegame"] = "Play the middlegame like your opponents"; I.recTitle.es["phase:middlegame"] = "Juega el medio juego como tus rivales";
+  I.recTitle.en["phase:endgame"] = "Play endgames like your opponents"; I.recTitle.es["phase:endgame"] = "Juega los finales como tus rivales";
+  I.recTitle.en["demand:forcing"] = "Handle forcing positions better"; I.recTitle.es["demand:forcing"] = "Resuelve mejor las posiciones forzantes";
   I.recTitle.en["demand:pawn"] = "Decide better with pawns"; I.recTitle.es["demand:pawn"] = "Decide mejor con los peones";
   I.recTitle.en["demand:piece"] = "Decide better with pieces"; I.recTitle.es["demand:piece"] = "Decide mejor con las piezas";
+  I.recTitle.en["standing:ahead"] = "Keep your edge when ahead"; I.recTitle.es["standing:ahead"] = "Conserva la ventaja yendo por delante";
   I.recTitle.en["standing:level"] = "Hold level positions"; I.recTitle.es["standing:level"] = "Sostén las posiciones igualadas";
+  I.recTitle.en["standing:behind"] = "Defend better when behind"; I.recTitle.es["standing:behind"] = "Defiende mejor yendo por detrás";
   I.recTitle.en["choice:one_good"] = "Find the only move"; I.recTitle.es["choice:one_good"] = "Encuentra la única jugada";
+  I.recTitle.en["choice:several_good"] = "Choose cleaner plans"; I.recTitle.es["choice:several_good"] = "Elige planes más limpios";
+  I.recTitle.en["clock:>=60"] = "Use your time better with a full clock"; I.recTitle.es["clock:>=60"] = "Aprovecha mejor el reloj cuando vas sobrado";
+  I.recTitle.en["clock:30-60"] = "Stay steady between 30 and 60 s"; I.recTitle.es["clock:30-60"] = "Mantén el pulso entre 30 y 60 s";
+  I.recTitle.en["clock:<30"] = "Stay steady under 30 s"; I.recTitle.es["clock:<30"] = "Mantén el pulso con menos de 30 s";
 
   /* ---------- labels for the v3 kinds ---------- */
   const sign = (v) => (v > 0 ? "+" : "") + n(v);
@@ -154,7 +178,7 @@
   F.claim = (f) => {
     if (f.kind === "profile_gap") {
       const p = f.params;
-      return t(p.gap < 0 ? "pg.weaker" : "pg.stronger", { cls: clsName(f.key), gap: n(p.gap < 0 ? p.gap : p.gap), lo: sign(p.ciLow), hi: sign(p.ciHigh), grade: p.grade });
+      return t(p.gap < 0 ? "pg.weaker" : "pg.stronger", { cls: clsName(f.key), gap: n(p.gap), lo: sign(p.ciLow), hi: sign(p.ciHigh), grade: p.grade });
     }
     if (f.kind === "style_trait") {
       const p = f.params;
@@ -187,12 +211,15 @@
     const o = P.overall;
     const traits = (P.style || []).filter((s) => s.trait);
     const rep = (D.repertoireFixes || []);
+    const L = D.level || {};
+    const offsetNote = L.offsetWarning && L.opponentsTotalShift != null
+      ? `<aside class="note out" style="margin-top:14px"><span class="nt">${t("m.offsetWarnTitle")}</span>${t("m.offsetWarn", { shift: sign(L.opponentsTotalShift) })}</aside>` : "";
     const html = `<div class="spread"><div class="row"><div class="v">
       <p class="kicker">${t("chapter")}</p>
       <p class="chno" aria-hidden="true">N${F.icon("level", "chico")}</p>
       <h1 class="title">${t("lv.title")}</h1>
       <p class="lede">${t("lv.lede")}</p>
-      ${o && o.ci95 ? `<p class="claim" style="margin-top:14px">${t("lv.overall", { gap: sign(o.gap), lo: sign(o.ci95[0]), hi: sign(o.ci95[1]) })}</p>` : ""}
+      ${o && o.ci95 ? `<p class="claim" style="margin-top:14px">${t("lv.overall", { gap: sign(o.gap), lo: sign(o.ci95[0]), hi: sign(o.ci95[1]) })}</p>` : ""}${offsetNote}
       <div style="margin-top:20px">${table(P.classes)}</div>
       <p class="small muted" style="margin-top:8px">${t("lv.grade")}</p>
       <h2 class="h2" style="margin-top:30px">${t("lv.clock")}</h2>

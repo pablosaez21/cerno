@@ -9,6 +9,7 @@
   /* ---------- index of sets ---------- */
   F.route(/^\/exercises$/, () => {
     const setRow = (title, href, list, sub) => {
+      if (!list || !list.length) return "";
       const done = list.filter((p) => status(p)).length;
       const solved = list.filter((p) => status(p) === "solved").length;
       return `<div class="row"><div class="v"><a href="${href}" style="text-decoration:none;color:inherit;display:block"><h2 class="h2">${title}</h2></a>
@@ -17,27 +18,32 @@
         <a class="more" href="${href}">${done && done < list.length ? (es() ? "Seguir" : "Continue") : t("ch.allEx")}</a></div>
         <div class="r nostick desk-only"><div style="max-width:220px">${F.diagram({ p: list[0], size: "small", caption: false, number: false, mode: "fen" })}</div></div></div>`;
     };
+    const recLabel = (f) => (f && window.FOLIO_I18N.recTitle[F.state.lang][f.key]) || (f ? F.findingTitle(f) : "");
     const html = `<div class="spread"><div class="row"><div class="v"><p class="kicker">${t("nav.exercises")}</p><h1 class="title">${t("ex.index")}</h1>
       <p class="lede">${es() ? "Tus propios errores, primero los de por debajo de tu nivel. Soluciones al final, del revés." : "Your own mistakes, below-your-level first. Solutions at the back, upside down."}</p></div><div class="r"></div></div>
-      ${M.chapters.map((c) => setRow(`<span class="secno">${c.no}</span>${F.catName(c.area)}: <em>${t("toc.exercises", { a: c.no + ".1", b: c.no + "." + M.exSets[c.area].length })}</em>`, `#/exercises/${c.area}/1`, M.exSets[c.area], `${t("chapter")} ${c.no}`)).join("")}
-      ${D.recommendations.map((r) => setRow(`<span class="secno">${["i", "ii", "iii"][r.rank - 1]}.</span>${window.FOLIO_I18N.recTitle[F.state.lang][M.findingById[r.findingId].key]}`, `#/train/${r.rank}/1`, M.recSets[r.rank - 1], t("nav.preface"))).join("")}
+      ${M.chapters.map((c) => setRow(`<span class="secno">${c.no}</span>${F.catName(c.area)}: <em>${t("toc.exercises", { a: c.no + ".1", b: c.no + "." + (M.exSets[c.area] || []).length })}</em>`, `#/exercises/${c.area}/1`, M.exSets[c.area], `${t("chapter")} ${c.no}`)).join("")}
+      ${D.recommendations.map((r) => setRow(`<span class="secno">${["i", "ii", "iii"][r.rank - 1]}.</span>${recLabel(M.findingById[r.findingId])}`, `#/train/${r.rank}/1`, M.recSets[r.rank - 1], t("nav.preface"))).join("")}
     </div>`;
     return { html, nav: "exercises", ribbon: "exercises", where: t("nav.exercises"), title: t("nav.exercises") };
   });
 
   F.route(/^\/exercises\/(tactics|strategy|openings|endgames)\/(\d+)$/, (area, k) => {
     const c = M.chapters.find((x) => x.area === area);
+    const list = M.exSets[area] || [];
     return trainer({
-      list: M.exSets[area], i: +k - 1, base: `#/exercises/${area}/`,
-      setTitle: t("ex.title", { a: c.no + ".1", b: c.no + "." + M.exSets[area].length }), area,
+      list, i: Math.max(0, +k - 1), base: `#/exercises/${area}/`,
+      setTitle: t("ex.title", { a: c.no + ".1", b: c.no + "." + list.length }), area,
       next: M.chapters[M.chapters.indexOf(c) + 1],
       where: `${t("chapter")} ${c.no} · ${t("exercises")}`,
     });
   });
-  F.route(/^\/train\/(\d)\/(\d+)$/, (r, k) => trainer({
-    list: M.recSets[+r - 1], i: +k - 1, base: `#/train/${r}/`,
-    setTitle: t("ex.recTitle", { r: ["i", "ii", "iii"][+r - 1], k: M.recSets[+r - 1].length }), where: `${t("nav.preface")} · ${["i", "ii", "iii"][+r - 1]}`,
-  }));
+  F.route(/^\/train\/(\d)\/(\d+)$/, (r, k) => {
+    const list = M.recSets[+r - 1] || [];
+    return trainer({
+      list, i: Math.max(0, +k - 1), base: `#/train/${r}/`,
+      setTitle: t("ex.recTitle", { r: ["i", "ii", "iii"][+r - 1] || r, k: list.length }), where: `${t("nav.preface")} · ${["i", "ii", "iii"][+r - 1] || r}`,
+    });
+  });
   F.route(/^\/position\/(.+)$/, (key) => {
     const [g, ply] = key.split("#");
     const p = M.pos(g, +ply);
@@ -47,7 +53,8 @@
   });
 
   function trainer(o) {
-    const list = o.list;
+    const list = o.list || [];
+    if (!list.length) return { html: `<div class="page"><p class="kicker">${o.setTitle}</p><h1 class="title">${t("er.noEx")}</h1><p class="lede">${t("er.noExBody")}</p><a class="more" href="#/exercises">${t("ex.index")}</a></div>`, nav: "exercises", ribbon: "exercises", where: o.where, title: t("er.noEx") };
     if (o.i >= list.length) return doneCard(o);
     const p = list[o.i];
     const g = p.game;
@@ -89,7 +96,12 @@
         let tries = 0, done = !!st;
         const chess = F.chess(p.fen);
         const good = new Set([(p.solution.uci[0] || "").slice(0, 4), ...((p.curve && p.curve.good) || []).map((u) => u.slice(0, 4))]);
-        const maiaLine = () => { const me = M.playerElo(p); if (!p.curve || me == null) return ""; const c = M.curveAt(p.curve, me); return `<span class="small" style="display:block;margin-top:6px;color:var(--ink-2)">${t("ex.maiaLine", { elo: me, pct: F.pct(c.pGood), played: F.pct(c.pPlayed, c.pPlayed < 0.01 ? 1 : 0), san: F.san(p.played.san, { cls: "bad" }) })}</span>`; };
+        const maiaLine = () => {
+          const me = M.playerElo(p), pts = p.curve && p.curve.curve;
+          if (!pts || !pts.length || me == null || me < pts[0].elo || me > pts[pts.length - 1].elo) return "";
+          const c = M.curveAt(p.curve, me);
+          return `<span class="small" style="display:block;margin-top:6px;color:var(--ink-2)">${t("ex.maiaLine", { elo: me, pct: F.pct(c.pGood), played: F.pct(c.pPlayed, c.pPlayed < 0.01 ? 1 : 0), san: F.san(p.played.san, { cls: "bad" }) })}</span>`;
+        };
         const showFig = () => { const h = root.querySelector("[data-maia-hint]"); h && h.remove(); if (p.curve && !figBox.innerHTML.trim()) { figBox.innerHTML = F.maiaFigure(p, { fno: "E." + (o.i + 1), dia: exId }); F.flushAfter(); } };
         const flipUp = () => { sol.classList.add("up"); sol.removeAttribute("aria-hidden"); };
         const finish = async (uci, best) => {

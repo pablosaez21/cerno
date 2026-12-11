@@ -100,6 +100,21 @@ describe("tactic evidence", () => {
     });
     expect(ev).toBeUndefined();
   });
+
+  it("hanging piece: a defended queen moved into a pawn capture is still a hanging piece", () => {
+    // White plays Qd5 (defended by Rd1) where Black's c6 pawn takes it at once.
+    const ev = tacticEvidence({
+      fenBefore: "6k1/pp3ppp/2p5/8/3Q4/8/PPP2PPP/3R2K1 w - - 0 1",
+      played: "d4d5",
+      color: "white",
+      bestLine: ["a2a3", "a7a6"],
+      bestScore: { cp: 0 },
+      refutation: ["c6d5", "d1d5", "a7a6"],
+      afterScore: { cp: -800 },
+    });
+    expect(ev?.tag).toBe("hanging_piece");
+    expect(ev?.material).toBe(8);
+  });
 });
 
 describe("tactic evidence, cases from the blind review", () => {
