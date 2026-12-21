@@ -8,7 +8,7 @@ import path from "node:path";
 import { DEFAULT_SETTINGS } from "../../src/core/analyze";
 import { fenOf, playLine } from "../../src/core/chess";
 import { EnginePool } from "../../src/core/engine";
-import { isMateAfter, type LibraryBandFile, type LibraryItem } from "../../src/core/library";
+import { isMateAfter, LOSS_THRESHOLD, type LibraryBandFile, type LibraryItem } from "../../src/core/library";
 import { winPercentFor } from "../../src/core/winprob";
 import type { PositionEval } from "../../src/core/types";
 import { nodeTransport } from "../node-engine";
@@ -27,6 +27,7 @@ async function evalOf(fen: string, multiPv = 1): Promise<PositionEval> {
   return out;
 }
 const turn = (fen: string) => (fen.split(" ")[1] === "w" ? "white" : "black");
+const fineDemoted: string[] = [];
 
 async function check(it: LibraryItem): Promise<string | undefined> {
   if (it.format === "line") {
@@ -44,7 +45,18 @@ async function check(it: LibraryItem): Promise<string | undefined> {
   if (it.format === "accept") {
     const ev = await evalOf(it.fen);
     const best = ev.lines[0]?.pv[0];
-    return best && it.accept!.includes(best) ? undefined : `engine plays ${best}, not in accept (${it.accept!.join(" ")})`;
+    if (!(best && it.accept!.includes(best))) return `engine plays ${best}, not in accept (${it.accept!.join(" ")})`;
+    // "fine" moves count as right: none may be a blunder for this engine either (else it is only "near")
+    if (it.fine?.length) {
+      const side = turn(it.fen), bestWin = winPercentFor(ev.score, side);
+      for (const u of [...it.fine]) {
+        const after = await evalOf(fenOf(playLine(it.fen, [u]).positions[1]));
+        if (bestWin - winPercentFor(after.score, side) >= LOSS_THRESHOLD) {
+          it.fine = it.fine.filter((x) => x !== u); it.near = [...(it.near ?? []), u]; fineDemoted.push(`${it.id} ${u}`);
+        }
+      }
+    }
+    return undefined;
   }
   // choice: the answer must score best among the options
   const side = turn(it.fen);
@@ -75,5 +87,5 @@ for (const [cat, items] of Object.entries(data.categories)) {
 pool.stop();
 data.sources.engine += `; verify.ts: ${Object.values(summary).reduce((a, s) => a + s.agree, 0)}/${Object.values(summary).reduce((a, s) => a + s.checked, 0)} agree at ${NODES} nodes`;
 if (!dry) fs.writeFileSync(file, JSON.stringify(data));
-console.log(JSON.stringify(summary, null, 1));
+console.log(JSON.stringify({ ...summary, fineDemoted }, null, 1));
 process.exit(0);

@@ -3,6 +3,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { fenOf, playLine, positionFromFen, toStdUci } from "../chess";
 import {
+  FINE_SHARE_MAX,
+  FINE_THRESHOLD,
+  hitsWeakF,
+  HOLD_WINDOW,
+  LOSS_THRESHOLD,
   ACCEPT_TOLERANCE,
   bandFor,
   bandById,
@@ -85,6 +90,32 @@ describe("bands", () => {
 });
 
 const base = { id: "t", category: "attack" as const, show: [], tags: [], source: { kind: "puzzle" as const, id: "x", rating: 1500 } };
+
+/** Band files built before the hold rule; to rebuild (scripts/library/select.ts + verify.ts). */
+const BEFORE_HOLD_RULE = ["1200-1400.json"];
+
+describe("hold rule (defence, safe opening, no clue)", () => {
+  it("fine sits between Lichess's inaccuracy and blunder lines, and the window is neither lost nor won", () => {
+    expect(ACCEPT_TOLERANCE).toBeLessThan(FINE_THRESHOLD);
+    expect(FINE_THRESHOLD).toBeLessThan(LOSS_THRESHOLD);
+    expect(FINE_THRESHOLD).toBe(10);
+    expect(HOLD_WINDOW).toEqual([35, 80]);
+    expect(FINE_SHARE_MAX).toBeCloseTo(1 / 3);
+  });
+  it("a fine move is right, a near one is not", () => {
+    const it2: LibraryItem = { ...base, fen: "rnbqkb1r/pppp1ppp/5n2/4p3/3PP3/2N5/PPP2PPP/R1BQKBNR b KQkq - 2 3", format: "accept", accept: ["e5d4"], fine: ["d7d6", "f8d6"], near: ["d7d5", "b8c6"], refute: {} };
+    expect(judgeMove(it2, "e5d4")).toBe("right");
+    expect(judgeMove(it2, "d7d6")).toBe("fine");
+    expect(judgeMove(it2, "b8c6")).toBe("near");
+    expect(judgeMove(it2, "h7h5")).toBe("loses");
+  });
+  it("weak_f7 counts the opponent's plies only", () => {
+    // 1000-1200 opening g:zoVFe1Y8: Nxd4? Qxd4 Qxd4 Nxd4 Kf2: the mover's own king going to f2 is not an attack on it
+    expect(hitsWeakF(["d8d4", "d1d4", "c6d4", "e1f2"], "white")).toBe(false);
+    expect(hitsWeakF(["c4f7", "e8f7", "f3e5", "f7e8"], "black")).toBe(true);
+    expect(hitsWeakF(["a1a2", "b1b2", "c1c2", "d1d2", "e1f7"], "black")).toBe(false);
+  });
+});
 
 describe("judgeMove", () => {
   it("line: any mate is right on the last move, other moves are wrong", () => {
@@ -238,14 +269,15 @@ describe("library data", () => {
         }
       }
     });
-    it(`${f}: every legal move of a classified position is accepted, near or loses`, () => {
+    it(`${f}: every legal move of a classified position is accepted, fine, near or loses`, () => {
       for (const items of Object.values(data.categories)) for (const it2 of items!) {
         if (!it2.near) continue;
         const legal = new Set(legalMoves(it2.fen));
-        const acc = new Set(it2.accept), near = new Set(it2.near), lose = new Set(Object.keys(it2.refute ?? {}));
+        const acc = new Set(it2.accept), fine = new Set(it2.fine ?? []), near = new Set(it2.near), lose = new Set(Object.keys(it2.refute ?? {}));
+        for (const u of fine) expect(acc.has(u) || near.has(u) || lose.has(u), `${it2.id} ${u}`).toBe(false);
         for (const u of near) expect(acc.has(u) || lose.has(u), `${it2.id} ${u}`).toBe(false);
         for (const u of lose) expect(acc.has(u), `${it2.id} ${u}`).toBe(false);
-        for (const u of legal) expect(acc.has(u) || near.has(u) || lose.has(u), `${it2.id}: ${u} not classified`).toBe(true);
+        for (const u of legal) expect(acc.has(u) || fine.has(u) || near.has(u) || lose.has(u), `${it2.id}: ${u} not classified`).toBe(true);
       }
     });
     it(`${f}: endgame trees start at the position and only hold legal moves`, () => {
@@ -290,6 +322,27 @@ describe("library data", () => {
           expect(games.has(g), `${it2.id}: game ${g} used twice`).toBe(false);
           games.add(g);
         }
+      }
+    });
+    // Built before the hold rule (FINE_THRESHOLD, HOLD_WINDOW): no item carries bestWin. Closed list, see REPORT.md.
+    const holdRule = Object.values(data.categories).some((items) => items!.some((x) => x.bestWin !== undefined));
+    it(`${f}: built with the hold rule, or listed as built before it`, () => {
+      expect(holdRule || BEFORE_HOLD_RULE.includes(f)).toBe(true);
+    });
+    it.skipIf(!holdRule)(`${f}: hold rule: best move inside the window, fine moves outside accept, right moves at most a third`, () => {
+      for (const cat of ["defense", "opening", "mixed"]) for (const it2 of (data.categories as Record<string, LibraryItem[]>)[cat] ?? []) {
+        if (it2.format !== "accept" || it2.source.kind !== "game") continue;
+        expect(it2.bestWin, it2.id).toBeDefined();
+        expect(it2.bestWin!, it2.id).toBeGreaterThanOrEqual(HOLD_WINDOW[0]);
+        expect(it2.bestWin!, it2.id).toBeLessThanOrEqual(HOLD_WINDOW[1]);
+        for (const u of it2.fine ?? []) { expect(it2.accept, it2.id).not.toContain(u); expect(it2.near ?? [], it2.id).not.toContain(u); }
+        if (it2.played) expect([...(it2.accept ?? []), ...(it2.fine ?? [])], it2.id).not.toContain(it2.played);
+        if (!it2.tags.includes("nothing")) expect(((it2.accept ?? []).length + (it2.fine ?? []).length) / it2.legal!, it2.id).toBeLessThanOrEqual(FINE_SHARE_MAX + 1e-9);
+      }
+    });
+    it(`${f}: weak_f7 only where the opponent's line hits f7 (f2)`, () => {
+      for (const it2 of (data.categories as Record<string, LibraryItem[]>).opening ?? []) {
+        expect(it2.tags.includes("weak_f7"), it2.id).toBe(hitsWeakF(it2.refutation ?? [], it2.fen.split(" ")[1] === "w" ? "white" : "black"));
       }
     });
     it(`${f}: tags come from the computed list`, () => {

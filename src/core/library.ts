@@ -191,6 +191,10 @@ export interface LibraryItem {
    * `LOSS_THRESHOLD`. Absent when that was not computed: then a wrong move is only "wrong".
    */
   near?: string[];
+  /** Moves outside `accept` that lose less than `FINE_THRESHOLD`: right, with a note showing the best (defence, safe opening, no clue). */
+  fine?: string[];
+  /** Win % of the best move before moving (deep search), for items held to `HOLD_WINDOW`. */
+  bestWin?: number;
   /** Losing moves -> the engine line after them (opponent first, up to 5 plies). */
   refute?: Record<string, string[]>;
   /**
@@ -261,6 +265,24 @@ export const DIFFICULTY_TARGET = { easy: 0.85, hard: 0.45, choiceEasy: 0.7, choi
 export const LOSS_THRESHOLD = 15;
 
 /**
+ * Defence, safe opening and "no clue" items from games ask not to give anything away, not to find
+ * the engine's move: a move that loses less than this (win %) also counts as right, with a note
+ * showing the best one. 10 is Lichess's mistake line on this scale (its winning-chances drop of
+ * 0.2 on -1..1; 5 = inaccuracy = `ACCEPT_TOLERANCE`, 15 = blunder = `LOSS_THRESHOLD`). Measured on
+ * the built 1000-1200 and 1200-1400 sets: 10 changes 34 of 80 defence and opening positions
+ * (8: 27, 12: 41) and turns 9 of them into "almost anything holds" (8: 4, 12: 16).
+ */
+export const FINE_THRESHOLD = 10;
+/** Such an item is dropped when right moves (accepted + fine) are more than this share of the legal moves. */
+export const FINE_SHARE_MAX = 1 / 3;
+/**
+ * Win % of the best move for those items: neither lost (where "give nothing away" asks for the
+ * least bad move) nor won with room to spare. About -1.6 to +3.6 pawns. Measured: 14 of 80 built
+ * defence and opening positions fell outside; the qualified pools keep 90% of their rows (quick search).
+ */
+export const HOLD_WINDOW: readonly [number, number] = [35, 80];
+
+/**
  * Endgames: at most this many moves may keep the tablebase verdict, so the position asks for a
  * decision. Measured on 1200-1400: with the earlier 30% rule a queen ending accepted 8 of 33 moves.
  */
@@ -292,7 +314,7 @@ export function defaultOrder(b: Band): LibraryCategory[] {
  * changes the tablebase verdict); "wrong": not the answer, with nothing more known; "off": a
  * choice item ignores moves that are not among its options.
  */
-export type MoveVerdict = "right" | "continue" | "near" | "loses" | "wrong" | "off";
+export type MoveVerdict = "right" | "fine" | "continue" | "near" | "loses" | "wrong" | "off";
 
 /**
  * Judges the solver's move `uci` at step `step` (0 = first move). Endgames with a `tree` also need
@@ -311,6 +333,7 @@ export function judgeMove(item: LibraryItem, uci: string, step = 0, fen?: string
       return node.reply && Object.keys(node.reply).some((k) => normUci(k) === u) ? "continue" : "right";
     }
     if (has(item.accept)) return "right";
+    if (has(item.fine)) return "fine";
     if (!item.near) return "wrong";
     return has(item.near) ? "near" : "loses";
   }
@@ -461,6 +484,16 @@ const VALUE: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, qu
  * attacked by an enemy piece worth the same or less, nor attacked and undefended (then the move is
  * a forced retreat, not a manoeuvre).
  */
+/**
+ * Safe opening: the opponent's moves in the first four plies of the refutation (after the natural
+ * move) land on the mover's f7 (f2 for White). Only the opponent's plies count: the mover's own king
+ * or piece going to that square is not an attack on it.
+ */
+export function hitsWeakF(refutation: readonly string[], mover: "white" | "black"): boolean {
+  const sq = mover === "white" ? "f2" : "f7";
+  return refutation.slice(0, 4).some((u, i) => i % 2 === 0 && u.slice(2, 4) === sq);
+}
+
 export function isFreeQuietMove(fen: string, uci: string): boolean {
   const pos = positionFromFen(fen);
   const from = parseSquare(uci.slice(0, 2)), to = parseSquare(uci.slice(2, 4));

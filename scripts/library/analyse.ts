@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fenOf, materialBalance, playLine, positionFromFen, sanOf } from "../../src/core/chess";
-import { bandById, maiaEloFor, isMateAfter, strategyTags, isFreeQuietMove, endgameAcceptCap, ACCEPT_TOLERANCE, STRATEGY_MAX_GAP, type LibraryTag } from "../../src/core/library";
+import { bandById, maiaEloFor, isMateAfter, strategyTags, isFreeQuietMove, hitsWeakF, endgameAcceptCap, ACCEPT_TOLERANCE, STRATEGY_MAX_GAP, type LibraryTag } from "../../src/core/library";
 import { findFork, isBackRankMate, isDefended, settledBalance } from "../../src/core/tactics";
 import type { Color } from "../../src/core/types";
 import { EnginePoolNative, flip, Maia, practical, Tablebase, type Line } from "./tools";
@@ -220,8 +220,7 @@ async function qualifyHold(c: Record<string, unknown>, cat: "defense" | "nothing
     const refut = (await engine.analyse(afterFen, { multipv: 1, nodes: QUICK }))[0];
     const refTags = refut ? attackTags(afterFen, refut.pv.slice(0, 10)).filter((t) => t !== "material") : [];
     // safe opening: the opponent's line after the natural move lands on f7 (f2) in its first four plies
-    const f7 = side === "white" ? "f2" : "f7";
-    const hitsF7 = cat === "opening" && (refut?.pv.slice(0, 4) ?? []).some((u) => u.slice(2, 4) === f7);
+    const hitsF7 = cat === "opening" && hitsWeakF(refut?.pv ?? [], side);
     count(cat, "qualified");
     emit(cat, {
       id: `g:${c.gameId}:${c.ply}`, fen, history: c.history, played, playedWin: pl.win, best: best.uci, bestWin: best.win,

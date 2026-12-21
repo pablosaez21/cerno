@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import readline from "node:readline";
 import { fenOf, playLine, positionFromFen, toStdUci } from "../../src/core/chess";
 import {
-  ACCEPT_TOLERANCE, bandById, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, endgameAcceptCap, fenKey, STRATEGY_MAX_GAP, worstPieceGain, isMateAfter, LIBRARY_BANDS, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,
+  ACCEPT_TOLERANCE, bandById, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, endgameAcceptCap, fenKey, FINE_SHARE_MAX, FINE_THRESHOLD, hitsWeakF, HOLD_WINDOW, STRATEGY_MAX_GAP, worstPieceGain, isMateAfter, LIBRARY_BANDS, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,
   type EndgameNode, type LibraryBandFile, type LibraryCategory, type LibraryItem, type LibraryTag,
 } from "../../src/core/library";
 import { CLASSIC_ENDGAMES } from "./classic-endgames";
@@ -94,18 +94,18 @@ function legalUcis(fen: string): string[] {
   }
   return out;
 }
-async function classify(fen: string, accept: string[], bestWin: number): Promise<{ near: string[]; refute: Record<string, string[]>; drops: number[] }> {
+async function classify(fen: string, accept: string[], bestWin: number): Promise<{ near: string[]; refute: Record<string, string[]>; drops: number[]; drop: Record<string, number> }> {
   const others = legalUcis(fen).filter((u) => !accept.includes(u));
   const res = await Promise.all(others.map((u) => engine.analyse(fen, { multipv: 1, nodes: MOVE_NODES, moves: [u] })));
-  const near: string[] = [], refute: Record<string, string[]> = {}, drops: number[] = [];
+  const near: string[] = [], refute: Record<string, string[]> = {}, drops: number[] = [], byMove: Record<string, number> = {};
   others.forEach((u, i) => {
     const l = res[i][0];
     const drop = bestWin - l.win;
-    drops.push(drop);
+    drops.push(drop); byMove[u] = drop;
     if (drop < LOSS_THRESHOLD) near.push(u);
     else refute[u] = l.pv.slice(1, 6);
   });
-  return { near, refute, drops };
+  return { near, refute, drops, drop: byMove };
 }
 
 /* ---------- endgames: up to three decisions, the opponent playing the tablebase's most tenacious defence ---------- */
@@ -251,7 +251,7 @@ function toItem(x: Q, category: LibraryCategory): LibraryItem {
     ...common, format: "accept", accept: (x.accept as ({ uci: string } | string)[]).map((a) => (typeof a === "string" ? a : a.uci)), show: x.show ?? [],
     played: x.played && (category !== "endgame" || !x.playedOk) ? x.played : undefined, refutation: x.refutation, refutationTags: x.refutationTags,
     legal: x.legal ?? legalCount(x.fen), verdict: x.verdict, source: x.source, maia: { elo: MAIA_ELO, pRight: x.maiaRight },
-    ...(x.near ? { near: x.near, refute: x.refute } : {}), ...(x.tree ? { tree: x.tree } : {}),
+    ...(x.near ? { near: x.near, refute: x.refute } : {}), ...(x.fine ? { fine: x.fine, bestWin: x.bestWin } : {}), ...(x.tree ? { tree: x.tree } : {}),
   };
 }
 
@@ -279,12 +279,31 @@ async function main() {
 
   // checks
   const lineOk = async (x: Q) => ((await deepLine(x)) ? x : null);
-  const acceptOk = (minAccept: number) => async (x: Q) => {
+  /**
+   * `hold` (defence, safe opening, no clue): the best move's win % inside `HOLD_WINDOW`; moves losing
+   * less than `FINE_THRESHOLD` count as right too (`fine`); dropped when right moves are more than
+   * `FINE_SHARE_MAX` of the legal ones (`share`, not for "nothing" positions, which have several by
+   * design) or Maia's mass on them leaves the difficulty window.
+   */
+  const maia = await Maia.create(process.env.MAIA_MODEL ?? "public/models/maia3-5m.onnx", path.join(work, "cache", "maia.jsonl"));
+  const acceptOk = (minAccept: number, hold?: { share: boolean }) => async (x: Q) => {
+    // quick search first, with a margin, so clearly lost or won positions skip the deep search
+    if (hold && (x.bestWin < HOLD_WINDOW[0] - 5 || x.bestWin > HOLD_WINDOW[1] + 5)) return null;
     const d = await deepAccept(x);
     if (!d.ok || d.accept.length < minAccept) return null;
+    const best = d.accept[0].win;
+    if (hold && (best < HOLD_WINDOW[0] || best > HOLD_WINDOW[1])) return null;
     const acc = d.accept.map((a) => a.uci);
-    const c = await classify(x.fen, acc, d.accept[0].win);
-    return { ...x, accept: d.accept, near: c.near, refute: c.refute };
+    const c = await classify(x.fen, acc, best);
+    if (!hold) return { ...x, accept: d.accept, near: c.near, refute: c.refute };
+    const fine = c.near.filter((u) => c.drop[u] < FINE_THRESHOLD);
+    if (x.played && (acc.includes(x.played) || fine.includes(x.played))) return null;
+    const legal = x.legal ?? legalCount(x.fen);
+    if (hold.share && (acc.length + fine.length) / legal > FINE_SHARE_MAX) return null;
+    const pol = await maia.policy(x.history ?? [x.fen], MAIA_ELO);
+    const pRight = Math.round([...acc, ...fine].reduce((s, u) => s + (pol[u] ?? 0), 0) * 1000) / 1000;
+    if (!inWindow(pRight)) return null;
+    return { ...x, accept: d.accept, fine, near: c.near.filter((u) => !fine.includes(u)), refute: c.refute, bestWin: Math.round(best * 10) / 10, maiaRight: pRight };
   };
 
   // attack: Lichess puzzles; mates, material and forks capped so no motif runs the set
@@ -297,11 +316,10 @@ async function main() {
 
   // defence: threat and trap, near and losing moves classified
   const defQ = read(path.join(work, "qualified-defense.jsonl")).filter((x: Q) => inWindow(x.maiaRight));
-  const defense = await pickToTargets(defQ, T.defense, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.6, check: acceptOk(1), used, usedGames });
+  const defense = await pickToTargets(defQ, T.defense, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.6, check: acceptOk(1, { share: true }), used, usedGames });
   report.defense = { qualified: defQ.length, chosen: defense.length };
 
   // endgames: hand-entered textbook themes for this band first (at most a third), then band games, real errors preferred
-  const maia = await Maia.create(process.env.MAIA_MODEL ?? "public/models/maia3-5m.onnx", path.join(work, "cache", "maia.jsonl"));
   const endgame: Q[] = [];
   // one theme after another, so the textbook share is not all king and pawn
   const byTheme = new Map<string, typeof CLASSIC_ENDGAMES>();
@@ -340,8 +358,10 @@ async function main() {
 
   // safe opening (bands below 1200): a band player's blunder in the first ten moves; find a move that keeps the game
   if (band.fifth === "opening") {
-    const opQ = read(path.join(work, "qualified-opening.jsonl")).filter((x: Q) => inWindow(x.maiaRight));
-    const opening = await pickToTargets(opQ, T.opening, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.6, check: acceptOk(1), used, usedGames });
+    // weak_f7 recomputed with the opponent's plies only (rows analysed before the fix counted the mover's own king going to f2)
+    const opQ = read(path.join(work, "qualified-opening.jsonl")).filter((x: Q) => inWindow(x.maiaRight))
+      .map((x: Q) => ({ ...x, tags: [...x.tags.filter((t: string) => t !== "weak_f7"), ...(hitsWeakF(x.refutation ?? [], x.side) ? ["weak_f7"] : [])] }));
+    const opening = await pickToTargets(opQ, T.opening, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.6, check: acceptOk(1, { share: true }), used, usedGames });
     report.opening = { qualified: opQ.length, weakF7: opQ.filter((x: Q) => x.tags.includes("weak_f7")).length, chosen: opening.length };
     if (opening.length >= SERIES_SIZE) out.opening = easyFirst(opening.map((x) => toItem(x, "opening")));
     else omitted.opening = `only ${opening.length} positions passed (minimum ${SERIES_SIZE})`;
@@ -352,10 +372,10 @@ async function main() {
   const nothingQ = read(path.join(work, "qualified-nothing.jsonl")).filter((x: Q) => inWindow(x.maiaRight));
   const third = hasMixed ? Math.round(T.mixed / 3) : 0;
   const mA = await pickToTargets(attackPool, third, { diff: (x) => x.maiaLine, easy: E.easy, hard: E.hard, tagOf: attackTag, tagCap: 0.4, check: lineOk, used, usedGames });
-  const mD = await pickToTargets(defQ, third, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.7, check: acceptOk(1), used, usedGames });
+  const mD = await pickToTargets(defQ, third, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.7, check: acceptOk(1, { share: true }), used, usedGames });
   // nothing: prefer the positions where a band player took the bait (a capture or check that lost 10+)
   const mN = await pickToTargets(nothingQ, hasMixed ? T.mixed - mA.length - mD.length : 0, {
-    diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, check: (x) => acceptOk(3)({ ...x, played: x.playedLoss >= 10 ? x.played : undefined }), used, usedGames, bias: (x) => (x.kind === "quiet_trap" ? 0 : 0.05),
+    diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, check: (x) => acceptOk(3, { share: false })({ ...x, played: x.playedLoss >= 10 ? x.played : undefined }), used, usedGames, bias: (x) => (x.kind === "quiet_trap" ? 0 : 0.05),
   });
   const mixed = [...mA, ...mD, ...mN.map((x) => ({ ...x, played: x.playedLoss >= 10 ? x.played : undefined }))];
   report.mixed = { attack: mA.length, defense: mD.length, nothing: mN.length, nothingQualified: nothingQ.length };
@@ -403,6 +423,7 @@ async function main() {
       quotas: `main motif <=35% (attack), each colour <=${COLOR_CAP * 100}%, one position per game`,
       endgameDecisions: `up to ${MAX_DECISIONS}`,
       endgameAccept: "at most 3 moves and 25% of the legal moves keep the verdict",
+      holdRule: `defence, safe opening, no clue: best move ${HOLD_WINDOW[0]}-${HOLD_WINDOW[1]} win %; moves losing < ${FINE_THRESHOLD} also right; right moves <= ${Math.round(FINE_SHARE_MAX * 100)}% of legal`,
       strategyGap: `alternatives ${DIFFICULTY.choiceGap}-${STRATEGY_MAX_GAP} worse; answer not a capture, check or forced retreat; nothing lost by passing`,
       ...(band.lo < 815 ? { eloConversion: "Chess.com rapid below 815 has no data in the ChessGoals table: the Lichess window is extrapolated" } : {}),
       deepNodes: DEEP,

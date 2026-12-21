@@ -54,6 +54,8 @@
     "wb.right": "Yes: {move}.",
     "wb.rightLine": "Yes: {move}. Go on.",
     "wb.rightAccept": "Yes: {move} holds.",
+    "wb.fine": "Good enough: {move} gives nothing away. The best was {best}.",
+    "wb.acceptedFine": (p) => `${p.n === 1 ? "One best move" : `${p.n} best moves`} and ${p.f} more that lose little, of ${p.of}.`,
     "wb.rightWin": "Yes: after {move} it is still won.",
     "wb.wrong": "{move}: not that one.",
     "wb.near": "{move} loses little, but it is not one of the good moves.",
@@ -205,6 +207,8 @@
     "wb.right": "Sí: {move}.",
     "wb.rightLine": "Sí: {move}. Sigue.",
     "wb.rightAccept": "Sí: {move} aguanta.",
+    "wb.fine": "Vale: {move} no regala nada. La mejor era {best}.",
+    "wb.acceptedFine": (p) => `${p.n === 1 ? "Una jugada es la mejor" : `${p.n} jugadas son las mejores`} y ${p.f} más pierden poco, de ${p.of}.`,
     "wb.rightWin": "Sí: tras {move} sigue ganada.",
     "wb.wrong": "{move}: esa no.",
     "wb.near": "{move} pierde poco, pero no es de las buenas.",
@@ -735,7 +739,7 @@
           const v = WBJudge.judge(it, uci, step, fen, isMate);
           if (v === "off") { b.setFen(fen); optArrows(false); return; }
           b.setFen(CernoBoard.applyUci(fen, uci), { uci });
-          if (v !== "right" && v !== "continue") return wrong(uci, v);
+          if (v !== "right" && v !== "continue" && v !== "fine") return wrong(uci, v);
           const san = F.uciSan(fen, uci);
           if (v === "continue") {
             say("ok", `<span class="mk">✓</span>${t("wb.rightLine", { move: F.san(san) })}`);
@@ -755,6 +759,17 @@
           fen = CernoBoard.applyUci(fen, uci);
           b.highlight({ [uci.slice(0, 2)]: "last", [uci.slice(2, 4)]: "last" });
           const okKey = it.category === "endgame" && it.verdict === "win" ? "wb.rightWin" : it.format === "accept" && it.category !== "attack" ? "wb.rightAccept" : "wb.right";
+          if (v === "fine") {
+            // right: it gives nothing away; the note shows the best move, drawn on the board
+            const bestU = (it.accept || [])[0];
+            say("ok", `<span class="mk">✓</span>${t("wb.fine", { move: F.san(san), best: F.san(F.uciSan(it.fen, bestU)) })}`);
+            finish(tries === 0, null);
+            await sleep(F.reduced() ? 900 : 700);
+            if (!root.isConnected) return;
+            b.setFen(it.fen); b.highlight({});
+            b.pencil({ seed: it.id, ink: [{ from: bestU.slice(0, 2), to: bestU.slice(2, 4) }] }, { draw: !F.reduced() });
+            return;
+          }
           say("ok", `<span class="mk">✓</span>${t(okKey, { move: F.san(san) })}`);
           if (choice) b.pencil({ seed: it.id, ink: [{ from: uci.slice(0, 2), to: uci.slice(2, 4) }] }, { draw: !F.reduced() });
           finish(tries === 0, step === 0 ? uci : null);
@@ -822,7 +837,7 @@
       const does = (it.tags || []).map((x) => (x === "worst_piece" && it.mobility ? t("wb.does.worst_piece", { a: it.mobility[0], b: it.mobility[1] }) : t("wb.does." + x))).filter((x) => typeof x === "string" && !x.startsWith("wb.does."));
       if (does.length) parts.push(`<p class="small"><span class="sc">${t("wb.does.head")}</span>: ${does.join(" ")}</p>`);
     } else if (tags.length) parts.push(`<p class="small"><span class="sc">${t("wb.theme")}</span>: ${tags.join(", ")}</p>`);
-    if (it.format === "accept" && it.category !== "endgame" && it.legal) parts.push(`<p class="small">${t("wb.accepted", { n: it.accept.length, of: it.legal })}</p>`);
+    if (it.format === "accept" && it.category !== "endgame" && it.legal) parts.push(`<p class="small">${(it.fine || []).length ? t("wb.acceptedFine", { n: it.accept.length, f: it.fine.length, of: it.legal }) : t("wb.accepted", { n: it.accept.length, of: it.legal })}</p>`);
     if (it.category === "endgame" && it.verdict) parts.push(`<p class="small">${t("wb.tb", { verdict: t("wb.tb." + it.verdict), n: it.accept.length, of: it.legal })}</p>`);
     if (it.played && it.refutation && it.refutation.length) {
       const rt = (it.refutationTags || []).map((x) => t("wb.tag." + x));

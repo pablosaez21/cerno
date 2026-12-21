@@ -52,6 +52,7 @@ describe("wb-judge.js mirrors judgeMove()", () => {
     const items: LibraryItem[] = [
       { ...base, fen, format: "accept", accept: ["a1a8"], near: ["a1a7"] },
       { ...base, fen, format: "accept", accept: ["a1a8"] },
+      { ...base, fen, format: "accept", accept: ["a1a8"], fine: ["a1a7", "a1a6"], near: ["e2e4"] },
       { ...base, fen, format: "choice", options: ["a1a8", "a1a7", "e2e4"], answer: "a1a8" },
       { ...base, fen: "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", format: "line", line: ["a1a8"] },
       { ...base, fen: "k7/8/1K6/8/8/8/8/7R w - - 0 1", format: "line", line: ["h1h7", "a8b8", "h7h8"] },
@@ -65,7 +66,7 @@ describe("wb-judge.js mirrors judgeMove()", () => {
       compare(it);
       for (const u of legal(it.format === "accept" && it.tree ? it.fen : it.fen)) seen.add(judgeMove(it, u, 0, it.fen));
     }
-    for (const v of ["right", "continue", "near", "loses", "wrong", "off"]) expect(seen, v).toContain(v);
+    for (const v of ["right", "fine", "continue", "near", "loses", "wrong", "off"]) expect(seen, v).toContain(v);
   });
 
   const DIR = path.join(ROOT, "public/folio/library");

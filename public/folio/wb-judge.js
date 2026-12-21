@@ -5,7 +5,7 @@
   const norm = (u) => (String(u).length === 4 ? String(u) : String(u).slice(0, 5).toLowerCase());
   const fenKey = (fen) => String(fen).split(" ").slice(0, 4).join(" ");
   const has = (xs, u) => (xs || []).some((a) => norm(a) === u);
-  /** -> "right" | "continue" | "near" | "loses" | "wrong" | "off" */
+  /** -> "right" | "fine" | "continue" | "near" | "loses" | "wrong" | "off" */
   function judge(item, uci, step, fen, isMate) {
     const u = norm(uci);
     if (item.format === "choice") return norm(item.answer || "") === u ? "right" : has(item.options, u) ? "wrong" : "off";
@@ -17,6 +17,7 @@
         return node.reply && Object.keys(node.reply).some((k) => norm(k) === u) ? "continue" : "right";
       }
       if (has(item.accept, u)) return "right";
+      if (has(item.fine, u)) return "fine";
       if (!item.near) return "wrong";
       return has(item.near, u) ? "near" : "loses";
     }
