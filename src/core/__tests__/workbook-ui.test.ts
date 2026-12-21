@@ -91,6 +91,7 @@ type Data = {
   passRecord: (s: Store, band: string, cat: string, k: number, id: string, ok: boolean, secs: number) => void;
   passResult: (s: Store, band: string, cat: string, k: number, ids: string[]) => { n: number; answered: number; fast: number; need: number; mastered: boolean; ever: boolean };
   MASTERY: { share: number; seconds: number };
+  describe: (cat: string, items: LibraryItem[]) => { key: string; p: { lo?: number; hi?: number; themes?: string[]; kinds?: string[]; n?: number; m?: number; classics?: number; counts?: Record<string, number> } };
 };
 type Store = { get: (k: string, d: unknown) => unknown; set: (k: string, v: unknown) => void };
 const D = load<Data>("wb-data.js", "WBData");
@@ -171,5 +172,40 @@ describe("wb-data.js mastery (bands below 1200)", () => {
     D.passRecord(s, "b", "c", 2, "x0", false, 3);
     D.passRecord(s, "b", "c", 2, "x0", true, 3);
     expect(D.passResult(s, "b", "c", 2, ids)).toMatchObject({ answered: 1, fast: 0, mastered: false });
+  });
+});
+
+describe("wb-data.js category descriptions come from the band's items", () => {
+  const item = (o: Record<string, unknown>) => ({ id: "x", fen: "8/8/8/8/8/8/8/8 w - - 0 7", category: "attack", format: "line", tags: [], ...o }) as unknown as LibraryItem;
+  it("attack: the range of the solver's moves and the themes on a quarter or more", () => {
+    const items = [item({ line: ["a", "b", "c"], tags: ["mate"] }), item({ line: ["a", "b", "c", "d", "e", "f", "g"], tags: ["fork"] }), item({ line: ["a", "b", "c"], tags: ["mate", "fork"] }), item({ line: ["a", "b", "c"], tags: ["material"] }), item({ line: ["a", "b", "c"], tags: ["mate"] })];
+    expect(D.describe("attack", items)).toEqual({ key: "attack", p: { lo: 2, hi: 4, themes: ["mate", "fork"] } });
+  });
+  it("defense says 'a player of your band' only when every item comes from a game", () => {
+    expect(D.describe("defense", [item({ source: { kind: "game" } })]).key).toBe("defense");
+    expect(D.describe("defense", [item({ source: { kind: "game" } }), item({ source: { kind: "puzzle" } })]).key).toBe("defenseAny");
+  });
+  it("endgame names the tablebase only when every item has its verdict", () => {
+    expect(D.describe("endgame", [item({ verdict: "win" })]).key).toBe("endgame");
+    expect(D.describe("endgame", [item({ verdict: "win" }), item({})]).key).toBe("endgameAny");
+  });
+  it("mixed lists only the kinds present; strategy counts its options; opening its last move number", () => {
+    expect(D.describe("mixed", [item({ tags: ["nothing"] }), item({ tags: ["mate"] })]).p).toEqual({ kinds: ["attack", "nothing"], counts: { attack: 1, defense: 0, nothing: 1 } });
+    expect(D.describe("endgame", [item({ verdict: "win", source: { kind: "classic" } }), item({ verdict: "draw", source: { kind: "game" } })]).p.classics).toBe(1);
+    expect(D.describe("strategy", [item({ options: ["a", "b", "c"] })])).toEqual({ key: "strategy", p: { n: 3 } });
+    expect(D.describe("opening", [item({ fen: "8/8/8/8/8/8/8/8 w - - 0 6" }), item({ fen: "8/8/8/8/8/8/8/8 b - - 0 10" })]).p.m).toBe(10);
+  });
+  it("on every built band the description holds for every item", () => {
+    const DIR = path.join(ROOT, "public/folio/library");
+    for (const f of fs.existsSync(DIR) ? fs.readdirSync(DIR).filter((x) => /^\d+-\d+\.json$/.test(x)) : []) {
+      const file = JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")) as LibraryBandFile;
+      for (const [cat, items] of Object.entries(file.categories) as [string, LibraryItem[]][]) {
+        const d = D.describe(cat, items);
+        if (cat === "attack") for (const it of items) { const m = Math.ceil(((it.line ?? []).length || 1) / 2); expect(m).toBeGreaterThanOrEqual(d.p.lo!); expect(m).toBeLessThanOrEqual(d.p.hi!); }
+        if (d.key === "defense") for (const it of items) expect(it.source.kind).toBe("game");
+        if (d.key === "endgame") for (const it of items) expect(it.verdict).toBeTruthy();
+        if (d.key === "strategy") for (const it of items) expect(it.options).toHaveLength(d.p.n!);
+      }
+    }
   });
 });

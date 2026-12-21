@@ -33,12 +33,17 @@
     "wb.firstTry": "first try",
     "wb.cat.attack": "Attacking tactics", "wb.cat.defense": "Defensive tactics", "wb.cat.endgame": "Endgames",
     "wb.cat.mixed": "No clue", "wb.cat.strategy": "Strategy", "wb.cat.opening": "Safe opening",
-    "wb.one.attack": "Two and three-move combinations.",
+    "wb.one.attack": (p) => `${p.hi === 1 ? "One-move blows" : p.lo === p.hi ? `${p.lo}-move combinations` : `Combinations of ${p.lo} to ${p.hi} moves`}${p.themes.length ? `: ${p.themes}` : ""}.`,
     "wb.one.defense": "A player of your band gave something away here. Find the move that holds.",
+    "wb.one.defenseAny": "The natural move loses. Find the one that holds.",
     "wb.one.endgame": "Few pieces left. Judged by the tablebase, not by an opinion.",
-    "wb.one.mixed": "A tactic, a threat or nothing at all. Nobody warns you in a game.",
-    "wb.one.strategy": "Three quiet moves, one clearly better.",
-    "wb.one.opening": "Survive the first ten moves.",
+    "wb.one.endgameAny": "Few pieces left.",
+    "wb.one.mixed": (p) => `${p.kinds}. Nobody warns you in a game.`,
+    "wb.mixed.attack": "a tactic", "wb.mixed.defense": "a threat", "wb.mixed.nothing": "nothing at all",
+    "wb.one.strategy": (p) => `${["", "One", "Two", "Three", "Four", "Five"][p.n] || p.n} quiet moves, one clearly better.`,
+    "wb.one.strategyAny": "Quiet moves, one clearly better.",
+    "wb.one.opening": (p) => `Survive the first ${p.m} moves.`,
+    "wb.or": "or",
     "wb.prompt.attack": "{toPlay} and win.",
     "wb.prompt.defense": "{toPlay}. Don’t give anything away.",
     "wb.prompt.mixed": "{toPlay}.",
@@ -121,15 +126,14 @@
     "wb.toWorkbook": "Fixed exercises for your band: the workbook",
     "wb.passTitle": "Series {k}, repeat",
     "wb.mastered": "mastered",
-    "wb.one.attack1": "Loose pieces, mates in one and simple forks.",
     "wb.done": (p) => `<em>${p.right} of ${p.n}</em> right at the first try.`,
     "wb.doneNext": "Next series",
     "wb.doneBack": "Back to the workbook",
     "wb.why": "How these were chosen",
     "wb.how.attack": (p) => `Lichess puzzles rated ${p.pw} (Lichess puzzle rating), played 500+ times. Each move re-checked by Stockfish: the solution must be the only move that keeps the win.`,
     "wb.how.defense": (p) => `Positions from Lichess rapid games between players rated ${p.gw} on Lichess (about this band on Chess.com), where the player to move lost 15+ points of winning chance. Accepted: every move within ${p.tol} points of Stockfish’s best.`,
-    "wb.how.endgame": "First a few textbook positions, one per idea; then endgames of seven pieces or fewer from those same games. All judged by the Syzygy tablebase, and at most three moves keep the result.",
-    "wb.how.mixed": "A third attacking puzzles, a third defensive positions, a third positions with nothing to find (several sound moves, no tactic, no threat). Mixed so the series gives nothing away.",
+    "wb.how.endgame": (p) => `${p.classics ? `First ${p.classics} textbook positions, one per idea; then endgames` : "Endgames"} of seven pieces or fewer from those same games. All judged by the Syzygy tablebase, and at most three moves keep the result.`,
+    "wb.how.mixed": (p) => `${p.a} attacking puzzles, ${p.d} defensive positions and ${p.n} with nothing to find (several sound moves, no tactic, no threat). Mixed so the series gives nothing away.`,
     "wb.how.strategy": "Three moves a player of this band might play. The answer is quiet (no capture, no check, not a forced retreat) in a position where passing loses nothing; the other two are 8 to 15 points worse for Stockfish. The engine does not say why: the solution says only what the move does.",
     "wb.how.opening": (p) => `Positions from the first ten moves of Lichess rapid games between players rated ${p.gw} on Lichess, where the player to move lost 15+ points of winning chance. Accepted: every move within ${p.tol} points of Stockfish’s best.`,
     "wb.notesBody": [
@@ -180,12 +184,17 @@
     "wb.firstTry": "a la primera",
     "wb.cat.attack": "Táctica de ataque", "wb.cat.defense": "Táctica defensiva", "wb.cat.endgame": "Finales",
     "wb.cat.mixed": "Sin pista", "wb.cat.strategy": "Estrategia", "wb.cat.opening": "Apertura segura",
-    "wb.one.attack": "Combinaciones de dos y tres jugadas.",
+    "wb.one.attack": (p) => `${p.hi === 1 ? "Golpes de una jugada" : p.lo === p.hi ? `Combinaciones de ${p.lo} jugadas` : `Combinaciones de ${p.lo} a ${p.hi} jugadas`}${p.themes.length ? `: ${p.themes}` : ""}.`,
     "wb.one.defense": "Aquí un jugador de tu tramo regaló algo. Encuentra la jugada que aguanta.",
+    "wb.one.defenseAny": "La jugada natural pierde. Encuentra la que aguanta.",
     "wb.one.endgame": "Quedan pocas piezas. Lo juzga la tablebase, no una opinión.",
-    "wb.one.mixed": "Táctica, amenaza o nada. En una partida nadie te avisa.",
-    "wb.one.strategy": "Tres jugadas tranquilas, una claramente mejor.",
-    "wb.one.opening": "Sobrevive a las diez primeras jugadas.",
+    "wb.one.endgameAny": "Quedan pocas piezas.",
+    "wb.one.mixed": (p) => `${p.kinds}. En una partida nadie te avisa.`,
+    "wb.mixed.attack": "táctica", "wb.mixed.defense": "amenaza", "wb.mixed.nothing": "nada",
+    "wb.one.strategy": (p) => `${["", "Una jugada tranquila", "Dos jugadas tranquilas", "Tres jugadas tranquilas", "Cuatro jugadas tranquilas", "Cinco jugadas tranquilas"][p.n] || `${p.n} jugadas tranquilas`}, una claramente mejor.`,
+    "wb.one.strategyAny": "Jugadas tranquilas, una claramente mejor.",
+    "wb.one.opening": (p) => `Sobrevive a las ${p.m} primeras jugadas.`,
+    "wb.or": "o",
     "wb.prompt.attack": "{toPlay} y ganan.",
     "wb.prompt.defense": "{toPlay}. No regales nada.",
     "wb.prompt.mixed": "{toPlay}.",
@@ -268,15 +277,14 @@
     "wb.toWorkbook": "Ejercicios fijos de tu tramo: el cuaderno",
     "wb.passTitle": "Serie {k}, repetición",
     "wb.mastered": "dominada",
-    "wb.one.attack1": "Piezas sueltas, mates en una y horquillas sencillas.",
     "wb.done": (p) => `<em>${p.right} de ${p.n}</em> a la primera.`,
     "wb.doneNext": "Serie siguiente",
     "wb.doneBack": "Volver al cuaderno",
     "wb.why": "Cómo se eligieron",
     "wb.how.attack": (p) => `Puzzles de Lichess de ${p.pw} (escala de puzzles de Lichess), jugados más de 500 veces. Cada jugada revisada con Stockfish: la solución tiene que ser la única que mantiene la ventaja.`,
     "wb.how.defense": (p) => `Posiciones de partidas rápidas de Lichess entre jugadores de ${p.gw} en Lichess (más o menos este tramo en Chess.com) en las que quien movía perdió 15 puntos o más de probabilidad de ganar. Valen todas las jugadas a ${p.tol} puntos o menos de la mejor de Stockfish.`,
-    "wb.how.endgame": "Primero unas posiciones de manual, una por idea; después finales de siete piezas o menos de esas mismas partidas. Todo lo juzga la tablebase Syzygy, y mantienen el resultado tres jugadas como mucho.",
-    "wb.how.mixed": "Un tercio de puzzles de ataque, un tercio de posiciones defensivas y un tercio de posiciones sin nada que encontrar (varias jugadas sanas, sin táctica ni amenaza). Mezclados para que la serie no avise.",
+    "wb.how.endgame": (p) => `${p.classics ? `Primero ${p.classics} posiciones de manual, una por idea; después finales` : "Finales"} de siete piezas o menos de esas mismas partidas. Todo lo juzga la tablebase Syzygy, y mantienen el resultado tres jugadas como mucho.`,
+    "wb.how.mixed": (p) => `${p.a} puzzles de ataque, ${p.d} posiciones defensivas y ${p.n} sin nada que encontrar (varias jugadas sanas, sin táctica ni amenaza). Mezclados para que la serie no avise.`,
     "wb.how.strategy": "Tres jugadas que podría hacer un jugador de este tramo. La buena es tranquila (ni captura, ni jaque, ni retirada forzada) en una posición en la que pasar no pierde nada; las otras dos son de 8 a 15 puntos peores para Stockfish. El motor no dice por qué: la solución dice solo qué hace la jugada.",
     "wb.how.opening": (p) => `Posiciones de las diez primeras jugadas de partidas rápidas de Lichess entre jugadores de ${p.gw} en Lichess, en las que quien movía perdió 15 puntos o más de probabilidad de ganar. Valen todas las jugadas a ${p.tol} puntos o menos de la mejor de Stockfish.`,
     "wb.notesBody": [
@@ -419,12 +427,13 @@
       const done = items.filter(first).length, right = items.filter((it) => first(it) === "right").length;
       const nxt = nextTodo(items);
       const label = !done ? t("wb.start") : done === items.length ? t("wb.again") : t("wb.continue");
-      const why = t("wb.how." + c, { pw: (f.puzzleWindow || "").replace("-", "–"), gw: (f.gamesWindowLichessRapid || "").replace("-", "–"), tol: f.acceptTolerance });
+      const dd = WBData.describe(c, items).p, cn = dd.counts || {};
+      const why = t("wb.how." + c, { pw: (f.puzzleWindow || "").replace("-", "–"), gw: (f.gamesWindowLichessRapid || "").replace("-", "–"), tol: f.acceptTolerance, classics: dd.classics, a: cn.attack, d: cn.defense, n: cn.nothing });
       return `<li class="wb-cat">
         <a class="wb-cat-h" href="#/workbook/${band}/${c}/${nxt.k}"><span class="secno">${roman[i]}.</span><span class="wb-cat-n">${t("wb.cat." + c)}</span>${pk ? `<span class="wb-here">${t(pi === 0 ? "wb.here" : "wb.then")}</span>` : ""}</a>
         <div class="wb-cat-b">
           ${pk ? recLine(pk) : ""}
-          <p class="wb-one">${t(c === "attack" && band === "600-800" ? "wb.one.attack1" : "wb.one." + c)}</p>
+          <p class="wb-one">${oneLine(c, items)}</p>
           <details class="wb-how"><summary>${t("wb.why")}</summary><p>${why}</p></details>
           <div class="wb-series">${Array.from({ length: nS }, (_, s) => `<div class="wb-s"><span class="wb-s-l small muted">${s + 1}</span><span class="dots">${seriesItems(items, s + 1).map((it) => `<a href="#/workbook/${band}/${c}/${it.k}" class="${dotCls(it)}" aria-label="${t("wb.series", { k: s + 1 })} · ${it.k}"></a>`).join("")}</span>${lowBand(band) && masteredSeries(band, c, items, s + 1) ? `<span class="wb-mast small">${t("wb.mastered")}</span>` : ""}</div>`).join("")}</div>
           <div class="wb-cat-f"><a class="btn sm ${done && done < items.length ? "primary" : "ghost"}" href="#/workbook/${band}/${c}/${nxt.k}">${label} <span class="arr">→</span></a>${done ? `<span class="small muted num">${right}/${done} ${t("wb.firstTry")}</span>` : ""}</div>
@@ -453,6 +462,14 @@
     } });
   });
 
+  /** A category's one line, from the band's own items (WBData.describe): move counts, frequent themes, sources. */
+  function oneLine(c, items) {
+    const d = WBData.describe(c, items), p = { ...d.p };
+    const list = (xs) => (xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " " + t("wb.or") + " " + xs[xs.length - 1]);
+    if (p.themes) p.themes = p.themes.map((x) => t("wb.tag." + x)).filter((x) => !x.startsWith("wb.tag.")).join(", ");
+    if (p.kinds) { const k = list(p.kinds.map((x) => t("wb.mixed." + x))); p.kinds = k.charAt(0).toUpperCase() + k.slice(1); }
+    return t("wb.one." + d.key, p);
+  }
   /** The band line's tail when the study chose the band: the rating it was estimated from. */
   function bandScale(band) {
     const g = studyBand();
@@ -842,7 +859,8 @@
   /** One line on how this category's positions were chosen, from the file's own filters. */
   function howNote(it) {
     const file = WB.bands[it.band], f = (file && file.filters) || {};
-    const how = t("wb.how." + it.category, { pw: (f.puzzleWindow || "").replace("-", "–"), gw: (f.gamesWindowLichessRapid || "").replace("-", "–"), tol: f.acceptTolerance });
+    const dd = WBData.describe(it.category, (file && file.categories[it.category]) || []).p, cn = dd.counts || {};
+    const how = t("wb.how." + it.category, { pw: (f.puzzleWindow || "").replace("-", "–"), gw: (f.gamesWindowLichessRapid || "").replace("-", "–"), tol: f.acceptTolerance, classics: dd.classics, a: cn.attack, d: cn.defense, n: cn.nothing });
     return `<details class="wb-how wb-how-side"><summary>${t("wb.why")}</summary><p>${how}</p></details>`;
   }
 

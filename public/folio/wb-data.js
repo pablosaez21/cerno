@@ -76,5 +76,40 @@
     if (mastered) store.set(mkey(band, cat, s), true);
     return { n, answered, fast, need, mastered, ever: mastered || !!store.get(mkey(band, cat, s), null) };
   }
-  root.WBData = { createLoader, prepare, scheduleMiss, reviewResult, due, pending, passStart, passRecord, passResult, MASTERY, REVIEW_DAYS, REVIEW_DONE, DAY };
+  /* ---------- a category's one-line description, from the band's own items (never a fixed claim) ---------- */
+  const solverMoves = (it) => Math.ceil(((it.line && it.line.length) || 1) / 2);
+  const fullmove = (fen) => +String(fen).split(" ")[5] || 1;
+  /** Tags carried by at least `share` of the items, most frequent first, at most `max`. */
+  function commonTags(items, share, max, skip) {
+    const n = {};
+    for (const it of items) for (const tg of new Set(it.tags || [])) if (!skip.includes(tg)) n[tg] = (n[tg] || 0) + 1;
+    return Object.keys(n).filter((k) => n[k] >= share * items.length).sort((a, b) => n[b] - n[a] || (a < b ? -1 : 1)).slice(0, max);
+  }
+  /**
+   * What the page may say about a category in this band: `key` picks the sentence, `p` fills it,
+   * every part computed from the items (move counts, frequent themes, sources, tablebase verdicts).
+   */
+  function describe(cat, items) {
+    items = items || [];
+    if (!items.length) return { key: cat, p: {} };
+    if (cat === "attack") {
+      const m = items.map(solverMoves);
+      return { key: "attack", p: { lo: Math.min(...m), hi: Math.max(...m), themes: commonTags(items, 0.25, 3, []) } };
+    }
+    if (cat === "defense") return { key: items.every((it) => it.source && it.source.kind === "game") ? "defense" : "defenseAny", p: {} };
+    if (cat === "endgame") return { key: items.every((it) => it.verdict) ? "endgame" : "endgameAny", p: { classics: items.filter((it) => it.source && it.source.kind === "classic").length } };
+    if (cat === "mixed") {
+      const kindOf = (it) => { const t = it.tags || []; return t.includes("nothing") ? "nothing" : t.includes("threat") || t.includes("trap") ? "defense" : "attack"; };
+      const counts = { attack: 0, defense: 0, nothing: 0 };
+      for (const it of items) counts[kindOf(it)]++;
+      return { key: "mixed", p: { kinds: ["attack", "defense", "nothing"].filter((k) => counts[k]), counts } };
+    }
+    if (cat === "strategy") {
+      const ns = [...new Set(items.map((it) => (it.options || []).length))];
+      return { key: ns.length === 1 ? "strategy" : "strategyAny", p: { n: ns[0] } };
+    }
+    if (cat === "opening") return { key: "opening", p: { m: Math.max(...items.map((it) => fullmove(it.fen))) } };
+    return { key: cat, p: {} };
+  }
+  root.WBData = { createLoader, prepare, scheduleMiss, reviewResult, due, pending, passStart, passRecord, passResult, describe, MASTERY, REVIEW_DAYS, REVIEW_DONE, DAY };
 })(typeof window !== "undefined" ? window : globalThis);
