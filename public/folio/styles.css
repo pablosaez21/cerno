@@ -1273,3 +1273,6 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wb-rec { margin: 2px 0 4px; color: var(--ink-2); }
 .wb-rec .wb-basis { font-style: italic; color: var(--red); }
 .wb-rec a.num { margin-right: 3px; }
+/* workbook: replay a refutation on the board */
+.linkbtn { font: inherit; font-size: .92em; background: none; border: 0; padding: 0; color: var(--red); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.linkbtn:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }

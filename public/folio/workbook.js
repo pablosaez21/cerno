@@ -54,6 +54,7 @@
     "wb.near": "{move} loses little, but it is not one of the good moves.",
     "wb.loses": "{move} loses at least 15 points of winning chance.",
     "wb.losesLine": "{move} loses: {line}.",
+    "wb.showRef": "Show it on the board",
     "wb.losesTb": "{move} changes the tablebase verdict.",
     "wb.wrongChoice": "Not {opt}.",
     "wb.reveal": "Solution",
@@ -200,6 +201,7 @@
     "wb.near": "{move} pierde poco, pero no es de las buenas.",
     "wb.loses": "{move} pierde 15 puntos o más de probabilidad de ganar.",
     "wb.losesLine": "{move} pierde: {line}.",
+    "wb.showRef": "Verlo en el tablero",
     "wb.losesTb": "{move} cambia el veredicto de la tablebase.",
     "wb.wrongChoice": "La {opt} no.",
     "wb.reveal": "Solución",
@@ -586,7 +588,13 @@
 
   const toPlay = (fen) => t("toPlay." + fen.split(" ")[1]);
   const plyOf = (fen) => { const p = fen.split(" "); return (+p[5] - 1) * 2 + (p[1] === "w" ? 1 : 2); };
-  const sanLine = (fen, ucis) => { const out = []; let f = fen; for (const u of ucis) { const s = F.uciSan(f, u); if (!s) break; out.push(s); f = CernoBoard.applyUci(f, u); } return out; };
+  /** The position after a move with castling and en passant rights kept (chess.js); the board's applyUci drops them, which breaks the SAN of a later castle. */
+  const nextFen = (f, u) => {
+    const c = F.chess(f);
+    try { if (c && c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || "q" })) return c.fen(); } catch (e) { /* illegal: fall back */ }
+    return CernoBoard.applyUci(f, u);
+  };
+  const sanLine = (fen, ucis) => { const out = []; let f = fen; for (const u of ucis) { const s = F.uciSan(f, u); if (!s) break; out.push(s); f = nextFen(f, u); } return out; };
   const prompt = (it) => {
     const tp = toPlay(it.fen);
     if (it.category === "endgame") return t("wb.prompt.endgame." + (it.verdict === "draw" ? "draw" : "win"), { toPlay: tp });
@@ -653,6 +661,12 @@
           b.pencil({ seed: it.id, ink: it.options.map((o) => ({ from: o.slice(0, 2), to: o.slice(2, 4), dashed: true })), labels: it.options.map((o, i) => ({ sq: o.slice(2, 4), text: LETTERS[i] })) }, { draw });
         };
         optArrows(!F.reduced());
+        // the game's move and its refutation, from the back of the book
+        sol.addEventListener("click", (e) => {
+          if (!e.target.closest("[data-ref-game]") || !it.played) return;
+          b.input(null); b.pencil({}, {});
+          b.playLine(it.fen, [it.played, ...(it.refutation || []).slice(0, 5)], { stepMs: F.reduced() ? 900 : 760, startDelay: 0 });
+        });
         const finish = async (ok, uci) => {
           done = true; b.input(null);
           record(ok ? "right" : "revealed");
@@ -672,15 +686,27 @@
           b._input && (b._input.disabled = true);
           b.pencil({ seed: uci + tries, rings: [uci.slice(2, 4)], glyph: { sq: uci.slice(2, 4), text: "?" } }, { draw: !F.reduced() });
           // say only what was computed for this move: near, loses (with its line), or just "not that one"
-          let h;
+          let h, refLine = null;
           if (v === "near") h = t("wb.near", { move: mv });
           else if (v === "loses" && it.tree) h = t("wb.losesTb", { move: mv });
           else if (v === "loses") {
             const ref = (it.refute || {})[uci] || (it.refute || {})[uci.slice(0, 4)];
-            const after = CernoBoard.applyUci(fen, uci);
+            const after = nextFen(fen, uci);
             h = ref && ref.length ? t("wb.losesLine", { move: mv, line: F.line(plyOf(fen) + 1, sanLine(after, ref), 5) }) : t("wb.loses", { move: mv });
+            if (ref && ref.length) refLine = [uci, ...ref.slice(0, 5)];
           } else h = t("wb.wrong", { move: mv });
-          say("no", `<span class="mk">✗</span>${h}`);
+          say("no", `<span class="mk">✗</span>${h}${refLine ? ` <button type="button" class="linkbtn" data-ref>${t("wb.showRef")} ▸</button>` : ""}`);
+          const rb = refLine && msg.querySelector("[data-ref]");
+          // the refutation on the board, then back to the position to try again
+          rb && rb.addEventListener("click", async () => {
+            const at = fen;
+            b._input && (b._input.disabled = true); b.pencil({}, {}); optArrows(false);
+            const ok = await b.playLine(at, refLine, { stepMs: F.reduced() ? 900 : 760, startDelay: 0 });
+            if (!ok || !root.isConnected) return;
+            await sleep(900);
+            if (!root.isConnected || fen !== at) return;
+            b.setFen(at); b.highlight({}); if (!done) { optArrows(false); b._input && (b._input.disabled = false); }
+          });
           await sleep(v === "loses" && !it.tree ? 1600 : 900);
           if (!root.isConnected || done) return;
           if (F.motionOK()) b.setFen(fen, { uci: uci.slice(2, 4) + uci.slice(0, 2) }); else b.setFen(fen);
@@ -783,10 +809,10 @@
     if (it.category === "endgame" && it.verdict) parts.push(`<p class="small">${t("wb.tb", { verdict: t("wb.tb." + it.verdict), n: it.accept.length, of: it.legal })}</p>`);
     if (it.played && it.refutation && it.refutation.length) {
       const rt = (it.refutationTags || []).map((x) => t("wb.tag." + x));
-      const after = CernoBoard.applyUci(it.fen, it.played);
+      const after = nextFen(it.fen, it.played);
       const mv = F.mvn(ply, F.uciSan(it.fen, it.played), { cls: "bad", glyph: "?" });
       const line = F.line(ply + 1, sanLine(after, it.refutation.slice(0, 5)), 5);
-      parts.push(`<p class="small">${rt.length ? t("wb.gameMoveTag", { move: mv, tags: rt.join(", "), line }) : t("wb.gameMove", { move: mv, line })}</p>`);
+      parts.push(`<p class="small">${rt.length ? t("wb.gameMoveTag", { move: mv, tags: rt.join(", "), line }) : t("wb.gameMove", { move: mv, line })} <button type="button" class="linkbtn" data-ref-game>${t("wb.showRef")} ▸</button></p>`);
     }
     if (it.format === "choice" && it.evals) {
       parts.push(`<p class="small"><span class="sc">${t("wb.options")}</span>: ${it.options.map((o, i) => `${LETTERS[i]} ${F.san(F.uciSan(it.fen, o))} ${F.pctv(it.evals[o], 0)}`).join(" · ")}</p>`);
