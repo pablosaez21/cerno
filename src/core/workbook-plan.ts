@@ -1,54 +1,96 @@
-// What to do first in the workbook, from a study. A rule table, never a language model: each
-// rule reads one profile class (the player against the opponents of the same games, with its 95%
-// interval, grade and detectable gap) and points to one workbook category. A rule fires only when
-// the class has enough decisions and the player is weaker than the opponents with grade A or B.
-// Without a fired rule the band's default order stays. The band itself comes from the study's
-// latest rating through a declared conversion; the player can always change it.
+// What to do first in the workbook, from a study. No parallel table: the plan reads what the report
+// already recommends (`report.recommendations`, ordered, each with its `basis`) and maps each
+// recommended finding to one workbook category by a fixed rule (`categoryFor`), never a model.
+// Without a mapped recommendation the band's default order stays. The band itself comes from the
+// study's latest rating through a declared conversion; the player can always change it.
 import { bandById, bandFor, categoriesFor, CHESSCOM_RAPID_TO_LICHESS_RAPID, defaultOrder, lichessWindow, type Band, type LibraryCategory } from "./library";
 import type { Profile, ProfileClass } from "./profile";
+import type { EvidenceRef, Finding, LevelSummary, Recommendation, RecommendationBasis } from "./report";
 import type { Source, TimeClass } from "./types";
 
 /** Bump when the plan's shape or rules change, so saved studies recompute it on load. */
-export const WORKBOOK_PLAN_VERSION = 1;
+export const WORKBOOK_PLAN_VERSION = 2;
 
+/** Tactic tags whose positions the defence category trains (the move allowed something). */
+export const DEFENSE_TAGS: readonly string[] = ["hanging_piece", "allowed_tactic", "allowed_mate"];
+/** Tactic tags whose positions the attack category trains (the move missed something). */
+export const ATTACK_TAGS: readonly string[] = ["missed_capture", "missed_tactic", "missed_mate"];
 /**
- * The rule table. `reads` says in words what the class measures (REPORT.md, "Workbook plan").
- * - defense: positions with a single good move (`choice:one_good`): the workbook's defence asks
- *   for the move that holds where the natural one loses.
- * - attack: positions whose best move is a capture or a check (`demand:forcing`).
- * - endgame: endgame phase (`phase:endgame`).
- * - opening: opening phase (`phase:opening`), only in bands below 1200 (safe opening).
- * - strategy: positions whose best move is quiet (`demand:quiet`), only from 1200.
- * "No clue" has no class of its own: it is never recommended, it stays in the default order.
+ * Profile classes that measure a workbook area but show no real between-player spread (V4,
+ * `tau === null`) and did not replicate (V5): reported when weaker, never a personal pick.
  */
-export const WORKBOOK_RULES: readonly { category: LibraryCategory; classId: string }[] = [
-  { category: "defense", classId: "choice:one_good" },
-  { category: "attack", classId: "demand:forcing" },
-  { category: "endgame", classId: "phase:endgame" },
-  { category: "opening", classId: "phase:opening" },
-  { category: "strategy", classId: "demand:quiet" },
+export const NO_SPREAD_AREAS: readonly { classId: string; category: LibraryCategory }[] = [
+  { classId: "phase:endgame", category: "endgame" },
+  { classId: "demand:forcing", category: "attack" },
 ];
 
-/** Positions shown with each recommendation (the class's own evidence, first ones). */
+/** Positions shown with each pick (the recommendation's own positions, first ones). */
 export const WORKBOOK_EVIDENCE = 6;
+
+/**
+ * The fixed mapping from a recommended finding to a workbook category.
+ * - `tactic_tag` hanging_piece, allowed_tactic, allowed_mate -> defence; missed_capture,
+ *   missed_tactic, missed_mate -> attack.
+ * - Opening findings (`profile_gap` phase:opening with a measured spread, `opening_line`,
+ *   `repertoire_leak`) -> safe opening; in bands without it the page links to the report's
+ *   repertoire fixes instead (`"repertoire"`).
+ * - Endgame (`endgame_type`) and strategy (`strategy_errors`) findings are level-typical only: the
+ *   profile classes that compare them with the opponents (`phase:endgame`, `demand:quiet`) are
+ *   either without real spread or card-only, so they are never a personal pick (`"not_personal"`).
+ * - A `profile_gap` whose class has `tau === null`, or `demand:quiet`, never maps (`"no_spread"`).
+ * - Anything else has no workbook category (`undefined`).
+ */
+export function categoryFor(f: Pick<Finding, "kind" | "key" | "area">, tauOf: (classId: string) => number | null | undefined): LibraryCategory | "repertoire" | "not_personal" | "no_spread" | undefined {
+  if (f.kind === "tactic_tag") return DEFENSE_TAGS.includes(f.key) ? "defense" : ATTACK_TAGS.includes(f.key) ? "attack" : undefined;
+  if (f.kind === "profile_gap") {
+    if (f.key === "demand:quiet" || tauOf(f.key) === null) return "no_spread";
+    return f.key === "phase:opening" ? "opening" : undefined;
+  }
+  if (f.kind === "opening_line" || f.kind === "repertoire_leak") return "opening";
+  if (f.kind === "endgame_type" || f.kind === "strategy_errors") return "not_personal";
+  return undefined;
+}
 
 export interface WorkbookPick {
   category: LibraryCategory;
-  classId: string;
-  /** Player minus opponents, Elo (negative = weaker). A difference: no scale offset applies. */
-  gap: number;
-  ci95: [number, number];
-  grade: "A" | "B";
+  /** The report's recommendation rank (1 = first). */
+  rank: number;
+  findingId: string;
+  kind: Finding["kind"];
+  key: string;
+  /** What the report says it rests on; absent when the study had no profile (no Maia). */
+  basis?: RecommendationBasis;
+  /** The recommendation's numbers (`Recommendation.reason`). */
+  occurrences: number;
+  games: number;
+  gamesAnalysed: number;
+  /** Win % lost per game analysed. */
+  impact: number;
+  /** Maia-3 population summary (Lichess blitz players of the same Elo), when in scope. */
+  level?: LevelSummary;
+  /** Profile gaps only: player minus opponents, Elo (a difference: no scale offset applies). */
+  gap?: number;
+  ci95?: [number, number];
+  grade?: "A" | "B";
   detectableGap?: number;
-  decisions: number;
-  evidence: { gameId: string; ply: number }[];
+  positions: EvidenceRef[];
 }
 
-/** Why a rule did not fire: too few decisions, a grade C gap, or the player is not weaker there. */
+/** A recommendation the plan does not turn into a pick, or a weaker area it may not recommend, with why. */
 export interface WorkbookSkip {
-  category: LibraryCategory;
-  classId: string;
-  reason: "insufficient" | "unresolved" | "not_weaker" | "missing";
+  findingId?: string;
+  classId?: string;
+  category?: LibraryCategory;
+  rank?: number;
+  basis?: RecommendationBasis;
+  /**
+   * - no_spread: class without real between-player spread (`tau === null`) or card-only (`demand:quiet`).
+   * - not_personal: endgame or strategy finding, typical of the level only.
+   * - repertoire: an opening recommendation in a band without safe opening; the page links to its fixes.
+   * - duplicate: a higher recommendation already chose the category.
+   * - no_category: no workbook category trains it.
+   */
+  reason: "no_spread" | "not_personal" | "repertoire" | "duplicate" | "no_category";
   gap?: number;
   ci95?: [number, number];
   grade?: "A" | "B" | "C";
@@ -72,7 +114,7 @@ export interface WorkbookBandGuess {
 export interface WorkbookPlan {
   version: typeof WORKBOOK_PLAN_VERSION;
   band?: WorkbookBandGuess;
-  /** Fired rules, strongest first (grade A before B, then larger gap). Every band's categories; the page keeps the band's. */
+  /** Mapped recommendations in the report's order, one per category. Every band's categories; the page keeps the band's. */
   picks: WorkbookPick[];
   skipped: WorkbookSkip[];
 }
@@ -135,32 +177,65 @@ export function latestRating(games: { timeClass: string; source: Source; rating?
   return undefined;
 }
 
-function judge(rule: (typeof WORKBOOK_RULES)[number], c: ProfileClass | undefined): WorkbookPick | WorkbookSkip {
-  const base = { category: rule.category, classId: rule.classId };
-  if (!c) return { ...base, reason: "missing" };
-  if (c.insufficient || c.gap === undefined || !c.ci95 || !c.grade) return { ...base, reason: "insufficient", decisions: c.decisions };
-  const nums = { gap: c.gap, ci95: c.ci95, grade: c.grade, decisions: c.decisions };
-  if (c.grade === "C") return { ...base, reason: "unresolved", ...nums };
-  if (c.gap >= 0) return { ...base, reason: "not_weaker", ...nums };
-  return { ...base, gap: c.gap, ci95: c.ci95, grade: c.grade, detectableGap: c.detectableGap, decisions: c.decisions, evidence: (c.evidence ?? []).slice(0, WORKBOOK_EVIDENCE) };
-}
+const GRADES = new Set(["A", "B"]);
 
-export function workbookPlan(profile: Profile | undefined, rating: { value: number; source: Source; timeClass: TimeClass } | undefined): WorkbookPlan {
+/**
+ * The plan from the report's recommendations. `bandId` decides whether an opening recommendation
+ * becomes the safe-opening category or a link to the repertoire fixes; without a band it counts as
+ * safe opening only where some band has it, i.e. it is kept as a pick and the page filters it.
+ */
+export function workbookPlan(
+  input: { recommendations?: Recommendation[]; findings?: Finding[]; profile?: Profile },
+  rating: { value: number; source: Source; timeClass: TimeClass } | undefined,
+): WorkbookPlan {
   const plan: WorkbookPlan = { version: WORKBOOK_PLAN_VERSION, picks: [], skipped: [] };
   const band = guessBand(rating);
   if (band) plan.band = band;
-  if (!profile) return plan;
-  const byId = new Map<string, ProfileClass>([...profile.classes, ...(profile.combined ?? [])].map((c) => [c.id, c]));
-  for (const rule of WORKBOOK_RULES) {
-    const r = judge(rule, byId.get(rule.classId));
-    if ("reason" in r) plan.skipped.push(r);
-    else plan.picks.push(r);
+  const classes = new Map<string, ProfileClass>((input.profile?.classes ?? []).map((c) => [c.id, c]));
+  const tauOf = (id: string) => (classes.has(id) ? classes.get(id)!.tau : undefined);
+  const findings = new Map((input.findings ?? []).map((f) => [f.id, f]));
+  const withOpening = band ? categoriesFor(bandById(band.id)).includes("opening") : true;
+  for (const r of [...(input.recommendations ?? [])].sort((a, b) => a.rank - b.rank)) {
+    const f = findings.get(r.findingId);
+    if (!f) continue;
+    const base = { findingId: f.id, rank: r.rank, basis: r.basis };
+    const cat = categoryFor(f, tauOf);
+    if (cat === undefined) { plan.skipped.push({ ...base, reason: "no_category" }); continue; }
+    if (cat === "no_spread" || cat === "not_personal") { plan.skipped.push({ ...base, reason: cat, ...(f.kind === "profile_gap" ? { classId: f.key } : {}) }); continue; }
+    if (cat === "opening" && !withOpening) { plan.skipped.push({ ...base, category: "opening", reason: "repertoire" }); continue; }
+    if (cat === "repertoire") continue;
+    if (plan.picks.some((p) => p.category === cat)) { plan.skipped.push({ ...base, category: cat, reason: "duplicate" }); continue; }
+    const gapNums =
+      f.kind === "profile_gap" && GRADES.has(String(f.params.grade))
+        ? { gap: Number(f.params.gap), ci95: [Number(f.params.ciLow), Number(f.params.ciHigh)] as [number, number], grade: f.params.grade as "A" | "B", ...(f.params.detectableGap !== undefined ? { detectableGap: Number(f.params.detectableGap) } : {}) }
+        : {};
+    plan.picks.push({
+      category: cat,
+      rank: r.rank,
+      findingId: f.id,
+      kind: f.kind,
+      key: f.key,
+      ...(r.basis ? { basis: r.basis } : {}),
+      occurrences: r.reason.occurrences,
+      games: r.reason.games,
+      gamesAnalysed: r.reason.gamesAnalysed,
+      impact: r.reason.impact,
+      ...(r.reason.level ? { level: r.reason.level } : {}),
+      ...gapNums,
+      positions: (r.prescription.positions.length ? r.prescription.positions : f.evidence).slice(0, WORKBOOK_EVIDENCE),
+    });
   }
-  plan.picks.sort((a, b) => (a.grade === b.grade ? a.gap - b.gap : a.grade === "A" ? -1 : 1));
+  // Weaker areas the workbook may not recommend: say so instead of staying silent.
+  for (const a of NO_SPREAD_AREAS) {
+    const c = classes.get(a.classId);
+    if (!c || c.insufficient || c.tau !== null || c.direction !== "weaker" || !c.grade || !GRADES.has(c.grade)) continue;
+    if (plan.skipped.some((s) => s.classId === a.classId)) continue;
+    plan.skipped.push({ classId: a.classId, category: a.category, reason: "no_spread", gap: c.gap, ci95: c.ci95, grade: c.grade, decisions: c.decisions });
+  }
   return plan;
 }
 
-/** The order of a band's categories with a plan: fired rules first (those the band has), then the default order. */
+/** The order of a band's categories with a plan: mapped recommendations first (those the band has), then the default order. */
 export function planOrder(bandId: string, plan: WorkbookPlan | undefined): LibraryCategory[] {
   const b = bandById(bandId);
   const has = new Set(categoriesFor(b));
@@ -172,11 +247,13 @@ export function planOrder(bandId: string, plan: WorkbookPlan | undefined): Libra
 export interface FolioPlanInput {
   eloScale?: { shown: Source };
   profile?: Profile;
+  findings?: Finding[];
+  recommendations?: Recommendation[];
   games: { timeClass: string; color: "white" | "black"; white: { rating?: number }; black: { rating?: number }; endTime?: number }[];
 }
 
 export function planFromFolio(data: FolioPlanInput): WorkbookPlan {
   const source: Source = data.eloScale?.shown ?? "pgn";
   const rating = latestRating(data.games.map((g) => ({ timeClass: g.timeClass, source, rating: (g.color === "white" ? g.white : g.black).rating, endTime: g.endTime })));
-  return workbookPlan(data.profile, rating);
+  return workbookPlan({ recommendations: data.recommendations, findings: data.findings, profile: data.profile }, rating);
 }

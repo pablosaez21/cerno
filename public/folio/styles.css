@@ -1269,3 +1269,6 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wb-plan ol { margin: 8px 0 6px; padding-left: 1.2em; display: grid; gap: 6px; }
 .wb-plan a.num { margin-right: 4px; }
 .wb-own { display: inline-block; margin-top: 6px; }
+.wb-plan .wb-basis { font-style: italic; color: var(--red); }
+.wb-plan .wb-skip-h { margin-top: 10px; }
+.wb-plan .wb-skip { padding-left: 1.1em; margin: 4px 0 0; }

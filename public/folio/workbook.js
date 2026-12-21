@@ -92,12 +92,20 @@
     "wb.rating.chesscom": (p) => `Chess.com ${p.tc} ${p.v}`, "wb.rating.lichess": (p) => `Lichess ${p.tc} ${p.v}`,
     "wb.lichessScale": (p) => `On Lichess rapid this band is about ${p.lo}–${p.hi}.`,
     "wb.plan.h": "From your study, start with",
-    "wb.plan.none": "Your study shows no area where your opponents clearly outplay you: the band’s order stays.",
-    "wb.plan.row": (p) => `In ${p.what} your opponents get ${p.gap} Elo on you (${p.lo} to ${p.hi}), grade ${p.grade}, ${p.n} moves.`,
+    "wb.plan.none": "Your study’s recommendations point to no category of the workbook: the band’s order stays.",
+    "wb.plan.src": "From the study’s recommendations, in their order.",
     "wb.plan.pos": "Positions",
-    "wb.plan.rule": "Opponents of the same games as the control; a rule only fires with grade A or B.",
-    "wb.cls.choice:one_good": "positions with a single good move", "wb.cls.demand:forcing": "positions whose best move is a capture or a check",
-    "wb.cls.phase:endgame": "endgames", "wb.cls.phase:opening": "the opening", "wb.cls.demand:quiet": "positions whose best move is quiet",
+    "wb.basis.confirmed_vs_opponents": "Confirmed against your opponents",
+    "wb.basis.suggestive_vs_opponents": "Suggestive against your opponents",
+    "wb.basis.level_typical": "Typical of your level (not a comparison with your opponents)",
+    "wb.plan.gap": (p) => `Your opponents get ${p.gap} Elo on you (${p.lo} to ${p.hi}), grade ${p.grade}${p.d ? `, detectable ${p.d}` : ""}.`,
+    "wb.plan.count": (p) => `${p.n} times in ${p.g} of ${p.N} games, ${p.w} win % lost per game.`,
+    "wb.plan.level": (p) => `Most Lichess blitz players of your Elo would have avoided ${p.b} of ${p.s} (Maia-3, a population).`,
+    "wb.plan.skipH": "Not moved up",
+    "wb.skip.repertoire": (p) => `${p.what}: in this band there is no safe opening; <a class="link" href="#/preface#rec${p.rank}">fix your repertoire</a>.`,
+    "wb.skip.no_spread": (p) => `${p.what}${p.gap ? ` (${p.gap} Elo behind your opponents, grade ${p.grade})` : ""}: across players this gap is mostly noise, so it is not a personal recommendation.`,
+    "wb.skip.not_personal": (p) => `${p.what}: typical of your level, not shown to be yours.`,
+    "wb.cls.phase:endgame": "Endgames", "wb.cls.demand:forcing": "Captures and checks",
     "wb.ownEx": (p) => `Your own mistakes: ${p.n} exercises`,
     "wb.toWorkbook": "Fixed exercises for your band: the workbook",
     "wb.passTitle": "Series {k}, repeat",
@@ -220,12 +228,20 @@
     "wb.rating.chesscom": (p) => `${p.tc} de Chess.com ${p.v}`, "wb.rating.lichess": (p) => `${p.tc} de Lichess ${p.v}`,
     "wb.lichessScale": (p) => `En rapid de Lichess este tramo es más o menos ${p.lo}–${p.hi}.`,
     "wb.plan.h": "Por tu estudio, empieza por",
-    "wb.plan.none": "Tu estudio no muestra ningún área en la que tus rivales te saquen ventaja clara: queda el orden del tramo.",
-    "wb.plan.row": (p) => `En ${p.what} tus rivales te sacan ${p.gap} Elo (de ${p.lo} a ${p.hi}), nota ${p.grade}, ${p.n} jugadas.`,
+    "wb.plan.none": "Las recomendaciones de tu estudio no apuntan a ninguna categoría del cuaderno: queda el orden del tramo.",
+    "wb.plan.src": "Sale de las recomendaciones del estudio, en su orden.",
     "wb.plan.pos": "Posiciones",
-    "wb.plan.rule": "El control son los rivales de tus mismas partidas; una regla solo salta con nota A o B.",
-    "wb.cls.choice:one_good": "las posiciones con una sola jugada buena", "wb.cls.demand:forcing": "las posiciones cuya mejor jugada es una captura o un jaque",
-    "wb.cls.phase:endgame": "los finales", "wb.cls.phase:opening": "la apertura", "wb.cls.demand:quiet": "las posiciones cuya mejor jugada es tranquila",
+    "wb.basis.confirmed_vs_opponents": "Confirmado frente a tus rivales",
+    "wb.basis.suggestive_vs_opponents": "Indicio frente a tus rivales",
+    "wb.basis.level_typical": "Típico de tu nivel (no compara con tus rivales)",
+    "wb.plan.gap": (p) => `Tus rivales te sacan ${p.gap} Elo (de ${p.lo} a ${p.hi}), nota ${p.grade}${p.d ? `, detectable ${p.d}` : ""}.`,
+    "wb.plan.count": (p) => `${p.n} veces en ${p.g} de ${p.N} partidas, ${p.w} % de victoria perdido por partida.`,
+    "wb.plan.level": (p) => `La mayoría de jugadores de blitz de Lichess de tu Elo habría evitado ${p.b} de ${p.s} (Maia-3, una población).`,
+    "wb.plan.skipH": "No se adelanta",
+    "wb.skip.repertoire": (p) => `${p.what}: en este tramo no hay apertura segura; <a class="link" href="#/preface#rec${p.rank}">arregla tu repertorio</a>.`,
+    "wb.skip.no_spread": (p) => `${p.what}${p.gap ? ` (tus rivales te sacan ${p.gap} Elo, nota ${p.grade})` : ""}: entre jugadores esta diferencia es casi todo ruido, así que no es una recomendación personal.`,
+    "wb.skip.not_personal": (p) => `${p.what}: típico de tu nivel, no demostrado como tuyo.`,
+    "wb.cls.phase:endgame": "Finales", "wb.cls.demand:forcing": "Capturas y jaques",
     "wb.ownEx": (p) => `Tus propios errores: ${p.n} ejercicios`,
     "wb.toWorkbook": "Ejercicios fijos de tu tramo: el cuaderno",
     "wb.passTitle": "Serie {k}, repetición",
@@ -401,7 +417,7 @@
       ${bandRuler(band)}
       ${bandNote(band)}
       ${review}
-      ${P ? planBlock(picks) : `<p class="small muted wb-order">${t("wb.order")}</p>`}
+      ${P ? planBlock(picks, P) : `<p class="small muted wb-order">${t("wb.order")}</p>`}
       <ol class="wb-cats">${cats.map(row).join("")}</ol>
       <a class="more" href="#/workbook/notes">${t("wb.notes")}</a>
     </div>`;
@@ -424,14 +440,28 @@
     if (lich && w) { const [lo, hi] = String(w).split("-"); out.push(t("wb.lichessScale", { lo, hi })); }
     return out.length ? `<p class="small muted wb-from">${out.join(" ")}</p>` : "";
   }
-  /** The fired rules of the study's plan, each with its number and the positions behind it. */
-  function planBlock(picks) {
-    if (!picks.length) return `<p class="small muted wb-order">${t("wb.plan.none")}</p>`;
+  /** The study's recommendations mapped to categories (src/core/workbook-plan.ts), each with its basis, numbers and positions; then what was not moved up and why. */
+  function planBlock(picks, P) {
+    const fById = (id) => (M.D.findings || []).find((f) => f.id === id);
+    const what = (s) => { const f = s.findingId && fById(s.findingId); return f ? F.findingTitle(f) : s.classId ? t("wb.cls." + s.classId) : ""; };
     const rows = picks.map((p) => {
-      const pos = (p.evidence || []).map((e, i) => `<a class="link num" href="#/game/${encodeURIComponent(e.gameId)}/${+e.ply}">${i + 1}</a>`).join(" ");
-      return `<li><span class="sc">${t("wb.cat." + p.category)}.</span> ${t("wb.plan.row", { what: t("wb.cls." + p.classId), gap: Math.abs(Math.round(p.gap)), lo: Math.round(-p.ci95[1]), hi: Math.round(-p.ci95[0]), grade: p.grade, n: p.decisions })}${pos ? ` <span class="small muted">${t("wb.plan.pos")}: ${pos}</span>` : ""}</li>`;
+      const nums = p.gap !== undefined
+        ? t("wb.plan.gap", { gap: Math.abs(Math.round(p.gap)), lo: Math.round(-p.ci95[1]), hi: Math.round(-p.ci95[0]), grade: p.grade, d: p.detectableGap && Math.round(p.detectableGap) })
+        : t("wb.plan.count", { n: p.occurrences, g: p.games, N: p.gamesAnalysed, w: (+p.impact).toLocaleString(F.state.lang) });
+      const lvl = p.basis === "level_typical" && p.level && p.level.inScope ? " " + t("wb.plan.level", { b: p.level.belowLevel, s: p.level.inScope }) : "";
+      const pos = (p.positions || []).map((e, i) => `<a class="link num" href="#/game/${encodeURIComponent(e.gameId)}/${+e.ply}">${i + 1}</a>`).join(" ");
+      return `<li><span class="sc">${t("wb.cat." + p.category)}.</span> ${what(p)}. ${p.basis ? `<em class="wb-basis">${t("wb.basis." + p.basis)}.</em> ` : ""}${nums}${lvl}${pos ? ` <span class="small muted">${t("wb.plan.pos")}: ${pos}</span>` : ""}</li>`;
     }).join("");
-    return `<div class="wb-plan"><p class="kicker">${t("wb.plan.h")}</p><ol class="small">${rows}</ol><p class="small faint">${t("wb.plan.rule")}</p></div>`;
+    const skips = (P.skipped || []).filter((s) => s.reason === "repertoire" || s.reason === "not_personal" || (s.reason === "no_spread" && (s.classId === "phase:endgame" || s.classId === "demand:forcing")));
+    const seen = new Set();
+    const skipRows = skips.map((s) => {
+      const w = what(s);
+      if (!w || seen.has(s.reason + w)) return "";
+      seen.add(s.reason + w);
+      return `<li>${t("wb.skip." + s.reason, { what: w, rank: s.rank, gap: s.gap !== undefined && Math.abs(Math.round(s.gap)), grade: s.grade })}</li>`;
+    }).join("");
+    const head = picks.length ? `<p class="kicker">${t("wb.plan.h")}</p><ol class="small">${rows}</ol><p class="small faint">${t("wb.plan.src")}</p>` : `<p class="small muted wb-order">${t("wb.plan.none")}</p>`;
+    return `<div class="wb-plan">${head}${skipRows ? `<p class="small muted wb-skip-h">${t("wb.plan.skipH")}</p><ul class="small faint wb-skip">${skipRows}</ul>` : ""}</div>`;
   }
   function ownLink(c) {
     if (M.empty || !M.exSets) return "";
