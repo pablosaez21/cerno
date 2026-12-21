@@ -104,9 +104,20 @@ export const ACCEPT_TOLERANCE = 5;
 export const LIBRARY_CATEGORIES = ["attack", "defense", "endgame", "mixed", "strategy", "opening"] as const;
 export type LibraryCategory = (typeof LIBRARY_CATEGORIES)[number];
 
+/** "No clue" (mixed) starts at Chess.com rapid 1000 (research report: introduced in 1000-1200). */
+export const MIXED_FROM = 1000;
+
 export function categoriesFor(b: Band): LibraryCategory[] {
-  return ["attack", "defense", "endgame", "mixed", b.fifth];
+  return b.lo >= MIXED_FROM ? ["attack", "defense", "endgame", "mixed", b.fifth] : ["attack", "defense", "endgame", b.fifth];
 }
+
+/**
+ * Regimes 1 and 2 (bands below 1200): the theme is shown before answering and a series is
+ * meant to be repeated until it is mastered: at least `share` of its positions right at the first
+ * move within `seconds` (research report: Heisman's criterion, 85% in 10-15 s; an opinion, not a finding).
+ */
+export const MASTERY = { share: 0.85, seconds: 15 } as const;
+export const showsTheme = (b: Band) => b.hi <= 1200;
 
 /**
  * How a move is judged.
@@ -128,9 +139,10 @@ export type LibraryTag =
   | "threat" // defence: if the side to move passed, the opponent would win 2+ pawns or mate
   | "trap" // defence: no threat now, but the natural move loses
   | "nothing" // no tactic for either side: a sound quiet move is the answer
-  | "open_file" // strategy: the move puts a rook on an open or half-open file
+  | "weak_f7" // safe opening: the opponent's line after the natural move hits f7 (f2 for White) in its first four plies
+  | "open_file" // strategy: the move puts a rook on an open or half-open file (what the move does, not why it is best)
   | "outpost" // strategy: a knight or bishop to a square in the opponent's half, defended by a pawn, that no enemy pawn can attack
-  | "worst_piece" // strategy: the move improves the side's least mobile piece by 3+ squares
+  | "worst_piece" // strategy: the move gives the side's least mobile piece 3+ more squares
   | "hold" // endgame: the position is drawn with best play and most moves lose
   | "convert" // endgame: the position is won and few moves keep the win
   | "pawn_ending"
@@ -187,6 +199,8 @@ export interface LibraryItem {
    * tenacious after each `ok` move (absent: the exercise ends there).
    */
   tree?: Record<string, EndgameNode>;
+  /** Strategy: what the answer does, computed (the worst piece's mobility before and after). */
+  mobility?: [number, number];
 }
 
 export interface EndgameNode {
@@ -245,6 +259,21 @@ export const DIFFICULTY_TARGET = { easy: 0.85, hard: 0.45, choiceEasy: 0.7, choi
 
 /** A move that loses this much win % (or more) "loses": the mistake threshold of the report. */
 export const LOSS_THRESHOLD = 15;
+
+/**
+ * Endgames: at most this many moves may keep the tablebase verdict, so the position asks for a
+ * decision. Measured on 1200-1400: with the earlier 30% rule a queen ending accepted 8 of 33 moves.
+ */
+export function endgameAcceptCap(legal: number): number {
+  return Math.min(3, Math.max(1, Math.floor(legal * 0.25)));
+}
+
+/**
+ * Strategy: the alternatives offered are 8 to `STRATEGY_MAX_GAP` win % worse than the answer. A
+ * gap of 20-25 is nearly always tactical (supervisor's review of 1200-1400, position 8), so the
+ * ceiling sits at the mistake threshold.
+ */
+export const STRATEGY_MAX_GAP = LOSS_THRESHOLD;
 
 /**
  * Order of the categories without a player card, from the error frequencies by band (research
@@ -398,11 +427,17 @@ const IMPROVABLE: Role[] = ["knight", "bishop", "rook", "queen"];
 
 /** The move improves the side's least mobile piece (knight, bishop, rook or queen) by 3 or more squares of mobility. */
 export function isWorstPieceMove(fen: string, uci: string): boolean {
+  const g = worstPieceGain(fen, uci);
+  return !!g && g[1] - g[0] >= 3;
+}
+
+/** Mobility of the moving piece before and after, when it is the side's least mobile piece; null otherwise. */
+export function worstPieceGain(fen: string, uci: string): [number, number] | null {
   const pos = positionFromFen(fen);
   const from = parseSquare(uci.slice(0, 2));
-  if (from === undefined) return false;
+  if (from === undefined) return null;
   const p = pos.board.get(from);
-  if (!p || !IMPROVABLE.includes(p.role)) return false;
+  if (!p || !IMPROVABLE.includes(p.role)) return null;
   const own = p.color === "white" ? pos.board.white : pos.board.black;
   let worst = Infinity;
   for (const sq of own) {
@@ -411,12 +446,50 @@ export function isWorstPieceMove(fen: string, uci: string): boolean {
     worst = Math.min(worst, mobility(pos, sq));
   }
   const before = mobility(pos, from);
-  if (before !== worst) return false;
+  if (before !== worst) return null;
   const { positions } = playLine(fen, [uci]);
   const after = positions[positions.length - 1];
   const to = parseSquare(uci.slice(2, 4))!;
-  // mobility is measured for the mover's side: flip the turn back is not needed, attacks ignore turn
-  return mobility(after, to) - before >= 3;
+  // mobility is measured for the mover's side: attacks ignore whose turn it is
+  return [before, mobility(after, to)];
+}
+
+const VALUE: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 100 };
+
+/**
+ * A strategy answer must be a free choice: not a capture, not a check, and the moving piece is not
+ * attacked by an enemy piece worth the same or less, nor attacked and undefended (then the move is
+ * a forced retreat, not a manoeuvre).
+ */
+export function isFreeQuietMove(fen: string, uci: string): boolean {
+  const pos = positionFromFen(fen);
+  const from = parseSquare(uci.slice(0, 2)), to = parseSquare(uci.slice(2, 4));
+  if (from === undefined || to === undefined) return false;
+  const p = pos.board.get(from);
+  if (!p || pos.board.get(to) || pos.isCheck()) return false;
+  const { positions, moves } = playLine(fen, [uci]);
+  if (!moves.length || positions[1].isCheck()) return false;
+  const enemy = p.color === "white" ? pos.board.black : pos.board.white;
+  const own = p.color === "white" ? pos.board.white : pos.board.black;
+  const occ = pos.board.occupied;
+  let attacked = false;
+  for (const sq of enemy) {
+    const e = pos.board.get(sq)!;
+    const hits = e.role === "pawn" ? pawnAttacks(e.color, sq).has(from) : attacks(e, sq, occ).has(from);
+    if (!hits) continue;
+    attacked = true;
+    if (VALUE[e.role] <= VALUE[p.role]) return false;
+  }
+  if (attacked) {
+    let defended = false;
+    for (const sq of own) {
+      if (sq === from) continue;
+      const o = pos.board.get(sq)!;
+      if (o.role === "pawn" ? pawnAttacks(o.color, sq).has(from) : attacks(o, sq, occ).has(from)) defended = true;
+    }
+    if (!defended) return false;
+  }
+  return true;
 }
 
 export function strategyTags(fen: string, uci: string): LibraryTag[] {

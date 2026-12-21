@@ -4,6 +4,7 @@
 import { DEFAULT_SETTINGS } from "@/core/analyze";
 import { IdbCache } from "@/core/browser";
 import { CARD_VERSION, cardFromFolio } from "@/core/card";
+import { planFromFolio, WORKBOOK_PLAN_VERSION } from "@/core/workbook-plan";
 import { buildFolioData, FOLIO_DATA_VERSION, ladderTargets, type FolioData, type FolioElo } from "@/core/folio-data";
 import { buildReport, type Report } from "@/core/report";
 import type { AnalyzedGame } from "@/core/analyze";
@@ -122,6 +123,7 @@ export async function readStudy(): Promise<SavedStudy | undefined> {
   if (saved.data && (!saved.data.card || saved.data.card.version !== CARD_VERSION)) {
     saved.data.card = cardFromFolio(saved.data);
   }
+  if (saved.data && saved.data.workbook?.version !== WORKBOOK_PLAN_VERSION) saved.data.workbook = planFromFolio(saved.data);
   return saved;
 }
 

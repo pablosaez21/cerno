@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import readline from "node:readline";
 import { fenOf, playLine, positionFromFen, toStdUci } from "../../src/core/chess";
 import {
-  ACCEPT_TOLERANCE, bandById, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, fenKey, isMateAfter, LIBRARY_BANDS, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,
+  ACCEPT_TOLERANCE, bandById, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, endgameAcceptCap, fenKey, STRATEGY_MAX_GAP, worstPieceGain, isMateAfter, LIBRARY_BANDS, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,
   type EndgameNode, type LibraryBandFile, type LibraryCategory, type LibraryItem, type LibraryTag,
 } from "../../src/core/library";
 import { CLASSIC_ENDGAMES } from "./classic-endgames";
@@ -78,7 +78,8 @@ async function deepChoice(x: Q): Promise<{ ok: boolean; evals: Record<string, nu
     evals[o.uci] = l.win;
   }
   const best = evals[x.best];
-  const ok = Object.entries(evals).every(([u, w]) => u === x.best || best - w >= DIFFICULTY.choiceGap);
+  // every other option clearly worse, but not by a tactical margin
+  const ok = Object.entries(evals).every(([u, w]) => u === x.best || (best - w >= DIFFICULTY.choiceGap && best - w <= STRATEGY_MAX_GAP));
   return { ok, evals };
 }
 
@@ -123,7 +124,7 @@ async function endgameTree(fen: string): Promise<{ verdict: string; tree: Record
     const k = depth === 0 ? root : await tbKeep(f);
     if (k.v !== root.v || !k.ok.length) return false;
     // a later step that almost any move solves is not a decision: stop before it
-    if (depth > 0 && k.ok.length > Math.max(1, 0.3 * k.legal)) return false;
+    if (depth > 0 && k.ok.length > endgameAcceptCap(k.legal)) return false;
     if (count >= MAX_NODES) return false;
     const node: EndgameNode = { ok: k.ok };
     tree[fenKey(f)] = node;
@@ -169,6 +170,8 @@ const gameOf = (x: Q) => (x.source?.kind === "game" ? x.source.id : gameOfPuzzle
 async function pickToTargets(pool: Q[], n: number, o: {
   diff: (x: Q) => number; easy: number; hard: number; tagOf?: (x: Q) => string; tagCap?: number;
   check: (x: Q) => Promise<Q | null>; used: Set<string>; usedGames: Set<string>; bias?: (x: Q) => number;
+  /** Positions already in the category (endgame classics): they count toward the colour quota. */
+  pre?: Q[];
 }): Promise<Q[]> {
   if (n <= 0) return [];
   const targets = n === 1 ? [(o.easy + o.hard) / 2] : Array.from({ length: n }, (_, i) => o.easy - ((o.easy - o.hard) * i) / (n - 1));
@@ -177,13 +180,15 @@ async function pickToTargets(pool: Q[], n: number, o: {
   const tagN: Record<string, number> = {}, colorN: Record<string, number> = {};
   const tried = new Set<string>(), busyGames = new Set<string>();
   const bump = (x: Q, d: number) => { const tg = o.tagOf?.(x); if (tg) tagN[tg] = (tagN[tg] ?? 0) + d; colorN[turn(x.fen)] = (colorN[turn(x.fen)] ?? 0) + d; };
+  for (const x of o.pre ?? []) colorN[turn(x.fen)] = (colorN[turn(x.fen)] ?? 0) + 1;
+  const colorCap = Math.ceil((n + (o.pre?.length ?? 0)) * COLOR_CAP);
   const choose = (tg: number): Q | undefined => {
     let bestX: Q | undefined, bestD = Infinity;
     for (const x of pool) {
       if (o.used.has(x.id) || tried.has(x.id) || o.usedGames.has(gameOf(x)) || busyGames.has(gameOf(x))) continue;
       const tag = o.tagOf?.(x);
       if (tag && o.tagCap && (tagN[tag] ?? 0) >= Math.ceil(n * o.tagCap)) continue;
-      if ((colorN[turn(x.fen)] ?? 0) >= Math.ceil(n * COLOR_CAP)) continue;
+      if ((colorN[turn(x.fen)] ?? 0) >= colorCap) continue;
       const d = Math.abs(o.diff(x) - tg) + (o.bias?.(x) ?? 0);
       if (d < bestD || (d === bestD && bestX && hash(x.id) < hash(bestX.id))) { bestD = d; bestX = x; }
     }
@@ -239,7 +244,8 @@ function toItem(x: Q, category: LibraryCategory): LibraryItem {
   }
   if (x.options) {
     const opts = (x.options as { uci: string }[]).map((o) => o.uci).sort((a, b) => hash(x.id + a) - hash(x.id + b));
-    return { ...common, format: "choice", options: opts, answer: x.best, show: x.show, evals: x.evals, source: x.source, maia: { elo: MAIA_ELO, pRight: x.maiaRight } };
+    const mob = worstPieceGain(x.fen, x.best);
+    return { ...common, format: "choice", options: opts, answer: x.best, show: x.show, evals: x.evals, source: x.source, maia: { elo: MAIA_ELO, pRight: x.maiaRight }, ...(mob && x.tags.includes("worst_piece") ? { mobility: mob } : {}) };
   }
   return {
     ...common, format: "accept", accept: (x.accept as ({ uci: string } | string)[]).map((a) => (typeof a === "string" ? a : a.uci)), show: x.show ?? [],
@@ -283,7 +289,8 @@ async function main() {
 
   // attack: Lichess puzzles; mates, material and forks capped so no motif runs the set
   const solver = (x: Q) => Math.ceil(x.line.length / 2);
-  const attackPool = attackQ.filter((x: Q) => (band.regime >= 2 ? solver(x) >= 2 || hash(x.id) % 4 === 0 : solver(x) <= 2));
+  // regime 1 (600-800): one-move tactics, a quarter of two-move ones; above: mostly two moves or more
+  const attackPool = attackQ.filter((x: Q) => (band.regime >= 2 ? solver(x) >= 2 || hash(x.id) % 4 === 0 : solver(x) === 1 || (solver(x) === 2 && hash(x.id) % 4 === 0)));
   const attackTag = (y: Q) => (y.tags.includes("mate") ? "mate" : y.tags[0] ?? "material");
   const attack = await pickToTargets(attackPool, T.attack, { diff: (x) => x.maiaLine, easy: E.easy, hard: E.hard, tagOf: attackTag, tagCap: 0.35, check: lineOk, used, usedGames });
   report.attack = { qualified: attackQ.length, inPool: attackPool.length, chosen: attack.length };
@@ -302,37 +309,52 @@ async function main() {
   const classic: typeof CLASSIC_ENDGAMES = [];
   for (let i = 0; classic.length < [...byTheme.values()].flat().length; i++) for (const xs of byTheme.values()) if (xs[i]) classic.push(xs[i]);
   const classicReport: Record<string, string> = {};
+  const themesTaken = new Set<string>();
   for (const c of classic) {
     if (endgame.length >= Math.floor(T.endgame / 3)) break;
+    // one position per idea: two of the same idea shifted a file teach nothing new
+    if (themesTaken.has(c.theme)) { classicReport[c.id] = `idea ${c.theme} already in`; continue; }
     const t = await endgameTree(c.fen);
     if (t.verdict !== "win" && t.verdict !== "draw") { classicReport[c.id] = `verdict ${t.verdict}`; continue; }
-    if (t.ok.length > Math.max(1, 0.3 * t.legal) || !t.ok.some(playable)) { classicReport[c.id] = `too many moves keep it (${t.ok.length}/${t.legal})`; continue; }
+    if (t.ok.length > endgameAcceptCap(t.legal) || !t.ok.some(playable)) { classicReport[c.id] = `too many moves keep it (${t.ok.length}/${t.legal})`; continue; }
     const pol = await maia.policy([c.fen], MAIA_ELO);
     const pRight = Math.round(t.ok.reduce((s, u) => s + (pol[u] ?? 0), 0) * 1000) / 1000;
     if (!inWindow(pRight)) { classicReport[c.id] = `Maia ${pRight} outside the difficulty window`; continue; }
     const kind = /r/i.test(c.fen.split(" ")[0].replace(/[kp\d/]/gi, "")) ? "rook_ending" : /n|b/i.test(c.fen.split(" ")[0].replace(/[kp\d/]/gi, "")) ? "minor_ending" : "pawn_ending";
     endgame.push({ id: c.id, fen: c.fen, accept: t.ok, legal: t.legal, verdict: t.verdict, tree: t.tree, decisions: t.decisions, tags: [t.verdict === "win" ? "convert" : "hold", kind], show: [], maiaRight: pRight, source: { kind: "classic", theme: c.theme } });
     classicReport[c.id] = `kept, ${t.decisions} decisions, Maia ${pRight}`;
+    themesTaken.add(c.theme);
   }
   const egQ = read(path.join(work, "eg", "qualified-endgame.jsonl")).filter((x: Q) => inWindow(x.maiaRight));
   const egCheck = async (x: Q) => {
     const t = await endgameTree(x.fen);
-    if (t.verdict !== x.verdict || !t.ok.some(playable)) return null;
+    if (t.verdict !== x.verdict || !t.ok.some(playable) || t.ok.length > endgameAcceptCap(t.legal)) return null;
     return { ...x, accept: t.ok, tree: t.tree, decisions: t.decisions };
   };
   const fromGames = await pickToTargets(egQ, T.endgame - endgame.length, {
-    diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[1], tagCap: 0.5, check: egCheck, used, usedGames, bias: (x) => (x.playedOk ? 0.05 : 0),
+    diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[1], tagCap: 0.5, check: egCheck, used, usedGames, bias: (x) => (x.playedOk ? 0.05 : 0), pre: [...endgame],
   });
+  const classicCount = endgame.length;
   endgame.push(...fromGames);
   report.endgame = { classic: classicReport, qualified: egQ.length, realErrors: egQ.filter((x: Q) => !x.playedOk).length, chosen: endgame.length, decisions: stats(endgame.map((x) => x.decisions)) };
 
-  // no clue: a third attack, a third defence, a third nothing
+  // safe opening (bands below 1200): a band player's blunder in the first ten moves; find a move that keeps the game
+  if (band.fifth === "opening") {
+    const opQ = read(path.join(work, "qualified-opening.jsonl")).filter((x: Q) => inWindow(x.maiaRight));
+    const opening = await pickToTargets(opQ, T.opening, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.6, check: acceptOk(1), used, usedGames });
+    report.opening = { qualified: opQ.length, weakF7: opQ.filter((x: Q) => x.tags.includes("weak_f7")).length, chosen: opening.length };
+    if (opening.length >= SERIES_SIZE) out.opening = easyFirst(opening.map((x) => toItem(x, "opening")));
+    else omitted.opening = `only ${opening.length} positions passed (minimum ${SERIES_SIZE})`;
+  }
+
+  // no clue: a third attack, a third defence, a third nothing (from 1000 only)
+  const hasMixed = categoriesFor(band).includes("mixed");
   const nothingQ = read(path.join(work, "qualified-nothing.jsonl")).filter((x: Q) => inWindow(x.maiaRight));
-  const third = Math.round(T.mixed / 3);
+  const third = hasMixed ? Math.round(T.mixed / 3) : 0;
   const mA = await pickToTargets(attackPool, third, { diff: (x) => x.maiaLine, easy: E.easy, hard: E.hard, tagOf: attackTag, tagCap: 0.4, check: lineOk, used, usedGames });
   const mD = await pickToTargets(defQ, third, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.7, check: acceptOk(1), used, usedGames });
   // nothing: prefer the positions where a band player took the bait (a capture or check that lost 10+)
-  const mN = await pickToTargets(nothingQ, T.mixed - mA.length - mD.length, {
+  const mN = await pickToTargets(nothingQ, hasMixed ? T.mixed - mA.length - mD.length : 0, {
     diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, check: (x) => acceptOk(3)({ ...x, played: x.playedLoss >= 10 ? x.played : undefined }), used, usedGames, bias: (x) => (x.kind === "quiet_trap" ? 0 : 0.05),
   });
   const mixed = [...mA, ...mD, ...mN.map((x) => ({ ...x, played: x.playedLoss >= 10 ? x.played : undefined }))];
@@ -352,8 +374,9 @@ async function main() {
 
   out.attack = easyFirst(attack.map((x) => toItem(x, "attack")));
   out.defense = easyFirst(defense.map((x) => toItem(x, "defense")));
-  out.endgame = easyFirst(endgame.map((x) => toItem(x, "endgame")));
-  out.mixed = easyFirst(mixed.map((x) => toItem(x, "mixed")));
+  // textbook positions first (the band's basics), then positions from band games; each part easy first
+  out.endgame = [...easyFirst(endgame.slice(0, classicCount).map((x) => toItem(x, "endgame"))), ...easyFirst(endgame.slice(classicCount).map((x) => toItem(x, "endgame")))];
+  if (hasMixed) out.mixed = easyFirst(mixed.map((x) => toItem(x, "mixed")));
   report.final = Object.fromEntries(Object.entries(out).map(([c, xs]) => [c, describe(xs!)]));
 
   const [lo, hi] = lichessWindow(band), [plo, phi] = puzzleWindow(band);
@@ -379,6 +402,9 @@ async function main() {
       maiaTarget: `${DIFFICULTY_TARGET.easy}->${DIFFICULTY_TARGET.hard} (choice ${DIFFICULTY_TARGET.choiceEasy}->${DIFFICULTY_TARGET.choiceHard})`,
       quotas: `main motif <=35% (attack), each colour <=${COLOR_CAP * 100}%, one position per game`,
       endgameDecisions: `up to ${MAX_DECISIONS}`,
+      endgameAccept: "at most 3 moves and 25% of the legal moves keep the verdict",
+      strategyGap: `alternatives ${DIFFICULTY.choiceGap}-${STRATEGY_MAX_GAP} worse; answer not a capture, check or forced retreat; nothing lost by passing`,
+      ...(band.lo < 815 ? { eloConversion: "Chess.com rapid below 815 has no data in the ChessGoals table: the Lichess window is extrapolated" } : {}),
       deepNodes: DEEP,
     },
     categories: Object.fromEntries(categoriesFor(band).filter((c) => out[c]?.length).map((c) => [c, out[c]!])),

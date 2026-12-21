@@ -10,9 +10,16 @@ import {
   CHESSCOM_RAPID_TO_LICHESS_RAPID,
   defaultOrder,
   DIFFICULTY,
+  endgameAcceptCap,
+  isFreeQuietMove,
   isOpenFileMove,
   isOutpostMove,
   isWorstPieceMove,
+  MASTERY,
+  MIXED_FROM,
+  showsTheme,
+  STRATEGY_MAX_GAP,
+  worstPieceGain,
   fenKey,
   judgeMove,
   replyTo,
@@ -45,6 +52,20 @@ describe("bands", () => {
     expect(LIBRARY_BANDS.map((b) => b.regime)).toEqual([1, 2, 2, 3, 3, 4, 4]);
     expect(categoriesFor(bandById("1000-1200"))).toContain("opening");
     expect(categoriesFor(bandById("1200-1400"))).toEqual(["attack", "defense", "endgame", "mixed", "strategy"]);
+  });
+  it("no clue starts at 1000; the theme is shown and series are mastered below 1200", () => {
+    expect(MIXED_FROM).toBe(1000);
+    expect(categoriesFor(bandById("800-1000"))).toEqual(["attack", "defense", "endgame", "opening"]);
+    expect(categoriesFor(bandById("1000-1200"))).toEqual(["attack", "defense", "endgame", "mixed", "opening"]);
+    expect(LIBRARY_BANDS.filter(showsTheme).map((b) => b.id)).toEqual(["600-800", "800-1000", "1000-1200"]);
+    expect(MASTERY).toEqual({ share: 0.85, seconds: 15 });
+  });
+  it("endgames: at most three moves and a quarter of the legal moves keep the verdict", () => {
+    expect(endgameAcceptCap(4)).toBe(1);
+    expect(endgameAcceptCap(9)).toBe(2);
+    expect(endgameAcceptCap(14)).toBe(3);
+    // the 1200-1400 queen ending that accepted 8 of 33 moves
+    expect(endgameAcceptCap(33)).toBe(3);
   });
   it("map Chess.com rapid to Lichess rapid through the ChessGoals pairs", () => {
     for (const [c, l] of CHESSCOM_RAPID_TO_LICHESS_RAPID) expect(lichessRapidFor(c)).toBe(l);
@@ -121,7 +142,20 @@ describe("strategy theme rules", () => {
   it("worst piece: the least mobile piece gains 3+ squares", () => {
     const fen = "4k3/8/8/8/8/8/8/N3K2R w - - 0 1";
     expect(isWorstPieceMove(fen, "a1b3")).toBe(true);
+    expect(worstPieceGain(fen, "a1b3")).toEqual([2, 6]);
     expect(isWorstPieceMove(fen, "h1h5")).toBe(false);
+  });
+  it("a strategy answer is a free quiet move, not a forced retreat", () => {
+    // the supervisor's 1200-1400 position 8: the bishop on f3 is attacked by the knight on e5
+    const fen = "r2q1rk1/ppp2pb1/3p2pp/4n3/1Q2P3/2N2B2/PPP2PPP/R4RK1 w - - 0 1";
+    expect(isFreeQuietMove(fen, "f3e2")).toBe(false);
+    expect(isFreeQuietMove(fen, "a1d1")).toBe(true);
+    expect(isFreeQuietMove(fen, "b4d6")).toBe(false); // capture
+    // attacked by a more valuable piece but defended: free
+    expect(isFreeQuietMove("4k3/8/8/3q4/8/4N3/3P4/4K3 w - - 0 1", "e3c4")).toBe(true);
+    // attacked by a more valuable piece and undefended: forced
+    expect(isFreeQuietMove("4k3/8/8/8/8/3qN3/8/4K3 w - - 0 1", "e3c4")).toBe(false);
+    expect(STRATEGY_MAX_GAP).toBe(15);
   });
 });
 
@@ -180,13 +214,21 @@ describe("library data", () => {
             expect(it2.accept!.some((a) => a.length === 4 || a[4] === "q"), `${it2.id}: no move the board can play`).toBe(true);
             for (const a of it2.accept!) expect(playLine(it2.fen, [a]).moves, `${it2.id} ${a}`).toHaveLength(1);
             if (it2.played) expect(it2.accept).not.toContain(it2.played);
-            if (cat === "endgame") expect(["win", "draw"]).toContain(it2.verdict);
+            if (cat === "endgame") {
+              expect(["win", "draw"]).toContain(it2.verdict);
+              expect(it2.accept!.length, `${it2.id}: too many moves keep it`).toBeLessThanOrEqual(endgameAcceptCap(it2.legal!));
+            }
           } else {
             expect(it2.options!.length).toBe(3);
             expect(new Set(it2.options).size).toBe(3);
             expect(it2.options).toContain(it2.answer);
             for (const o of it2.options!) expect(playLine(it2.fen, [o]).moves).toHaveLength(1);
-            for (const o of it2.options!) if (o !== it2.answer) expect(it2.evals![it2.answer!] - it2.evals![o]).toBeGreaterThanOrEqual(DIFFICULTY.choiceGap);
+            for (const o of it2.options!) if (o !== it2.answer) {
+              expect(it2.evals![it2.answer!] - it2.evals![o]).toBeGreaterThanOrEqual(DIFFICULTY.choiceGap);
+              expect(it2.evals![it2.answer!] - it2.evals![o], `${it2.id}: a tactical gap`).toBeLessThanOrEqual(STRATEGY_MAX_GAP);
+            }
+            expect(isFreeQuietMove(it2.fen, it2.answer!), `${it2.id}: forced or forcing answer`).toBe(true);
+            if (it2.tags.includes("worst_piece")) expect(it2.mobility).toEqual(worstPieceGain(it2.fen, it2.answer!));
           }
           expect(it2.show.length === 0 || playLine(it2.fen, it2.show).moves.length > 0).toBe(true);
           if (it2.maia && it2.format !== "choice") {
@@ -225,9 +267,18 @@ describe("library data", () => {
     it(`${f}: series go from easy to hard, one position per game, no side over 60%`, () => {
       const games = new Set<string>();
       for (const [cat, items] of Object.entries(data.categories)) {
-        const p = items!.map((x) => x.maia?.pRight ?? 0.5);
         const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-        for (let s = 1; s * SERIES_SIZE < p.length; s++) expect(mean(p.slice((s - 1) * SERIES_SIZE, s * SERIES_SIZE)), `${cat} series ${s}`).toBeGreaterThanOrEqual(mean(p.slice(s * SERIES_SIZE, (s + 1) * SERIES_SIZE)));
+        // endgames: textbook positions first, then game positions; each part goes from easy to hard
+        const parts = cat === "endgame" ? [items!.filter((x) => x.source.kind === "classic"), items!.filter((x) => x.source.kind !== "classic")] : [items!];
+        if (cat === "endgame") expect(items!.slice(0, parts[0].length).every((x) => x.source.kind === "classic"), "classics first").toBe(true);
+        for (const part of parts) {
+          const q = part.map((x) => x.maia?.pRight ?? 0.5);
+          for (let s = 1; s * SERIES_SIZE < q.length; s++) expect(mean(q.slice((s - 1) * SERIES_SIZE, s * SERIES_SIZE)), `${cat} series ${s}`).toBeGreaterThanOrEqual(mean(q.slice(s * SERIES_SIZE, (s + 1) * SERIES_SIZE)));
+        }
+        if (cat === "endgame") {
+          const themes = parts[0].map((x) => (x.source as { theme: string }).theme);
+          expect(new Set(themes).size, "one textbook position per idea").toBe(themes.length);
+        }
         const white = items!.filter((x) => x.fen.split(" ")[1] === "w").length;
         // the quota is per pick list; mixed joins three of them, so it gets one position of slack each
         const slack = cat === "mixed" ? 3 : 0;
@@ -242,7 +293,7 @@ describe("library data", () => {
       }
     });
     it(`${f}: tags come from the computed list`, () => {
-      const known = new Set(["mate", "fork", "free_piece", "back_rank_mate", "promotion", "material", "threat", "trap", "nothing", "open_file", "outpost", "worst_piece", "hold", "convert", "pawn_ending", "rook_ending", "minor_ending", "queen_ending"]);
+      const known = new Set(["mate", "fork", "free_piece", "back_rank_mate", "promotion", "material", "threat", "trap", "nothing", "weak_f7", "open_file", "outpost", "worst_piece", "hold", "convert", "pawn_ending", "rook_ending", "minor_ending", "queen_ending"]);
       for (const items of Object.values(data.categories)) for (const it2 of items!) for (const t of [...it2.tags, ...(it2.refutationTags ?? [])]) expect(known.has(t), t).toBe(true);
     });
   }

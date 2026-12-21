@@ -6,7 +6,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { fenOf, playLine, positionFromFen, toStdUci } from "../chess";
-import { fenKey, isMateAfter, judgeMove, replyTo, type LibraryBandFile, type LibraryItem } from "../library";
+import { fenKey, isMateAfter, judgeMove, MASTERY, replyTo, type LibraryBandFile, type LibraryItem } from "../library";
 
 const ROOT = path.join(__dirname, "../../..");
 function load<T>(file: string, name: string): T {
@@ -87,6 +87,10 @@ type Data = {
   due: (s: Store, file: unknown, now: number) => { id: string }[];
   pending: (s: Store, file: unknown) => number;
   REVIEW_DAYS: number; REVIEW_DONE: number; DAY: number;
+  passStart: (s: Store, band: string, cat: string, k: number) => void;
+  passRecord: (s: Store, band: string, cat: string, k: number, id: string, ok: boolean, secs: number) => void;
+  passResult: (s: Store, band: string, cat: string, k: number, ids: string[]) => { n: number; answered: number; fast: number; need: number; mastered: boolean; ever: boolean };
+  MASTERY: { share: number; seconds: number };
 };
 type Store = { get: (k: string, d: unknown) => unknown; set: (k: string, v: unknown) => void };
 const D = load<Data>("wb-data.js", "WBData");
@@ -143,5 +147,29 @@ describe("wb-data.js review", () => {
     D.scheduleMiss(s, "b", "e1", 0);
     D.scheduleMiss(s, "b", "e1", 5 * D.DAY);
     expect(D.due(s, file, D.REVIEW_DAYS * D.DAY).map((x) => x.id)).toEqual(["e1"]);
+  });
+});
+
+describe("wb-data.js mastery (bands below 1200)", () => {
+  const mem = (): Store => { const m = new Map<string, unknown>(); return { get: (k, d) => (m.has(k) ? m.get(k) : d), set: (k, v) => void m.set(k, v) }; };
+  const ids = Array.from({ length: 10 }, (_, i) => "x" + i);
+  it("uses the rule declared in the core", () => {
+    expect({ ...D.MASTERY }).toEqual(MASTERY);
+  });
+  it("a series is mastered with 9 of 10 right within 15 s in one pass, and stays marked", () => {
+    const s = mem();
+    ids.forEach((id, i) => D.passRecord(s, "600-800", "attack", 1, id, i !== 0, i === 1 ? 15.04 : 8));
+    // one wrong and one right in 15.04 s (rounded to 15.0, inside): 9 fast
+    expect(D.passResult(s, "600-800", "attack", 1, ids)).toMatchObject({ n: 10, answered: 10, fast: 9, need: 9, mastered: true });
+    D.passStart(s, "600-800", "attack", 1);
+    ids.forEach((id) => D.passRecord(s, "600-800", "attack", 1, id, true, 20));
+    const r = D.passResult(s, "600-800", "attack", 1, ids);
+    expect(r).toMatchObject({ fast: 0, mastered: false, ever: true });
+  });
+  it("only the first answer of a position counts in a pass, and a pass must be complete", () => {
+    const s = mem();
+    D.passRecord(s, "b", "c", 2, "x0", false, 3);
+    D.passRecord(s, "b", "c", 2, "x0", true, 3);
+    expect(D.passResult(s, "b", "c", 2, ids)).toMatchObject({ answered: 1, fast: 0, mastered: false });
   });
 });

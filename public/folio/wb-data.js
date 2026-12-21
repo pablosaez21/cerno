@@ -54,5 +54,27 @@
     for (const items of Object.values(file.categories)) for (const it of items) if (store.get(rkey(file.band, it.id), null)) n++;
     return n;
   }
-  root.WBData = { createLoader, prepare, scheduleMiss, reviewResult, due, pending, REVIEW_DAYS, REVIEW_DONE, DAY };
+  /* ---------- mastery (bands below 1200): a series is repeated until at least MASTERY.share of its
+   * positions are right at the first move within MASTERY.seconds, in one pass (src/core/library.ts) ---------- */
+  const MASTERY = { share: 0.85, seconds: 15 };
+  const pkey = (band, cat, s) => `wb.pass.${band}.${cat}.${s}`;
+  const mkey = (band, cat, s) => `wb.mastered.${band}.${cat}.${s}`;
+  function passStart(store, band, cat, s) { store.set(pkey(band, cat, s), {}); }
+  /** The first answer to a position in the current pass: right or not, and the seconds it took. */
+  function passRecord(store, band, cat, s, id, ok, secs) {
+    const p = store.get(pkey(band, cat, s), null) || {};
+    if (p[id]) return;
+    p[id] = [ok ? 1 : 0, Math.round(secs * 10) / 10];
+    store.set(pkey(band, cat, s), p);
+  }
+  function passResult(store, band, cat, s, ids) {
+    const p = store.get(pkey(band, cat, s), null) || {};
+    const n = ids.length, answered = ids.filter((id) => p[id]).length;
+    const fast = ids.filter((id) => p[id] && p[id][0] === 1 && p[id][1] <= MASTERY.seconds).length;
+    const need = Math.ceil(MASTERY.share * n - 1e-9);
+    const mastered = answered === n && n > 0 && fast >= need;
+    if (mastered) store.set(mkey(band, cat, s), true);
+    return { n, answered, fast, need, mastered, ever: mastered || !!store.get(mkey(band, cat, s), null) };
+  }
+  root.WBData = { createLoader, prepare, scheduleMiss, reviewResult, due, pending, passStart, passRecord, passResult, MASTERY, REVIEW_DAYS, REVIEW_DONE, DAY };
 })(typeof window !== "undefined" ? window : globalThis);

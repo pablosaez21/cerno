@@ -133,6 +133,8 @@ function processGame() {
       if (loss >= 10 || before >= 80) emit({ kind: "endgame", ...rec });
       continue;
     }
+    // Safe opening (bands below 1200): a band player's blunder in the first ten moves, position still in play.
+    if (r.ply >= 6 && r.ply <= 20 && enoughClock && loss >= 15 && before >= 30 && before <= 85) emit({ kind: "opening", ...rec });
     if (r.ply < 12 || !enoughClock) continue;
     // A band player's blunder in a position still in play: defence candidate.
     if (loss >= 15 && before >= 30 && before <= 85) emit({ kind: "defense", ...rec });

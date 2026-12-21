@@ -7,6 +7,7 @@
 // (`shownElo`): fields named `elo` are shown, fields named `maiaElo*` are Maia's.
 import type { AnalyzedGame } from "./analyze";
 import { playerCard, type PlayerCard } from "./card";
+import { planFromFolio, type WorkbookPlan } from "./workbook-plan";
 import { eloScale, shownElo, type EloScale, type EloSource } from "./level";
 import { sanLine, type ErrorRow, type Report } from "./report";
 import type { MaiaPrediction } from "./maia";
@@ -117,6 +118,8 @@ export interface FolioData {
   player: Report["player"];
   /** The player card (page before the preface): five axes against the opponents, type, rating. Absent in studies saved before it existed. */
   card?: PlayerCard;
+  /** What to do first in the workbook and the band the study suggests (rule table, src/core/workbook-plan.ts). */
+  workbook?: WorkbookPlan;
   sample: Report["sample"];
   settings: Report["settings"];
   categories: Report["categories"];
@@ -290,7 +293,7 @@ export function buildFolioData(report: Report, analyzed: AnalyzedGame[], decisio
     const pos = g && positionFromGame(g, ply, decisionAt.get(k), model);
     if (pos) positions[k] = pos;
   }
-  return {
+  const out: FolioData = {
     meta: { source: `Cerno report v${report.version}`, contractVersion: report.version, folioVersion: FOLIO_DATA_VERSION, builtAt },
     eloScale: eloScale(studySource),
     player: report.player,
@@ -311,6 +314,8 @@ export function buildFolioData(report: Report, analyzed: AnalyzedGame[], decisio
     rankings: report.rankings,
     games: report.games.map((row) => folioGame(row, byId.get(row.id), judged)),
   };
+  out.workbook = planFromFolio(out);
+  return out;
 }
 
 /** Positions that get an Elo ladder: every exercise, the recommendations, and the first evidence of each finding. */

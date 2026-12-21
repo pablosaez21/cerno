@@ -8,11 +8,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fenOf, materialBalance, playLine, positionFromFen, sanOf } from "../../src/core/chess";
-import { bandById, maiaEloFor, isMateAfter, strategyTags, ACCEPT_TOLERANCE, type LibraryTag } from "../../src/core/library";
+import { bandById, maiaEloFor, isMateAfter, strategyTags, isFreeQuietMove, endgameAcceptCap, ACCEPT_TOLERANCE, STRATEGY_MAX_GAP, type LibraryTag } from "../../src/core/library";
 import { findFork, isBackRankMate, isDefended, settledBalance } from "../../src/core/tactics";
 import type { Color } from "../../src/core/types";
 import { EnginePoolNative, flip, Maia, practical, Tablebase, type Line } from "./tools";
-import { parseSquare } from "chessops/util";
+import { makeSquare, parseSquare } from "chessops/util";
 
 const [bandId, work, ...only] = process.argv.slice(2);
 const band = bandById(bandId);
@@ -187,7 +187,7 @@ if (want("attack")) {
 }
 
 /* ---------- defence: a band player's blunder; find a move that holds ---------- */
-async function qualifyHold(c: Record<string, unknown>, cat: "defense" | "nothing") {
+async function qualifyHold(c: Record<string, unknown>, cat: "defense" | "nothing" | "opening") {
   const fen = c.fen as string, played = c.played as string;
   const side = turnOf(fen);
   let { lines, complete } = await topLines(fen);
@@ -209,7 +209,7 @@ async function qualifyHold(c: Record<string, unknown>, cat: "defense" | "nothing
   const pol = await maia.policy(hist, MAIA_ELO);
   const pRight = accept.reduce((s, l) => s + (pol[l.uci] ?? 0), 0);
   const maiaTop = Object.entries(pol).sort((a, b) => b[1] - a[1])[0]?.[0];
-  if (cat === "defense") {
+  if (cat === "defense" || cat === "opening") {
     if (playedLoss < 15) return count(cat, "played_not_blunder");
     if (best.win < 30 || best.win > 90) return count(cat, "decided_or_lost");
     if (accept.length > Math.max(3, Math.floor(legal * 0.25))) return count(cat, "too_easy_count");
@@ -219,10 +219,13 @@ async function qualifyHold(c: Record<string, unknown>, cat: "defense" | "nothing
     const afterFen = fenOf(after);
     const refut = (await engine.analyse(afterFen, { multipv: 1, nodes: QUICK }))[0];
     const refTags = refut ? attackTags(afterFen, refut.pv.slice(0, 10)).filter((t) => t !== "material") : [];
+    // safe opening: the opponent's line after the natural move lands on f7 (f2) in its first four plies
+    const f7 = side === "white" ? "f2" : "f7";
+    const hitsF7 = cat === "opening" && (refut?.pv.slice(0, 4) ?? []).some((u) => u.slice(2, 4) === f7);
     count(cat, "qualified");
     emit(cat, {
       id: `g:${c.gameId}:${c.ply}`, fen, history: c.history, played, playedWin: pl.win, best: best.uci, bestWin: best.win,
-      accept: accept.map((l) => ({ uci: l.uci, win: l.win })), legal, tags: [th.threat ? "threat" : "trap"], threatLine: th.line,
+      accept: accept.map((l) => ({ uci: l.uci, win: l.win })), legal, tags: [th.threat ? "threat" : "trap", ...(hitsF7 ? ["weak_f7"] : [])], threatLine: th.line,
       refutation: refut?.pv.slice(0, 8), refutationTags: refTags, show: best.pv.slice(0, 8),
       maiaRight: Math.round(pRight * 1000) / 1000, maiaTop, maiaPlayed: pol[played] ?? 0,
       source: { kind: "game", id: c.gameId, ply: c.ply, elo: c.elo, eloOppo: c.eloOppo }, clock: c.clock, pieces: pieces(fen), side,
@@ -249,6 +252,11 @@ if (want("defense")) {
   console.error(`defense: ${cands.length}`);
   await pmap(cands, 18, (c) => qualifyHold(c, "defense"));
 }
+if (want("opening")) {
+  const cands = sample(games.filter((g) => g.kind === "opening"), Number(process.env.MAX_OPENING ?? 2400), (g) => `o:${g.gameId}:${g.ply}`);
+  console.error(`opening: ${cands.length}`);
+  await pmap(cands, 18, (c) => qualifyHold(c, "opening"));
+}
 if (want("nothing")) {
   const cands = sample(games.filter((g) => g.kind === "quiet_trap" || g.kind === "quiet"), Number(process.env.MAX_NOTHING ?? 2400), (g) => `${g.gameId}:${g.ply}`);
   console.error(`nothing: ${cands.length}`);
@@ -262,6 +270,17 @@ if (want("strategy")) {
   await pmap(cands, 18, async (c) => {
     const fen = c.fen as string, side = turnOf(fen);
     if (positionFromFen(fen).isCheck()) return count("strategy", "check");
+    // static pre-check: some free quiet move must carry a theme, or the engine is not asked at all
+    const pos0 = positionFromFen(fen);
+    let themed = false;
+    for (const [from, ds] of pos0.allDests()) {
+      for (const to of ds) {
+        const u = `${makeSquare(from)}${makeSquare(to)}`;
+        if (strategyTags(fen, u).length && isFreeQuietMove(fen, u)) { themed = true; break; }
+      }
+      if (themed) break;
+    }
+    if (!themed) return count("strategy", "no_theme_possible");
     const { lines } = await topLines(fen);
     const best = lines[0];
     if (!best || best.win < 25 || best.win > 75) return count("strategy", "not_level");
@@ -271,6 +290,11 @@ if (want("strategy")) {
     if (Math.abs(gainAlong(fen, best.pv, side)) >= 1) return count("strategy", "material_in_line");
     const tags = strategyTags(fen, best.uci);
     if (!tags.length) return count("strategy", "no_theme");
+    // a forced retreat is not a manoeuvre
+    if (!isFreeQuietMove(fen, best.uci)) return count("strategy", "forced_move");
+    // if passing would lose something, the position is tactical
+    const th = await threatOf(fen);
+    if (th.threat) return count("strategy", "threat_if_pass");
     // Alternatives: what band players would play (Maia), quiet, clearly worse but not a tactical blunder.
     const hist = (c.history as string[]).concat(fen);
     const pol = await maia.policy(hist, MAIA_ELO);
@@ -282,7 +306,7 @@ if (want("strategy")) {
       const l = lines.find((x) => x.uci === u) ?? (await engine.analyse(fen, { multipv: 1, nodes: QUICK, moves: [u] }))[0];
       if (!l) continue;
       const loss = best.win - l.win;
-      if (loss < 8 || loss > 30) continue;
+      if (loss < 8 || loss > STRATEGY_MAX_GAP) continue;
       // positional, not tactical: the refutation does not win material
       const after = fenOf(playLine(fen, [u]).positions[1]);
       const r = (await engine.analyse(after, { multipv: 1, nodes: QUICK }))[0];
@@ -315,7 +339,7 @@ if (want("endgame")) {
     const keep = r.moves.filter((m) => flip(practical(m.category)) === v);
     const legal = r.moves.length;
     if (!keep.length) return count("endgame", "odd");
-    if (keep.length > Math.max(1, Math.floor(legal * 0.3))) return count("endgame", "too_easy_count");
+    if (keep.length > endgameAcceptCap(legal)) return count("endgame", "too_easy_count");
     const playedOk = keep.some((m) => m.uci === played);
     const hist = (c.history as string[]).concat(fen);
     const pol = await maia.policy(hist, MAIA_ELO);

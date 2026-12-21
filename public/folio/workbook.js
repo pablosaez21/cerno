@@ -76,16 +76,43 @@
     "wb.src.classic": "Textbook position: {theme}. Checked with the Syzygy tablebase.",
     "wb.theme.opposition": "the opposition", "wb.theme.key_squares": "key squares", "wb.theme.square": "the square of the pawn",
     "wb.theme.rook_vs_pawn": "rook against pawn", "wb.theme.knight_vs_pawn": "knight against pawn",
+    "wb.theme.advanced_key": "key squares of an advanced pawn", "wb.theme.rook_pawn": "the rook pawn", "wb.theme.bishop_vs_pawns": "bishop against pawns",
+    "wb.does.open_file": "Puts a rook on an open or half-open file.",
+    "wb.does.outpost": "Puts a piece on a square in the other half, defended by a pawn, that no enemy pawn can attack.",
+    "wb.does.worst_piece": (p) => `Gives the least active piece more squares (from ${p.a} to ${p.b}).`,
+    "wb.does.head": "What the move does",
+    "wb.mastery": (p) => (p.mastered ? `<em>Mastered</em>: ${p.fast} of ${p.n} right within ${p.secs} s.` : `${p.fast} of ${p.n} right within ${p.secs} s. To master it: ${p.need}.`),
+    "wb.masteryRule": (p) => `This band repeats each series until ${p.need} of ${p.n} come out right within ${p.secs} seconds. A coach's rule of thumb, not a proven one.`,
+    "wb.repeat": "Repeat the series",
+    "wb.fromStudy": (p) => `From your study: ${p.from}${p.via}. Change it whenever you like.`,
+    "wb.via.chesscom_blitz": (p) => ` ≈ Chess.com rapid ${p.v} (ChessGoals table; half of players are more than ±${p.sp} away)`,
+    "wb.via.lichess_blitz": (p) => ` ≈ Chess.com rapid ${p.v} (ChessGoals table; half of players are more than ±${p.sp} away)`,
+    "wb.via.lichess_rapid": (p) => ` ≈ Chess.com rapid ${p.v} (ChessGoals table; half of players are more than ±${p.sp} away)`,
+    "wb.via.chesscom_rapid": () => "",
+    "wb.rating.chesscom": (p) => `Chess.com ${p.tc} ${p.v}`, "wb.rating.lichess": (p) => `Lichess ${p.tc} ${p.v}`,
+    "wb.lichessScale": (p) => `On Lichess rapid this band is about ${p.lo}–${p.hi}.`,
+    "wb.plan.h": "From your study, start with",
+    "wb.plan.none": "Your study shows no area where your opponents clearly outplay you: the band’s order stays.",
+    "wb.plan.row": (p) => `In ${p.what} your opponents get ${p.gap} Elo on you (${p.lo} to ${p.hi}), grade ${p.grade}, ${p.n} moves.`,
+    "wb.plan.pos": "Positions",
+    "wb.plan.rule": "Opponents of the same games as the control; a rule only fires with grade A or B.",
+    "wb.cls.choice:one_good": "positions with a single good move", "wb.cls.demand:forcing": "positions whose best move is a capture or a check",
+    "wb.cls.phase:endgame": "endgames", "wb.cls.phase:opening": "the opening", "wb.cls.demand:quiet": "positions whose best move is quiet",
+    "wb.ownEx": (p) => `Your own mistakes: ${p.n} exercises`,
+    "wb.toWorkbook": "Fixed exercises for your band: the workbook",
+    "wb.passTitle": "Series {k}, repeat",
+    "wb.mastered": "mastered",
+    "wb.one.attack1": "Loose pieces, mates in one and simple forks.",
     "wb.done": (p) => `<em>${p.right} of ${p.n}</em> right at the first try.`,
     "wb.doneNext": "Next series",
     "wb.doneBack": "Back to the workbook",
     "wb.why": "How these were chosen",
     "wb.how.attack": (p) => `Lichess puzzles rated ${p.pw} (Lichess puzzle rating), played 500+ times. Each move re-checked by Stockfish: the solution must be the only move that keeps the win.`,
     "wb.how.defense": (p) => `Positions from Lichess rapid games between players rated ${p.gw} on Lichess (about this band on Chess.com), where the player to move lost 15+ points of winning chance. Accepted: every move within ${p.tol} points of Stockfish’s best.`,
-    "wb.how.endgame": "Endgames of seven pieces or fewer from those same games, judged by the Syzygy tablebase. Most are positions where the player went wrong.",
+    "wb.how.endgame": "First a few textbook positions, one per idea; then endgames of seven pieces or fewer from those same games. All judged by the Syzygy tablebase, and at most three moves keep the result.",
     "wb.how.mixed": "A third attacking puzzles, a third defensive positions, a third positions with nothing to find (several sound moves, no tactic, no threat). Mixed so the series gives nothing away.",
-    "wb.how.strategy": "Three moves a human might play: one with a computed theme (open file, outpost, worst piece) and two that Stockfish rates clearly worse. Our weakest category.",
-    "wb.how.opening": "Opening positions where players of this band often lose material.",
+    "wb.how.strategy": "Three moves a player of this band might play. The answer is quiet (no capture, no check, not a forced retreat) in a position where passing loses nothing; the other two are 8 to 15 points worse for Stockfish. The engine does not say why: the solution says only what the move does.",
+    "wb.how.opening": (p) => `Positions from the first ten moves of Lichess rapid games between players rated ${p.gw} on Lichess, where the player to move lost 15+ points of winning chance. Accepted: every move within ${p.tol} points of Stockfish’s best.`,
     "wb.notesBody": [
       "Every answer was checked with Stockfish before it got here. If more than one move works, all of them count, and the solution says how many.",
       "The difficulty is a hypothesis, not a measurement of you: we keep positions that Maia-3 (a model of Lichess blitz players at a given rating) expects a player of this band to solve between 30% and 92% of the time. When people use the workbook it can be calibrated with real results.",
@@ -105,7 +132,7 @@
     "wb.tag.promotion": "promotion", "wb.tag.material": "winning material", "wb.tag.threat": "parry the threat", "wb.tag.trap": "the natural move loses",
     "wb.tag.nothing": "nothing to find", "wb.tag.open_file": "rook to an open file", "wb.tag.outpost": "piece to an outpost", "wb.tag.worst_piece": "improve the worst piece",
     "wb.tag.hold": "hold the draw", "wb.tag.convert": "convert", "wb.tag.pawn_ending": "pawn ending", "wb.tag.rook_ending": "rook ending",
-    "wb.tag.minor_ending": "minor-piece ending", "wb.tag.queen_ending": "queen ending",
+    "wb.tag.minor_ending": "minor-piece ending", "wb.tag.queen_ending": "queen ending", "wb.tag.weak_f7": "the weak point f7 (f2)",
   });
   Object.assign(I.es, {
     "wb.name": "Cuaderno",
@@ -177,16 +204,43 @@
     "wb.src.classic": "Posición de manual: {theme}. Comprobada con la tablebase Syzygy.",
     "wb.theme.opposition": "la oposición", "wb.theme.key_squares": "casillas clave", "wb.theme.square": "la regla del cuadrado",
     "wb.theme.rook_vs_pawn": "torre contra peón", "wb.theme.knight_vs_pawn": "caballo contra peón",
+    "wb.theme.advanced_key": "casillas clave de un peón avanzado", "wb.theme.rook_pawn": "el peón de torre", "wb.theme.bishop_vs_pawns": "alfil contra peones",
+    "wb.does.open_file": "Lleva una torre a una columna abierta o semiabierta.",
+    "wb.does.outpost": "Lleva una pieza a una casilla del otro campo, defendida por un peón, que ningún peón rival puede atacar.",
+    "wb.does.worst_piece": (p) => `Da más casillas a la pieza menos activa (de ${p.a} a ${p.b}).`,
+    "wb.does.head": "Qué hace la jugada",
+    "wb.mastery": (p) => (p.mastered ? `<em>Dominada</em>: ${p.fast} de ${p.n} bien en ${p.secs} s o menos.` : `${p.fast} de ${p.n} bien en ${p.secs} s o menos. Para dominarla: ${p.need}.`),
+    "wb.masteryRule": (p) => `En este tramo cada serie se repite hasta sacar ${p.need} de ${p.n} bien en ${p.secs} segundos o menos. Es una regla de entrenador, no algo probado.`,
+    "wb.repeat": "Repetir la serie",
+    "wb.fromStudy": (p) => `Según tu estudio: ${p.from}${p.via}. Cámbialo cuando quieras.`,
+    "wb.via.chesscom_blitz": (p) => ` ≈ rapid de Chess.com ${p.v} (tabla de ChessGoals; la mitad de los jugadores se aparta más de ±${p.sp})`,
+    "wb.via.lichess_blitz": (p) => ` ≈ rapid de Chess.com ${p.v} (tabla de ChessGoals; la mitad de los jugadores se aparta más de ±${p.sp})`,
+    "wb.via.lichess_rapid": (p) => ` ≈ rapid de Chess.com ${p.v} (tabla de ChessGoals; la mitad de los jugadores se aparta más de ±${p.sp})`,
+    "wb.via.chesscom_rapid": () => "",
+    "wb.rating.chesscom": (p) => `${p.tc} de Chess.com ${p.v}`, "wb.rating.lichess": (p) => `${p.tc} de Lichess ${p.v}`,
+    "wb.lichessScale": (p) => `En rapid de Lichess este tramo es más o menos ${p.lo}–${p.hi}.`,
+    "wb.plan.h": "Por tu estudio, empieza por",
+    "wb.plan.none": "Tu estudio no muestra ningún área en la que tus rivales te saquen ventaja clara: queda el orden del tramo.",
+    "wb.plan.row": (p) => `En ${p.what} tus rivales te sacan ${p.gap} Elo (de ${p.lo} a ${p.hi}), nota ${p.grade}, ${p.n} jugadas.`,
+    "wb.plan.pos": "Posiciones",
+    "wb.plan.rule": "El control son los rivales de tus mismas partidas; una regla solo salta con nota A o B.",
+    "wb.cls.choice:one_good": "las posiciones con una sola jugada buena", "wb.cls.demand:forcing": "las posiciones cuya mejor jugada es una captura o un jaque",
+    "wb.cls.phase:endgame": "los finales", "wb.cls.phase:opening": "la apertura", "wb.cls.demand:quiet": "las posiciones cuya mejor jugada es tranquila",
+    "wb.ownEx": (p) => `Tus propios errores: ${p.n} ejercicios`,
+    "wb.toWorkbook": "Ejercicios fijos de tu tramo: el cuaderno",
+    "wb.passTitle": "Serie {k}, repetición",
+    "wb.mastered": "dominada",
+    "wb.one.attack1": "Piezas sueltas, mates en una y horquillas sencillas.",
     "wb.done": (p) => `<em>${p.right} de ${p.n}</em> a la primera.`,
     "wb.doneNext": "Serie siguiente",
     "wb.doneBack": "Volver al cuaderno",
     "wb.why": "Cómo se eligieron",
     "wb.how.attack": (p) => `Puzzles de Lichess de ${p.pw} (escala de puzzles de Lichess), jugados más de 500 veces. Cada jugada revisada con Stockfish: la solución tiene que ser la única que mantiene la ventaja.`,
     "wb.how.defense": (p) => `Posiciones de partidas rápidas de Lichess entre jugadores de ${p.gw} en Lichess (más o menos este tramo en Chess.com) en las que quien movía perdió 15 puntos o más de probabilidad de ganar. Valen todas las jugadas a ${p.tol} puntos o menos de la mejor de Stockfish.`,
-    "wb.how.endgame": "Finales de siete piezas o menos de esas mismas partidas, juzgados por la tablebase Syzygy. Casi todos son posiciones en las que el jugador se equivocó.",
+    "wb.how.endgame": "Primero unas posiciones de manual, una por idea; después finales de siete piezas o menos de esas mismas partidas. Todo lo juzga la tablebase Syzygy, y mantienen el resultado tres jugadas como mucho.",
     "wb.how.mixed": "Un tercio de puzzles de ataque, un tercio de posiciones defensivas y un tercio de posiciones sin nada que encontrar (varias jugadas sanas, sin táctica ni amenaza). Mezclados para que la serie no avise.",
-    "wb.how.strategy": "Tres jugadas que haría una persona: una con un tema calculado (columna abierta, avanzada, peor pieza) y dos que Stockfish valora claramente peor. Es la categoría más floja.",
-    "wb.how.opening": "Posiciones de apertura en las que los jugadores de este tramo suelen perder material.",
+    "wb.how.strategy": "Tres jugadas que podría hacer un jugador de este tramo. La buena es tranquila (ni captura, ni jaque, ni retirada forzada) en una posición en la que pasar no pierde nada; las otras dos son de 8 a 15 puntos peores para Stockfish. El motor no dice por qué: la solución dice solo qué hace la jugada.",
+    "wb.how.opening": (p) => `Posiciones de las diez primeras jugadas de partidas rápidas de Lichess entre jugadores de ${p.gw} en Lichess, en las que quien movía perdió 15 puntos o más de probabilidad de ganar. Valen todas las jugadas a ${p.tol} puntos o menos de la mejor de Stockfish.`,
     "wb.notesBody": [
       "Cada respuesta se ha comprobado con Stockfish antes de llegar aquí. Si vale más de una jugada, valen todas, y la solución dice cuántas.",
       "La dificultad es una hipótesis, no una medida tuya: nos quedamos con posiciones que Maia-3 (un modelo de jugadores de blitz de Lichess de un Elo dado) espera que un jugador de este tramo resuelva entre el 30 % y el 92 % de las veces. Cuando la gente use el cuaderno se podrá calibrar con resultados reales.",
@@ -206,7 +260,7 @@
     "wb.tag.promotion": "coronación", "wb.tag.material": "ganar material", "wb.tag.threat": "parar la amenaza", "wb.tag.trap": "la jugada natural pierde",
     "wb.tag.nothing": "nada que buscar", "wb.tag.open_file": "torre a columna abierta", "wb.tag.outpost": "pieza a una avanzada", "wb.tag.worst_piece": "mejorar la peor pieza",
     "wb.tag.hold": "aguantar las tablas", "wb.tag.convert": "convertir", "wb.tag.pawn_ending": "final de peones", "wb.tag.rook_ending": "final de torres",
-    "wb.tag.minor_ending": "final de piezas menores", "wb.tag.queen_ending": "final de damas",
+    "wb.tag.minor_ending": "final de piezas menores", "wb.tag.queen_ending": "final de damas", "wb.tag.weak_f7": "el punto débil f7 (f2)",
   });
 
   /* ---------- data: index and band files are "loading", "ready" or "error" (wb-data.js) ---------- */
@@ -223,10 +277,23 @@
   const bands = () => (WB.index ? WB.index.bands : []);
   const builtBand = (id) => bands().find((b) => b.id === id && b.built);
   /** The band the player chose on this device. None until they choose: we do not know their rating. */
-  function currentBand() { const saved = F.store.get("wb.band", null); return saved && builtBand(saved) ? saved : null; }
+  function currentBand() {
+    const saved = F.store.get("wb.band", null);
+    if (saved && builtBand(saved)) return saved;
+    // with a study we know the rating: its band, through a declared conversion (src/core/workbook-plan.ts); nothing saved until the player picks
+    const g = studyBand();
+    return g && builtBand(g.id) ? g.id : null;
+  }
+  const plan = () => (!M.empty && M.D && M.D.workbook) || null;
+  const studyBand = () => (plan() && plan().band) || null;
+  const fromStudy = (band) => !F.store.get("wb.band", null) && studyBand() && studyBand().id === band;
+  /** Own-mistake exercise area for a workbook category (train.js). */
+  const OWN = { attack: "tactics", defense: "tactics", mixed: "tactics", endgame: "endgames", opening: "openings", strategy: "strategy" };
   F.wbBand = currentBand;
   F.wbState = state;
   const order = (file) => file.order || Object.keys(file.categories);
+  /** Bands below 1200 (regimes 1 and 2): theme shown before answering, series repeated until mastered (src/core/library.ts). */
+  const lowBand = (band) => +String(band).split("-")[1] <= 1200;
 
   /* ---------- progress: the first attempt is what counts ---------- */
   const key = (it) => "wb." + it.band + "." + it.id;
@@ -301,7 +368,10 @@
     const st = state(band);
     if (st !== "ready") return statePage(st, band);
     const file = WB.bands[band];
-    const cats = order(file).filter((c) => (file.categories[c] || []).length);
+    const P = plan();
+    const has = (c) => (file.categories[c] || []).length;
+    const picks = P ? P.picks.filter((p) => has(p.category)) : [];
+    const cats = [...picks.map((p) => p.category), ...order(file).filter((c) => !picks.some((p) => p.category === c))].filter(has);
     const roman = ["i", "ii", "iii", "iv", "v", "vi"];
     const f = file.filters || {};
     const row = (c, i) => {
@@ -314,10 +384,11 @@
       return `<li class="wb-cat">
         <a class="wb-cat-h" href="#/workbook/${band}/${c}/${nxt.k}"><span class="secno">${roman[i]}.</span><span class="wb-cat-n">${t("wb.cat." + c)}</span></a>
         <div class="wb-cat-b">
-          <p class="wb-one">${t("wb.one." + c)}</p>
+          <p class="wb-one">${t(c === "attack" && band === "600-800" ? "wb.one.attack1" : "wb.one." + c)}</p>
           <details class="wb-how"><summary>${t("wb.why")}</summary><p>${why}</p></details>
-          <div class="wb-series">${Array.from({ length: nS }, (_, s) => `<div class="wb-s"><span class="wb-s-l small muted">${s + 1}</span><span class="dots">${seriesItems(items, s + 1).map((it) => `<a href="#/workbook/${band}/${c}/${it.k}" class="${dotCls(it)}" aria-label="${t("wb.series", { k: s + 1 })} · ${it.k}"></a>`).join("")}</span></div>`).join("")}</div>
+          <div class="wb-series">${Array.from({ length: nS }, (_, s) => `<div class="wb-s"><span class="wb-s-l small muted">${s + 1}</span><span class="dots">${seriesItems(items, s + 1).map((it) => `<a href="#/workbook/${band}/${c}/${it.k}" class="${dotCls(it)}" aria-label="${t("wb.series", { k: s + 1 })} · ${it.k}"></a>`).join("")}</span>${lowBand(band) && masteredSeries(band, c, items, s + 1) ? `<span class="wb-mast small">${t("wb.mastered")}</span>` : ""}</div>`).join("")}</div>
           <div class="wb-cat-f"><a class="btn sm ${done && done < items.length ? "primary" : "ghost"}" href="#/workbook/${band}/${c}/${nxt.k}">${label} <span class="arr">→</span></a>${done ? `<span class="small muted num">${right}/${done} ${t("wb.firstTry")}</span>` : ""}</div>
+          ${ownLink(c)}
         </div>
       </li>`;
     };
@@ -328,8 +399,9 @@
       : waiting > 0 ? `<p class="small muted wb-review-later">${t("wb.reviewLater", { n: waiting, d: WBData.REVIEW_DAYS })}</p>` : "";
     const html = `${topbar()}<div class="page wb">${head}
       ${bandRuler(band)}
+      ${bandNote(band)}
       ${review}
-      <p class="small muted wb-order">${t("wb.order")}</p>
+      ${P ? planBlock(picks) : `<p class="small muted wb-order">${t("wb.order")}</p>`}
       <ol class="wb-cats">${cats.map(row).join("")}</ol>
       <a class="more" href="#/workbook/notes">${t("wb.notes")}</a>
     </div>`;
@@ -339,6 +411,33 @@
       rb && rb.addEventListener("click", () => { F.store.set("wb.revSnap." + band, due.map((x) => x.id)); location.hash = `#/workbook/${band}/review/1`; });
     } });
   });
+
+  /** Where the band comes from when the study chose it, and the band on Lichess's scale for Lichess players. */
+  function bandNote(band) {
+    const g = studyBand(), out = [];
+    if (g && fromStudy(band)) {
+      const tc = g.from.timeClass === "rapid" ? "rapid" : "blitz";
+      out.push(t("wb.fromStudy", { from: t("wb.rating." + g.from.source, { tc, v: g.from.value }), via: t("wb.via." + g.via, { v: g.value, sp: g.spread }) }));
+    }
+    const lich = !M.empty && M.D && M.D.eloScale && M.D.eloScale.shown === "lichess";
+    const w = WB.bands[band] && WB.bands[band].filters && WB.bands[band].filters.gamesWindowLichessRapid;
+    if (lich && w) { const [lo, hi] = String(w).split("-"); out.push(t("wb.lichessScale", { lo, hi })); }
+    return out.length ? `<p class="small muted wb-from">${out.join(" ")}</p>` : "";
+  }
+  /** The fired rules of the study's plan, each with its number and the positions behind it. */
+  function planBlock(picks) {
+    if (!picks.length) return `<p class="small muted wb-order">${t("wb.plan.none")}</p>`;
+    const rows = picks.map((p) => {
+      const pos = (p.evidence || []).map((e, i) => `<a class="link num" href="#/game/${encodeURIComponent(e.gameId)}/${+e.ply}">${i + 1}</a>`).join(" ");
+      return `<li><span class="sc">${t("wb.cat." + p.category)}.</span> ${t("wb.plan.row", { what: t("wb.cls." + p.classId), gap: Math.abs(Math.round(p.gap)), lo: Math.round(-p.ci95[1]), hi: Math.round(-p.ci95[0]), grade: p.grade, n: p.decisions })}${pos ? ` <span class="small muted">${t("wb.plan.pos")}: ${pos}</span>` : ""}</li>`;
+    }).join("");
+    return `<div class="wb-plan"><p class="kicker">${t("wb.plan.h")}</p><ol class="small">${rows}</ol><p class="small faint">${t("wb.plan.rule")}</p></div>`;
+  }
+  function ownLink(c) {
+    if (M.empty || !M.exSets) return "";
+    const area = OWN[c], list = M.exSets[area] || [];
+    return list.length ? `<a class="more small wb-own" href="#/exercises/${area}/1">${t("wb.ownEx", { n: list.length })}</a>` : "";
+  }
 
   /* ---------- notes: where the positions come from (short; the method lives in REPORT.md) ---------- */
   F.route(/^\/workbook\/notes$/, () => {
@@ -380,7 +479,7 @@
     if (k > items.length) return doneCard(band, cat, items, seriesOf(items.length));
     const it = items[k - 1], s = seriesOf(k), base = `#/workbook/${band}/${cat}/`;
     return trainer({
-      band, cat, mode: "first", list: seriesItems(items, s), i: ((k - 1) % SERIES) + 1, title: t("wb.series", { k: s }),
+      band, cat, mode: "first", s, list: seriesItems(items, s), i: ((k - 1) % SERIES) + 1, title: t("wb.series", { k: s }),
       href: (i) => base + ((s - 1) * SERIES + i), doneHref: `${base}done/${s}`,
     }, it);
   });
@@ -396,6 +495,15 @@
     if (!list.length || i > list.length) { location.replace(`#/workbook/${band}/${cat}/done/${s}`); return emptyPage(); }
     const base = `#/workbook/${band}/${cat}/again/${s}/`;
     return trainer({ band, cat, mode: "practice", list, i, title: t("wb.againTitle", { k: s }), href: (j) => base + j, doneHref: `#/workbook/${band}/${cat}/done/${s}` }, list[i - 1]);
+  });
+  // bands below 1200: the whole series again, until it is mastered (the first attempt stays as it was)
+  F.route(new RegExp(`^/workbook/([\\d-]+)/${CATS}/pass/(\\d+)/(\\d+)$`), (band, cat, sStr, iStr) => {
+    const w = ready(band); if (w) return w;
+    const s = +sStr, list = seriesItems(WB.bands[band].categories[cat] || [], s);
+    const i = Math.max(1, +iStr);
+    if (!list.length || i > list.length) { location.replace(`#/workbook/${band}/${cat}/done/${s}`); return emptyPage(); }
+    const base = `#/workbook/${band}/${cat}/pass/${s}/`;
+    return trainer({ band, cat, mode: "pass", s, list, i, title: t("wb.passTitle", { k: s }), href: (j) => base + j, doneHref: `#/workbook/${band}/${cat}/done/${s}` }, list[i - 1]);
   });
   // spaced review: the positions that are due, taken when the review started
   F.route(new RegExp(`^/workbook/([\\d-]+)/review/(\\d+)$`), (band, iStr) => {
@@ -425,9 +533,13 @@
     // only the first pass shows a position as already answered; practice and review start clean
     const st = ctx.mode === "first" ? first(it) : null;
     const nextHref = ctx.i >= list.length ? ctx.doneHref : ctx.href(ctx.i + 1);
+    const t0 = Date.now();
+    const timed = lowBand(band) && (ctx.mode === "pass" || (ctx.mode === "first" && !first(it)));
     const record = (v) => {
+      if (timed && !recorded) WBData.passRecord(F.store, band, cat, ctx.s, it.id, v === "right", (Date.now() - t0) / 1000);
       if (ctx.mode === "first") setFirst(it, v);
-      else if (ctx.mode === "review" && !recorded) { recorded = true; WBData.reviewResult(F.store, band, it.id, v === "right", Date.now()); }
+      else if (ctx.mode === "review" && !recorded) WBData.reviewResult(F.store, band, it.id, v === "right", Date.now());
+      recorded = true;
     };
     let recorded = false;
     const orient = it.fen.split(" ")[1] === "w" ? "white" : "black";
@@ -437,6 +549,7 @@
     const html = `${topbar()}<div class="spread wb-tr"><div class="row"><div class="v">
       <div class="ex-head"><div><p class="kicker"><a class="wb-crumb" href="#/workbook">${t("wb.name")}</a> · ${band.replace("-", "–")} · ${t("wb.cat." + cat)}</p><p class="ex-no">${ctx.title}</p></div><p class="small muted num" style="text-align:right">${ctx.i} / ${list.length}</p></div>
       <p class="prose" style="margin-top:10px"><span class="sc">${prompt(it)}</span></p>
+      ${lowBand(band) && cat !== "mixed" ? themeLine(it) : ""}
       <div class="ex-board" style="margin-top:16px">${dia}</div>
       ${choice ? `<div class="wb-opts" role="group" aria-label="A, B, C">${it.options.map((o, i) => `<button type="button" class="btn ghost" data-opt="${i}"><b>${LETTERS[i]}</b> ${F.san(F.uciSan(it.fen, o))}</button>`).join("")}</div>` : ""}
       <p class="ex-msg" aria-live="polite"><span class="faint">${t("wb.yourTurn")}</span></p>
@@ -446,10 +559,10 @@
       </div>
       <div class="dots grid" style="--cols:${list.length}" aria-label="${esc(ctx.title)}">${list.map((x, j) => `<a href="${ctx.href(j + 1)}" class="${ctx.mode === "first" ? dotCls(x) : ""} ${x === it ? "cur" : ""}" aria-label="${j + 1}">${j + 1}</a>`).join("")}</div>
     </div><div class="r wb-side">
-      <div data-ctx class="wb-ctx">${sourceNote(it)}</div>
+      <div data-ctx class="wb-ctx">${cat === "mixed" && !(st && st !== "wrong") ? "" : sourceNote(it)}</div>
       <section class="back-sol" aria-label="${t("wb.solution")}">
         <div class="bs-lab"><span class="kicker">${t("ex.back")}</span><span class="small faint">${es() ? "del revés" : "upside down"}</span></div>
-        <div class="sol" aria-hidden="true">${backOfBook(it)}</div>
+        <div class="sol" aria-hidden="true"><p class="sol-blank" aria-hidden="true"><span></span><span></span><span></span></p></div>
       </section>
       ${howNote(it)}
     </div></div></div>`;
@@ -461,7 +574,14 @@
         const nextA = root.querySelector("[data-next]");
         let done = false, step = 0, fen = it.fen, tries = 0;
         const say = (cls, h) => { msg.className = "ex-msg " + cls; msg.innerHTML = h; F.swapIn(msg); };
-        const flipUp = () => { sol.classList.add("up"); sol.removeAttribute("aria-hidden"); };
+        // the back of the book is written only once the position is answered or given up: before that
+        // its figures (how many moves hold, each option's win %) would give the answer away
+        const flipUp = () => {
+          if (!sol.dataset.filled) { sol.innerHTML = backOfBook(it); sol.dataset.filled = "1"; }
+          const cx = root.querySelector("[data-ctx]");
+          if (cx && !cx.innerHTML) cx.innerHTML = sourceNote(it);
+          sol.classList.add("up"); sol.removeAttribute("aria-hidden");
+        };
         const optArrows = (draw) => {
           if (!choice) return;
           b.pencil({ seed: it.id, ink: it.options.map((o) => ({ from: o.slice(0, 2), to: o.slice(2, 4), dashed: true })), labels: it.options.map((o, i) => ({ sq: o.slice(2, 4), text: LETTERS[i] })) }, { draw });
@@ -588,7 +708,11 @@
       const kind = (it.tags || []).includes("nothing") ? "nothing" : (it.tags || []).some((x) => x === "threat" || x === "trap") ? "defense" : "attack";
       parts.push(`<p>${t("wb.had." + kind)}</p>`);
     }
-    if (tags.length) parts.push(`<p class="small"><span class="sc">${t("wb.theme")}</span>: ${tags.join(", ")}</p>`);
+    if (it.category === "strategy") {
+      // the engine does not say why a quiet move is best: say only what the move does (computed rules)
+      const does = (it.tags || []).map((x) => (x === "worst_piece" && it.mobility ? t("wb.does.worst_piece", { a: it.mobility[0], b: it.mobility[1] }) : t("wb.does." + x))).filter((x) => typeof x === "string" && !x.startsWith("wb.does."));
+      if (does.length) parts.push(`<p class="small"><span class="sc">${t("wb.does.head")}</span>: ${does.join(" ")}</p>`);
+    } else if (tags.length) parts.push(`<p class="small"><span class="sc">${t("wb.theme")}</span>: ${tags.join(", ")}</p>`);
     if (it.format === "accept" && it.category !== "endgame" && it.legal) parts.push(`<p class="small">${t("wb.accepted", { n: it.accept.length, of: it.legal })}</p>`);
     if (it.category === "endgame" && it.verdict) parts.push(`<p class="small">${t("wb.tb", { verdict: t("wb.tb." + it.verdict), n: it.accept.length, of: it.legal })}</p>`);
     if (it.played && it.refutation && it.refutation.length) {
@@ -603,6 +727,16 @@
     }
     if (it.maia) parts.push(`<p class="small faint">${t("wb.maia", { pct: F.pct(it.maia.pRight), line: it.format === "line" && (it.line || []).length > 1 })}</p>`);
     return parts.join("");
+  }
+
+  /** Low bands: the theme before answering (the textbook idea for classics, the computed tags otherwise). */
+  function themeLine(it) {
+    const s = it.source || {};
+    const names = s.kind === "classic" ? [t("wb.theme." + s.theme)] : (it.tags || []).filter((x) => !/_ending$/.test(x)).map((x) => t("wb.tag." + x)).filter((x) => !x.startsWith("wb."));
+    return names.length ? `<p class="small muted wb-theme"><span class="sc">${t("wb.theme")}</span> ${names.join(", ")}</p>` : "";
+  }
+  function masteredSeries(band, cat, items, s) {
+    return WBData.passResult(F.store, band, cat, s, seriesItems(items, s).map((x) => x.id)).ever;
   }
 
   function sourceNote(it) {
@@ -631,15 +765,24 @@
       ? `<p class="small" style="margin-top:18px"><span class="sc">${t("wb.missed")}</span> ${miss.map((x) => `<a class="link" href="${base}${x.k}">${((x.k - 1) % SERIES) + 1}</a>`).join(", ")}</p>
          <p class="small muted">${t("wb.missedBack", { d: WBData.REVIEW_DAYS })}</p>`
       : "";
+    const low = lowBand(band);
+    const pr = low ? WBData.passResult(F.store, band, cat, s, list.map((x) => x.id)) : null;
+    const mastery = pr && pr.answered === pr.n
+      ? `<p class="prose wb-mastery" style="margin-top:6px">${t("wb.mastery", { fast: pr.fast, n: pr.n, need: pr.need, secs: WBData.MASTERY.seconds, mastered: pr.mastered })}</p>
+         <p class="small muted">${t("wb.masteryRule", { need: pr.need, n: pr.n, secs: WBData.MASTERY.seconds })}</p>`
+      : "";
     const html = `${topbar()}<div class="page wb"><p class="kicker">${t("wb.name")} · ${band.replace("-", "–")} · ${t("wb.cat." + cat)}</p>
-      <div class="done-card"><p class="h2">${t("wb.series", { k: s })}</p><p class="prose" style="margin-top:8px">${t("wb.done", { right, n: list.length })}</p>
+      <div class="done-card"><p class="h2">${t("wb.series", { k: s })}</p><p class="prose" style="margin-top:8px">${t("wb.done", { right, n: list.length })}</p>${mastery}
       <div class="dots grid" style="--cols:${list.length};justify-content:center;margin-top:16px">${list.map((x) => `<a href="${base}${x.k}" class="${dotCls(x)}">${((x.k - 1) % SERIES) + 1}</a>`).join("")}</div>
       ${missRow}</div>
       <div class="btnrow" style="margin-top:22px">
-        ${miss.length ? `<a class="btn ${nextS ? "ghost" : "primary"}" href="${base}again/${s}/1">${t("wb.againGo", { n: miss.length })}</a>` : ""}
-        ${nextS ? `<a class="btn primary" href="${base}${(nextS - 1) * SERIES + 1}">${t("wb.doneNext")} <span class="arr">→</span></a>` : ""}
+        ${low ? `<button type="button" class="btn ${pr && !pr.mastered ? "primary" : "ghost"}" data-repeat>${t("wb.repeat")}</button>` : miss.length ? `<a class="btn ${nextS ? "ghost" : "primary"}" href="${base}again/${s}/1">${t("wb.againGo", { n: miss.length })}</a>` : ""}
+        ${nextS ? `<a class="btn ${low && pr && !pr.mastered ? "ghost" : "primary"}" href="${base}${(nextS - 1) * SERIES + 1}">${t("wb.doneNext")} <span class="arr">→</span></a>` : ""}
         <a class="btn ghost" href="#/workbook">${t("wb.doneBack")}</a></div></div>`;
-    return meta({ html, title: t("wb.series", { k: s }) });
+    return meta({ html, title: t("wb.series", { k: s }), after(root) {
+      const rb = root.querySelector("[data-repeat]");
+      rb && rb.addEventListener("click", () => { WBData.passStart(F.store, band, cat, s); location.hash = `${base}pass/${s}/1`; });
+    } });
   }
 
   function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }

@@ -1255,3 +1255,17 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wb-ruler .lo.ring > svg { left: -16%; top: -30%; width: 132%; height: 160%; }
 @media (max-width: 999px) { .wb-ruler button .lo { margin-left: 5px; } .wb-ruler .hi { padding-left: 5px; } }
 @media (max-width: 999px) { .wb-ruler .lo.ring > svg { left: -7%; width: 114%; } }
+
+/* workbook: back of the book before answering (blank lines, nothing to read), theme line (bands below 1200), mastery */
+.sol .sol-blank { display: grid; gap: 10px; margin: 2px 0; }
+.sol .sol-blank span { display: block; height: 1px; background: var(--rule, currentColor); opacity: .35; }
+.sol .sol-blank span:nth-child(2) { width: 82%; }
+.sol .sol-blank span:nth-child(3) { width: 64%; }
+.wb-theme { margin-top: 4px; }
+.wb-mast { margin-left: 10px; color: var(--red); font-style: italic; }
+.wb-mastery em { font-style: normal; color: var(--red); }
+.wb-from { margin-top: 6px; }
+.wb-plan { margin-top: 22px; border-top: 1px solid var(--rule); padding-top: 12px; }
+.wb-plan ol { margin: 8px 0 6px; padding-left: 1.2em; display: grid; gap: 6px; }
+.wb-plan a.num { margin-right: 4px; }
+.wb-own { display: inline-block; margin-top: 6px; }
