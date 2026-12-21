@@ -1264,11 +1264,12 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wb-theme { margin-top: 4px; }
 .wb-mast { margin-left: 10px; color: var(--red); font-style: italic; }
 .wb-mastery em { font-style: normal; color: var(--red); }
-.wb-from { margin-top: 6px; }
-.wb-plan { margin-top: 22px; border-top: 1px solid var(--rule); padding-top: 12px; }
-.wb-plan ol { margin: 8px 0 6px; padding-left: 1.2em; display: grid; gap: 6px; }
-.wb-plan a.num { margin-right: 4px; }
+.wb-from, .wb-skip { margin: 4px 0 0; }
+.wb-skip { margin-top: 18px; }
+.wb-skip ul { margin: 6px 0 0; padding-left: 1.1em; display: grid; gap: 4px; max-width: 60ch; }
 .wb-own { display: inline-block; margin-top: 6px; }
-.wb-plan .wb-basis { font-style: italic; color: var(--red); }
-.wb-plan .wb-skip-h { margin-top: 10px; }
-.wb-plan .wb-skip { padding-left: 1.1em; margin: 4px 0 0; }
+/* recommended category: a red-pencil mark on the heading, one line of evidence under it */
+.wb-here { font-family: var(--hand, inherit); font-style: italic; font-size: .62em; color: var(--red); border-bottom: 1.5px solid var(--red); line-height: 1.1; white-space: nowrap; align-self: center; }
+.wb-rec { margin: 2px 0 4px; color: var(--ink-2); }
+.wb-rec .wb-basis { font-style: italic; color: var(--red); }
+.wb-rec a.num { margin-right: 3px; }

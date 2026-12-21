@@ -91,17 +91,27 @@
     "wb.via.chesscom_rapid": () => "",
     "wb.rating.chesscom": (p) => `Chess.com ${p.tc} ${p.v}`, "wb.rating.lichess": (p) => `Lichess ${p.tc} ${p.v}`,
     "wb.lichessScale": (p) => `On Lichess rapid this band is about ${p.lo}–${p.hi}.`,
-    "wb.plan.h": "From your study, start with",
-    "wb.plan.none": "Your study’s recommendations point to no category of the workbook: the band’s order stays.",
-    "wb.plan.src": "From the study’s recommendations, in their order.",
-    "wb.plan.pos": "Positions",
+    "wb.studySoon": (p) => `Your band, ${p.b} (${p.est}), is not ready yet. Pick another one meanwhile.`,
+    "wb.ledeStudy": "A few positions per band, each one checked by an engine. Your study marks where to start.",
+    "wb.est": (p) => `estimated from your ${p.r}`,
+    "wb.whyBand": "Why this band?",
+    "wb.here": "start here", "wb.then": "then",
+    "wb.plan.none": "Your study doesn’t change the band’s order.",
+    "wb.plan.src": "It comes from your study’s recommendations, in their order.",
+    "wb.plan.pos": "positions",
+    "wb.plan.nums": "Numbers",
+    "wb.plan.short": (p) => `${p.n} times in ${p.g} of ${p.N} games`,
+    "wb.plan.shortGap": (p) => `your opponents get ${p.gap} Elo on you`,
+    "wb.basisShort.confirmed_vs_opponents": "Confirmed against your opponents",
+    "wb.basisShort.suggestive_vs_opponents": "Suggestive against your opponents",
+    "wb.basisShort.level_typical": "Typical of your level",
     "wb.basis.confirmed_vs_opponents": "Confirmed against your opponents",
     "wb.basis.suggestive_vs_opponents": "Suggestive against your opponents",
     "wb.basis.level_typical": "Typical of your level (not a comparison with your opponents)",
     "wb.plan.gap": (p) => `Your opponents get ${p.gap} Elo on you (${p.lo} to ${p.hi}), grade ${p.grade}${p.d ? `, detectable ${p.d}` : ""}.`,
     "wb.plan.count": (p) => `${p.n} times in ${p.g} of ${p.N} games, ${p.w} win % lost per game.`,
     "wb.plan.level": (p) => `Most Lichess blitz players of your Elo would have avoided ${p.b} of ${p.s} (Maia-3, a population).`,
-    "wb.plan.skipH": "Not moved up",
+    "wb.plan.skipH": (p) => `What your study can’t support (${p.n})`,
     "wb.skip.repertoire": (p) => `${p.what}: in this band there is no safe opening; <a class="link" href="#/preface#rec${p.rank}">fix your repertoire</a>.`,
     "wb.skip.no_spread": (p) => `${p.what}${p.gap ? ` (${p.gap} Elo behind your opponents, grade ${p.grade})` : ""}: across players this gap is mostly noise, so it is not a personal recommendation.`,
     "wb.skip.not_personal": (p) => `${p.what}: typical of your level, not shown to be yours.`,
@@ -227,17 +237,27 @@
     "wb.via.chesscom_rapid": () => "",
     "wb.rating.chesscom": (p) => `${p.tc} de Chess.com ${p.v}`, "wb.rating.lichess": (p) => `${p.tc} de Lichess ${p.v}`,
     "wb.lichessScale": (p) => `En rapid de Lichess este tramo es más o menos ${p.lo}–${p.hi}.`,
-    "wb.plan.h": "Por tu estudio, empieza por",
-    "wb.plan.none": "Las recomendaciones de tu estudio no apuntan a ninguna categoría del cuaderno: queda el orden del tramo.",
-    "wb.plan.src": "Sale de las recomendaciones del estudio, en su orden.",
-    "wb.plan.pos": "Posiciones",
+    "wb.studySoon": (p) => `Tu tramo, ${p.b} (${p.est}), aún no está listo. Mientras tanto, elige otro.`,
+    "wb.ledeStudy": "Pocas posiciones por tramo, cada una comprobada con el motor. Tu estudio marca por dónde empezar.",
+    "wb.est": (p) => `estimado desde tu ${p.r}`,
+    "wb.whyBand": "¿Por qué este tramo?",
+    "wb.here": "empieza aquí", "wb.then": "después",
+    "wb.plan.none": "Tu estudio no cambia el orden del tramo.",
+    "wb.plan.src": "Sale de las recomendaciones de tu estudio, en su orden.",
+    "wb.plan.pos": "posiciones",
+    "wb.plan.nums": "Cifras",
+    "wb.plan.short": (p) => `${p.n} veces en ${p.g} de ${p.N} partidas`,
+    "wb.plan.shortGap": (p) => `tus rivales te sacan ${p.gap} Elo`,
+    "wb.basisShort.confirmed_vs_opponents": "Confirmado frente a tus rivales",
+    "wb.basisShort.suggestive_vs_opponents": "Indicio frente a tus rivales",
+    "wb.basisShort.level_typical": "Típico de tu nivel",
     "wb.basis.confirmed_vs_opponents": "Confirmado frente a tus rivales",
     "wb.basis.suggestive_vs_opponents": "Indicio frente a tus rivales",
     "wb.basis.level_typical": "Típico de tu nivel (no compara con tus rivales)",
     "wb.plan.gap": (p) => `Tus rivales te sacan ${p.gap} Elo (de ${p.lo} a ${p.hi}), nota ${p.grade}${p.d ? `, detectable ${p.d}` : ""}.`,
     "wb.plan.count": (p) => `${p.n} veces en ${p.g} de ${p.N} partidas, ${p.w} % de victoria perdido por partida.`,
     "wb.plan.level": (p) => `La mayoría de jugadores de blitz de Lichess de tu Elo habría evitado ${p.b} de ${p.s} (Maia-3, una población).`,
-    "wb.plan.skipH": "No se adelanta",
+    "wb.plan.skipH": (p) => `Lo que tu estudio no permite afirmar (${p.n})`,
     "wb.skip.repertoire": (p) => `${p.what}: en este tramo no hay apertura segura; <a class="link" href="#/preface#rec${p.rank}">arregla tu repertorio</a>.`,
     "wb.skip.no_spread": (p) => `${p.what}${p.gap ? ` (tus rivales te sacan ${p.gap} Elo, nota ${p.grade})` : ""}: entre jugadores esta diferencia es casi todo ruido, así que no es una recomendación personal.`,
     "wb.skip.not_personal": (p) => `${p.what}: típico de tu nivel, no demostrado como tuyo.`,
@@ -354,7 +374,7 @@
       }).join("")}
       <span class="hi">${all.length ? all[all.length - 1].hi : ""}</span>
     </div>
-    <p class="wb-scale small muted">${cur ? `<span class="sc">${t("wb.band")}</span> ${cur.replace("-", "–")} · ${t("wb.scale")}` : t("wb.scaleOnly")}</p>`;
+    <p class="wb-scale small muted">${cur ? `<span class="sc">${t("wb.band")}</span> ${cur.replace("-", "–")} · ${opts.scale || t("wb.scale")}` : t("wb.scaleOnly")}</p>`;
   }
   /** Clicks and arrow keys on a ruler; `go` runs after a band is chosen. */
   function rulerEvents(root, go) {
@@ -377,9 +397,9 @@
     const ix = state(null);
     if (ix !== "ready") return statePage(ix, null);
     const band = currentBand();
-    const head = `<p class="kicker">${t("wb.name")}</p><h1 class="title">${t("wb.title")}</h1><p class="lede">${t("wb.lede")}</p>`;
+    const head = `<p class="kicker">${t("wb.name")}</p><h1 class="title">${t("wb.title")}</h1><p class="lede">${t(plan() && (plan().picks.length || plan().skipped.length) ? "wb.ledeStudy" : "wb.lede")}</p>`;
     if (!band) {
-      return meta({ html: `${topbar()}<div class="page wb">${head}<p class="wb-ask">${t("wb.ask")}</p>${bandRuler(null)}<a class="more" href="#/workbook/notes">${t("wb.notes")}</a></div>`, title: t("wb.title"), after: (root) => rulerEvents(root) });
+      return meta({ html: `${topbar()}<div class="page wb">${head}<p class="wb-ask">${studyBand() && !F.store.get("wb.band", null) ? t("wb.studySoon", { b: studyBand().id.replace("-", "–"), est: t("wb.est", { r: t("wb.rating." + studyBand().from.source, { tc: studyBand().from.timeClass === "rapid" ? "rapid" : "blitz", v: studyBand().from.value }) }) }) : t("wb.ask")}</p>${bandRuler(null)}<a class="more" href="#/workbook/notes">${t("wb.notes")}</a></div>`, title: t("wb.title"), after: (root) => rulerEvents(root) });
     }
     const st = state(band);
     if (st !== "ready") return statePage(st, band);
@@ -392,14 +412,16 @@
     const f = file.filters || {};
     const row = (c, i) => {
       const items = file.categories[c];
+      const pk = picks.find((p) => p.category === c), pi = picks.indexOf(pk);
       const nS = Math.ceil(items.length / SERIES);
       const done = items.filter(first).length, right = items.filter((it) => first(it) === "right").length;
       const nxt = nextTodo(items);
       const label = !done ? t("wb.start") : done === items.length ? t("wb.again") : t("wb.continue");
       const why = t("wb.how." + c, { pw: (f.puzzleWindow || "").replace("-", "–"), gw: (f.gamesWindowLichessRapid || "").replace("-", "–"), tol: f.acceptTolerance });
       return `<li class="wb-cat">
-        <a class="wb-cat-h" href="#/workbook/${band}/${c}/${nxt.k}"><span class="secno">${roman[i]}.</span><span class="wb-cat-n">${t("wb.cat." + c)}</span></a>
+        <a class="wb-cat-h" href="#/workbook/${band}/${c}/${nxt.k}"><span class="secno">${roman[i]}.</span><span class="wb-cat-n">${t("wb.cat." + c)}</span>${pk ? `<span class="wb-here">${t(pi === 0 ? "wb.here" : "wb.then")}</span>` : ""}</a>
         <div class="wb-cat-b">
+          ${pk ? recLine(pk) : ""}
           <p class="wb-one">${t(c === "attack" && band === "600-800" ? "wb.one.attack1" : "wb.one." + c)}</p>
           <details class="wb-how"><summary>${t("wb.why")}</summary><p>${why}</p></details>
           <div class="wb-series">${Array.from({ length: nS }, (_, s) => `<div class="wb-s"><span class="wb-s-l small muted">${s + 1}</span><span class="dots">${seriesItems(items, s + 1).map((it) => `<a href="#/workbook/${band}/${c}/${it.k}" class="${dotCls(it)}" aria-label="${t("wb.series", { k: s + 1 })} · ${it.k}"></a>`).join("")}</span>${lowBand(band) && masteredSeries(band, c, items, s + 1) ? `<span class="wb-mast small">${t("wb.mastered")}</span>` : ""}</div>`).join("")}</div>
@@ -414,11 +436,12 @@
       ? `<div class="wb-review"><p><span class="sc">${t("wb.review")}</span> ${t("wb.reviewDue", { n: due.length })}</p><button type="button" class="btn sm primary" data-review>${t("wb.reviewGo")} <span class="arr">→</span></button></div>`
       : waiting > 0 ? `<p class="small muted wb-review-later">${t("wb.reviewLater", { n: waiting, d: WBData.REVIEW_DAYS })}</p>` : "";
     const html = `${topbar()}<div class="page wb">${head}
-      ${bandRuler(band)}
+      ${bandRuler(band, { scale: bandScale(band) })}
       ${bandNote(band)}
       ${review}
-      ${P ? planBlock(picks, P) : `<p class="small muted wb-order">${t("wb.order")}</p>`}
+      ${P && !picks.length ? `<p class="small muted wb-order">${t("wb.plan.none")}</p>` : !P ? `<p class="small muted wb-order">${t("wb.order")}</p>` : ""}
       <ol class="wb-cats">${cats.map(row).join("")}</ol>
+      ${P ? skipBlock(P, picks) : ""}
       <a class="more" href="#/workbook/notes">${t("wb.notes")}</a>
     </div>`;
     return meta({ html, title: t("wb.title"), after(root) {
@@ -428,7 +451,14 @@
     } });
   });
 
-  /** Where the band comes from when the study chose it, and the band on Lichess's scale for Lichess players. */
+  /** The band line's tail when the study chose the band: the rating it was estimated from. */
+  function bandScale(band) {
+    const g = studyBand();
+    if (!g || !fromStudy(band)) return "";
+    const tc = g.from.timeClass === "rapid" ? "rapid" : "blitz";
+    return t("wb.est", { r: t("wb.rating." + g.from.source, { tc, v: g.from.value }) });
+  }
+  /** Why the band: the conversion and its spread, and the band on Lichess's scale for Lichess players; folded. */
   function bandNote(band) {
     const g = studyBand(), out = [];
     if (g && fromStudy(band)) {
@@ -438,30 +468,36 @@
     const lich = !M.empty && M.D && M.D.eloScale && M.D.eloScale.shown === "lichess";
     const w = WB.bands[band] && WB.bands[band].filters && WB.bands[band].filters.gamesWindowLichessRapid;
     if (lich && w) { const [lo, hi] = String(w).split("-"); out.push(t("wb.lichessScale", { lo, hi })); }
-    return out.length ? `<p class="small muted wb-from">${out.join(" ")}</p>` : "";
+    return out.length ? `<details class="wb-how wb-from"><summary>${t("wb.whyBand")}</summary><p class="small muted">${out.join(" ")}</p></details>` : "";
   }
-  /** The study's recommendations mapped to categories (src/core/workbook-plan.ts), each with its basis, numbers and positions; then what was not moved up and why. */
-  function planBlock(picks, P) {
-    const fById = (id) => (M.D.findings || []).find((f) => f.id === id);
-    const what = (s) => { const f = s.findingId && fById(s.findingId); return f ? F.findingTitle(f) : s.classId ? t("wb.cls." + s.classId) : ""; };
-    const rows = picks.map((p) => {
-      const nums = p.gap !== undefined
-        ? t("wb.plan.gap", { gap: Math.abs(Math.round(p.gap)), lo: Math.round(-p.ci95[1]), hi: Math.round(-p.ci95[0]), grade: p.grade, d: p.detectableGap && Math.round(p.detectableGap) })
-        : t("wb.plan.count", { n: p.occurrences, g: p.games, N: p.gamesAnalysed, w: (+p.impact).toLocaleString(F.state.lang) });
-      const lvl = p.basis === "level_typical" && p.level && p.level.inScope ? " " + t("wb.plan.level", { b: p.level.belowLevel, s: p.level.inScope }) : "";
-      const pos = (p.positions || []).map((e, i) => `<a class="link num" href="#/game/${encodeURIComponent(e.gameId)}/${+e.ply}">${i + 1}</a>`).join(" ");
-      return `<li><span class="sc">${t("wb.cat." + p.category)}.</span> ${what(p)}. ${p.basis ? `<em class="wb-basis">${t("wb.basis." + p.basis)}.</em> ` : ""}${nums}${lvl}${pos ? ` <span class="small muted">${t("wb.plan.pos")}: ${pos}</span>` : ""}</li>`;
-    }).join("");
-    const skips = (P.skipped || []).filter((s) => s.reason === "repertoire" || s.reason === "not_personal" || (s.reason === "no_spread" && (s.classId === "phase:endgame" || s.classId === "demand:forcing")));
+  const findingOf = (id) => id && (M.D.findings || []).find((f) => f.id === id);
+  const whatOf = (s) => { const f = findingOf(s.findingId); return f ? F.findingTitle(f) : s.classId ? t("wb.cls." + s.classId) : ""; };
+  /** A recommended category's row: the basis, one line of evidence and its positions; the other numbers folded. */
+  function recLine(p) {
+    const short = p.gap !== undefined ? t("wb.plan.shortGap", { gap: Math.abs(Math.round(p.gap)) }) : t("wb.plan.short", { n: p.occurrences, g: p.games, N: p.gamesAnalysed });
+    const pos = (p.positions || []).map((e, i) => `<a class="link num" href="#/game/${encodeURIComponent(e.gameId)}/${+e.ply}">${i + 1}</a>`).join(" ");
+    const nums = [whatOf(p) + "."];
+    if (p.basis) nums.push(t("wb.basis." + p.basis) + ".");
+    nums.push(p.gap !== undefined
+      ? t("wb.plan.gap", { gap: Math.abs(Math.round(p.gap)), lo: Math.round(-p.ci95[1]), hi: Math.round(-p.ci95[0]), grade: p.grade, d: p.detectableGap && Math.round(p.detectableGap) })
+      : t("wb.plan.count", { n: p.occurrences, g: p.games, N: p.gamesAnalysed, w: (+p.impact).toLocaleString(F.state.lang) }));
+    if (p.basis === "level_typical" && p.level && p.level.inScope) nums.push(t("wb.plan.level", { b: p.level.belowLevel, s: p.level.inScope }));
+    nums.push(t("wb.plan.src"));
+    return `<p class="wb-rec small">${p.basis ? `<em class="wb-basis">${t("wb.basisShort." + p.basis)}</em> · ` : ""}${short}${pos ? ` · <span class="muted">${t("wb.plan.pos")}</span> ${pos}` : ""}</p>
+          <details class="wb-how"><summary>${t("wb.plan.nums")}</summary><p>${nums.join(" ")}</p></details>`;
+  }
+  /** What the study could not support (no spread, level-typical only, opening outside the band), folded under one line. */
+  function skipBlock(P, picks) {
     const seen = new Set();
-    const skipRows = skips.map((s) => {
-      const w = what(s);
-      if (!w || seen.has(s.reason + w)) return "";
-      seen.add(s.reason + w);
-      return `<li>${t("wb.skip." + s.reason, { what: w, rank: s.rank, gap: s.gap !== undefined && Math.abs(Math.round(s.gap)), grade: s.grade })}</li>`;
-    }).join("");
-    const head = picks.length ? `<p class="kicker">${t("wb.plan.h")}</p><ol class="small">${rows}</ol><p class="small faint">${t("wb.plan.src")}</p>` : `<p class="small muted wb-order">${t("wb.plan.none")}</p>`;
-    return `<div class="wb-plan">${head}${skipRows ? `<p class="small muted wb-skip-h">${t("wb.plan.skipH")}</p><ul class="small faint wb-skip">${skipRows}</ul>` : ""}</div>`;
+    const rows = (P.skipped || [])
+      .filter((s) => s.reason === "repertoire" || s.reason === "not_personal" || (s.reason === "no_spread" && (s.classId === "phase:endgame" || s.classId === "demand:forcing")))
+      .map((s) => {
+        const w = whatOf(s);
+        if (!w || seen.has(s.reason + w)) return "";
+        seen.add(s.reason + w);
+        return `<li>${t("wb.skip." + s.reason, { what: w, rank: s.rank, gap: s.gap !== undefined && Math.abs(Math.round(s.gap)), grade: s.grade })}</li>`;
+      }).filter(Boolean);
+    return rows.length ? `<details class="wb-how wb-skip"><summary>${t("wb.plan.skipH", { n: rows.length })}</summary><ul class="small muted">${rows.join("")}</ul></details>` : "";
   }
   function ownLink(c) {
     if (M.empty || !M.exSets) return "";
