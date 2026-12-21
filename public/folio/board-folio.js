@@ -243,6 +243,7 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       for (const sq of spec.rings || []) { this._ring(g, sq, R, t); t += 260; }
       for (const a of spec.pencil || []) { this._pencilArrow(g, a.from, a.to, R, t); t += 300; }
       if (spec.glyph) this._glyph(g, spec.glyph.sq, spec.glyph.text, t);
+      for (const l of spec.labels || []) this._glyph(g, l.sq, l.text, t, true);
       if (draw) { void g.getBoundingClientRect(); g.classList.add("draw"); }
       return this;
     }
@@ -315,7 +316,7 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       poly.style.cssText = `fill:${color};stroke:none;opacity:${oOver || (dashed ? 0.55 : 0.82)};--dl:${delay + 260}ms`;
       g.appendChild(poly);
     }
-    _glyph(g, sq, text, delay) {
+    _glyph(g, sq, text, delay, ink) {
       const [x, y] = this.xy(sq);
       const cx = x * 100 + 86, cy = y * 100 + 14;
       const gg = document.createElementNS(NS, "g");
@@ -323,7 +324,7 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       gg.style.cssText = `--dl:${delay}ms`;
       const c = document.createElementNS(NS, "circle");
       c.setAttribute("cx", Math.min(cx, 776)); c.setAttribute("cy", Math.max(cy, 24)); c.setAttribute("r", 23);
-      c.style.cssText = "fill:var(--pen-red);stroke:var(--paper);stroke-width:4";
+      c.style.cssText = `fill:${ink ? "var(--ink)" : "var(--pen-red)"};stroke:var(--paper);stroke-width:4`;
       const tx = document.createElementNS(NS, "text");
       tx.setAttribute("x", Math.min(cx, 776)); tx.setAttribute("y", Math.max(cy, 24) + 8.5);
       tx.setAttribute("text-anchor", "middle");

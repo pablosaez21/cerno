@@ -1,0 +1,147 @@
+// The workbook's interface scripts that hold rules (public/folio/wb-judge.js, wb-data.js), run in
+// Node: the move judge must agree with judgeMove() on every built position, a band file that fails
+// to load is an error state (never a crash), and missed positions come back on a fixed interval.
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { describe, expect, it } from "vitest";
+import { fenOf, playLine, positionFromFen, toStdUci } from "../chess";
+import { fenKey, isMateAfter, judgeMove, replyTo, type LibraryBandFile, type LibraryItem } from "../library";
+
+const ROOT = path.join(__dirname, "../../..");
+function load<T>(file: string, name: string): T {
+  const ctx: Record<string, unknown> = {};
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio", file), "utf8"), ctx);
+  return ctx[name] as T;
+}
+type Judge = { judge: (it: LibraryItem, uci: string, step: number, fen: string, isMate: (f: string, u: string) => boolean) => string; reply: (it: LibraryItem, uci: string, step: number, fen: string) => string | undefined };
+const UI = load<Judge>("wb-judge.js", "WBJudge");
+
+function legal(fen: string): string[] {
+  const pos = positionFromFen(fen);
+  const out: string[] = [];
+  for (const [from, ds] of pos.allDests()) for (const to of ds) {
+    const promo = pos.board.get(from)?.role === "pawn" && (to >> 3 === 7 || to >> 3 === 0);
+    for (const p of promo ? (["queen", "knight"] as const) : [undefined]) out.push(toStdUci(pos, { from, to, promotion: p }));
+  }
+  return out;
+}
+/** Every legal move at every decision of an item, judged by both. */
+function compare(it: LibraryItem): number {
+  let n = 0;
+  const at = (fen: string, step: number) => {
+    for (const u of legal(fen)) {
+      const core = judgeMove(it, u, step, fen);
+      expect(UI.judge(it, u, step, fen, isMateAfter), `${it.id} ${u} step ${step}`).toBe(core);
+      if (core === "continue") expect(UI.reply(it, u, step, fen)).toBe(replyTo(it, u, step, fen));
+      n++;
+    }
+  };
+  if (it.format === "line") {
+    for (let s = 0; s * 2 < (it.line ?? []).length; s++) at(fenOf(playLine(it.fen, (it.line ?? []).slice(0, s * 2)).positions.at(-1)!), s);
+  } else if (it.tree) {
+    for (const k of Object.keys(it.tree)) at(`${k} 0 1`, 0);
+  } else at(it.fen, 0);
+  return n;
+}
+
+describe("wb-judge.js mirrors judgeMove()", () => {
+  it("on hand-made items of every format and verdict", () => {
+    const base = { id: "x", category: "defense" as const, tags: [], show: [], source: { kind: "classic" as const, theme: "t" } };
+    const fen = "4k3/8/8/8/8/8/4P3/R3K3 w - - 0 1";
+    const items: LibraryItem[] = [
+      { ...base, fen, format: "accept", accept: ["a1a8"], near: ["a1a7"] },
+      { ...base, fen, format: "accept", accept: ["a1a8"] },
+      { ...base, fen, format: "choice", options: ["a1a8", "a1a7", "e2e4"], answer: "a1a8" },
+      { ...base, fen: "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", format: "line", line: ["a1a8"] },
+      { ...base, fen: "k7/8/1K6/8/8/8/8/7R w - - 0 1", format: "line", line: ["h1h7", "a8b8", "h7h8"] },
+      { ...base, category: "endgame", fen: "8/8/8/3k4/8/2K5/3P4/8 w - - 0 1", format: "accept", accept: ["c3d3"], tree: {
+        [fenKey("8/8/8/3k4/8/2K5/3P4/8 w - - 0 1")]: { ok: ["c3d3"], reply: { c3d3: "d5c5" } },
+        [fenKey("8/8/8/2k5/8/3K4/3P4/8 w - - 2 2")]: { ok: ["d3e4"] },
+      } },
+    ];
+    const seen = new Set<string>();
+    for (const it of items) {
+      compare(it);
+      for (const u of legal(it.format === "accept" && it.tree ? it.fen : it.fen)) seen.add(judgeMove(it, u, 0, it.fen));
+    }
+    for (const v of ["right", "continue", "near", "loses", "wrong", "off"]) expect(seen, v).toContain(v);
+  });
+
+  const DIR = path.join(ROOT, "public/folio/library");
+  for (const f of fs.existsSync(DIR) ? fs.readdirSync(DIR).filter((x) => /^\d+-\d+\.json$/.test(x)) : []) {
+    it(`on every position of ${f}`, () => {
+      const data = JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")) as LibraryBandFile;
+      let n = 0;
+      for (const items of Object.values(data.categories)) for (const it of items!) n += compare(it);
+      expect(n).toBeGreaterThan(0);
+    });
+  }
+});
+
+type Loader = { index: (cb?: () => void) => string; band: (id: string, cb?: () => void) => string; retry: (id?: string) => void; S: { bands: Record<string, unknown> } };
+type Data = {
+  createLoader: (f: (url: string) => Promise<unknown>) => Loader;
+  scheduleMiss: (s: Store, band: string, id: string, now: number) => void;
+  reviewResult: (s: Store, band: string, id: string, ok: boolean, now: number) => void;
+  due: (s: Store, file: unknown, now: number) => { id: string }[];
+  pending: (s: Store, file: unknown) => number;
+  REVIEW_DAYS: number; REVIEW_DONE: number; DAY: number;
+};
+type Store = { get: (k: string, d: unknown) => unknown; set: (k: string, v: unknown) => void };
+const D = load<Data>("wb-data.js", "WBData");
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+describe("wb-data.js loading", () => {
+  it("a band file that fails to load is an error, and can be retried", async () => {
+    let fail = true;
+    const L = D.createLoader(async (url) => {
+      if (url === "index.json") return { bands: [] };
+      if (fail) throw new Error("HTTP 404");
+      return { band: "1200-1400", categories: { attack: [{ id: "a" }] } };
+    });
+    expect(L.index()).toBe("loading");
+    await settle();
+    expect(L.index()).toBe("ready");
+    expect(L.band("1200-1400")).toBe("loading");
+    await settle();
+    expect(L.band("1200-1400")).toBe("error");
+    expect(L.band("1200-1400")).toBe("error"); // stays an error: no half-loaded state
+    fail = false;
+    L.retry("1200-1400");
+    expect(L.band("1200-1400")).toBe("loading");
+    await settle();
+    expect(L.band("1200-1400")).toBe("ready");
+  });
+  it("a file that is not a band file is an error too", async () => {
+    const L = D.createLoader(async () => ({ nope: true }));
+    L.band("x");
+    await settle();
+    expect(L.band("x")).toBe("error");
+  });
+});
+
+describe("wb-data.js review", () => {
+  const mem = (): Store => { const m = new Map<string, unknown>(); return { get: (k, d) => (m.has(k) ? m.get(k) : d), set: (k, v) => void m.set(k, v) }; };
+  const file = { band: "b", categories: { attack: [{ id: "p1" }, { id: "p2" }], endgame: [{ id: "e1" }] } };
+  it("a miss comes back after the interval, and leaves after two right answers in a row", () => {
+    const s = mem(), t0 = 1_000_000, DAY = D.DAY;
+    D.scheduleMiss(s, "b", "p2", t0);
+    expect(D.due(s, file, t0 + (D.REVIEW_DAYS * DAY) - 1)).toEqual([]);
+    expect(D.due(s, file, t0 + D.REVIEW_DAYS * DAY).map((x) => x.id)).toEqual(["p2"]);
+    const t1 = t0 + D.REVIEW_DAYS * DAY;
+    D.reviewResult(s, "b", "p2", false, t1);
+    expect(D.due(s, file, t1 + D.REVIEW_DAYS * DAY).map((x) => x.id)).toEqual(["p2"]); // same interval again
+    D.reviewResult(s, "b", "p2", true, t1 + D.REVIEW_DAYS * DAY);
+    expect(D.pending(s, file)).toBe(1);
+    D.reviewResult(s, "b", "p2", true, t1 + 2 * D.REVIEW_DAYS * DAY);
+    expect(D.REVIEW_DONE).toBe(2);
+    expect(D.pending(s, file)).toBe(0);
+  });
+  it("a second miss of the same position does not push it back", () => {
+    const s = mem();
+    D.scheduleMiss(s, "b", "e1", 0);
+    D.scheduleMiss(s, "b", "e1", 5 * D.DAY);
+    expect(D.due(s, file, D.REVIEW_DAYS * D.DAY).map((x) => x.id)).toEqual(["e1"]);
+  });
+});

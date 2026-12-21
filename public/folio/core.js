@@ -204,7 +204,7 @@
   F.render = () => {
     const path = decodeURIComponent((location.hash || "#/").slice(1)) || "/";
     // Without a saved analysis only the cover, the wait and the settings exist.
-    if (M.empty && !/^\/(?:$|cover|analysing|settings)/.test(path)) { F.go("#/"); return; }
+    if (M.empty && !/^\/(?:$|cover|analysing|settings|workbook)/.test(path)) { F.go("#/"); return; }
     F.cleanups.splice(0).forEach((fn) => { try { fn(); } catch (e) {} });
     F.boards.forEach((b) => b.destroy && b.stopLine && b.stopLine());
     F.boards = [];
@@ -220,7 +220,7 @@
     const prev = F._lastPath;
     const samePage = prev === path;
     // a step inside one set (next exercise, appendix filter, another game) is not a new page: no entrance stagger
-    const fam = (x) => { const m = /^\/(exercises|train|appendix|game|position)\b/.exec(x || ""); return m && m[1]; };
+    const fam = (x) => { const m = /^\/(exercises|train|appendix|game|position|workbook\/[\d-]+\/\w+)\b/.exec(x || ""); return m && m[1]; };
     const step = !samePage && prev != null && fam(prev) && fam(prev) === fam(path);
     const keep = samePage || F._keepScroll;
     F._keepScroll = false;
@@ -265,6 +265,7 @@
   const DOCK = [
     ["contents", "#/contents", "§"],
     ["exercises", "#/exercises", "fgN"],
+    ["workbook", "#/workbook", "¶"],
     ["games", "#/appendix", "½"],
     ["settings", "#/settings", "Aa"],
   ];
@@ -275,7 +276,7 @@
     document.title = (meta.title ? meta.title.replace(/<[^>]+>/g, "") + " · " : "") + "Cerno";
     // running head (mobile)
     const rh = document.getElementById("runhead");
-    rh.innerHTML = `${meta.hideWm ? "<span></span>" : `<a class="wm" href="#/contents">${F.mark()}Cerno</a>`}<div class="where">${meta.where ? `<span class="sep">/</span>${meta.where}` : ""}</div>${F.exportBtn ? F.exportBtn("xbtn") : ""}${F.langSwitch()}${F.themeBtn()}`;
+    rh.innerHTML = `${meta.hideWm ? "<span></span>" : `<a class="wm" href="${M.empty ? "#/" : "#/contents"}">${F.mark()}Cerno</a>`}<div class="where">${meta.where ? `<span class="sep">/</span>${meta.where}` : ""}</div>${F.exportBtn ? F.exportBtn("xbtn") : ""}${F.langSwitch()}${F.themeBtn()}`;
     // dock
     const dock = document.getElementById("dock");
     const di = DOCK.findIndex(([k]) => k === meta.nav), dFrom = F._dockIdx != null && F._dockIdx >= 0 ? F._dockIdx : di;
@@ -297,6 +298,7 @@
       ...(M.sections.profile ? [["#/level", "N", F.t("lv.title"), "level"]] : []),
       ["#/clock", "I", F.t("interlude") + ": " + F.t("clk.title").toLowerCase(), "clock"],
       ["#/exercises", "", F.t("nav.exercises"), "exercises", true],
+      ["#/workbook", "", F.t("nav.workbook"), "workbook"],
       ["#/appendix", "A", F.t("toc.appA", { n: M.N }), "games"],
       ["#/method", "B", F.t("toc.appB"), "method"],
     ];

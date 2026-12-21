@@ -32,6 +32,12 @@
   /* =============== Cover / entry =============== */
   F.route(/^\/?$/, () => cover());
   F.route(/^\/cover\/?(error|down)?$/, (e) => cover(e));
+  /* The second door: train without analysing. Choosing a band on the ruler opens the workbook. */
+  // (Tried beside the definition too; under the form keeps analysing first and the cover calm.)
+  function wbDoor() {
+    if (!F.wbRuler || F.wbState(null) !== "ready") return `<section class="wb-door" aria-busy="true"></section>`;
+    return `<section class="wb-door" aria-labelledby="wbdoor"><p class="kicker" id="wbdoor">${t("wb.door.k")}</p><p class="wb-door-t">${t("wb.door.t")}</p>${F.wbRuler(F.wbBand(), { cls: "compact" })}</section>`;
+  }
   function cover(err) {
     const last = F.store.get("lastInput", null);
     const st = F.coverState || (F.coverState = { src: (last && last.src) || "chesscom", user: (last && last.user) || M.user, n: (last && last.n) || 100, tc: (last && last.tc) || { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" });
@@ -68,6 +74,7 @@
           <div style="margin-top:22px" class="btnrow"><button class="btn primary" type="submit">${t("cover.go")} <span class="arr">→</span></button></div>
         </form>
         ${errHtml}
+        ${wbDoor()}
         ${M.empty ? "" : `<p class="assure"><a class="link" href="#/contents">${t("cover.open", { user: esc(M.user), n: M.N, date: D.sample.to ? F.date(D.sample.to) : "" })}</a></p>`}
       </div>
       <div class="cover-r">
@@ -79,6 +86,7 @@
       html, noDock: true, noRibbon: true, noHead: true, hideWm: true, coverFoot: true, title: "Cerno", where: "",
       after(root) {
         const form = root.querySelector("#coverForm");
+        F.wbRulerEvents && F.wbRulerEvents(root, () => F.go("#/workbook"));
         root.querySelectorAll("[data-src]").forEach((b) => b.addEventListener("click", () => { F._srcChanged = !F.reduced(); F._loadChanged = false; st.src = b.dataset.src; st.err = null; F._keepScroll = true; F.render(); }));
         // Estimates follow the game count, and appear once this device has been measured.
         const showEst = () => { const l = window.CernoApp.loads(st.n); root.querySelectorAll("[data-est]").forEach((e) => (e.textContent = l[e.dataset.est].text)); };

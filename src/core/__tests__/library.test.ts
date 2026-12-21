@@ -1,0 +1,249 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { fenOf, playLine, positionFromFen, toStdUci } from "../chess";
+import {
+  ACCEPT_TOLERANCE,
+  bandFor,
+  bandById,
+  categoriesFor,
+  CHESSCOM_RAPID_TO_LICHESS_RAPID,
+  defaultOrder,
+  DIFFICULTY,
+  isOpenFileMove,
+  isOutpostMove,
+  isWorstPieceMove,
+  fenKey,
+  judgeMove,
+  replyTo,
+  LIBRARY_BANDS,
+  lichessRapidFor,
+  lichessWindow,
+  maiaEloFor,
+  puzzleWindow,
+  SERIES_SIZE,
+  TARGET_SIZE,
+  type LibraryBandFile,
+  type LibraryItem,
+} from "../library";
+
+describe("bands", () => {
+  it("cover 600 to 2000 Chess.com rapid in seven contiguous bands of 200", () => {
+    expect(LIBRARY_BANDS).toHaveLength(7);
+    expect(LIBRARY_BANDS[0].lo).toBe(600);
+    expect(LIBRARY_BANDS.at(-1)!.hi).toBe(2000);
+    for (let i = 1; i < LIBRARY_BANDS.length; i++) expect(LIBRARY_BANDS[i].lo).toBe(LIBRARY_BANDS[i - 1].hi);
+    for (const b of LIBRARY_BANDS) expect(b.hi - b.lo).toBe(200);
+  });
+  it("place a rating in its band; edges go up; ends are clipped", () => {
+    expect(bandFor(1199).id).toBe("1000-1200");
+    expect(bandFor(1200).id).toBe("1200-1400");
+    expect(bandFor(300).id).toBe("600-800");
+    expect(bandFor(2400).id).toBe("1800-2000");
+  });
+  it("regime cuts at 800, 1200 and 1600; strategy from 1200", () => {
+    expect(LIBRARY_BANDS.map((b) => b.regime)).toEqual([1, 2, 2, 3, 3, 4, 4]);
+    expect(categoriesFor(bandById("1000-1200"))).toContain("opening");
+    expect(categoriesFor(bandById("1200-1400"))).toEqual(["attack", "defense", "endgame", "mixed", "strategy"]);
+  });
+  it("map Chess.com rapid to Lichess rapid through the ChessGoals pairs", () => {
+    for (const [c, l] of CHESSCOM_RAPID_TO_LICHESS_RAPID) expect(lichessRapidFor(c)).toBe(l);
+    expect(lichessWindow(bandById("1200-1400"))).toEqual([1575, 1725]);
+    expect(maiaEloFor(bandById("1200-1400"))).toBe(1650);
+    // monotone, also where it extrapolates below 815
+    const xs = LIBRARY_BANDS.flatMap((b) => [b.lo, b.hi]);
+    for (let i = 1; i < xs.length; i++) expect(lichessRapidFor(xs[i])).toBeGreaterThanOrEqual(lichessRapidFor(xs[i - 1]));
+  });
+  it("puzzle window is the declared hypothesis H1", () => {
+    expect(puzzleWindow(bandById("1200-1400"))).toEqual([1275, 1775]);
+  });
+  it("order puts defence first in every band", () => {
+    for (const b of LIBRARY_BANDS) expect(defaultOrder(b)[0]).toBe("defense");
+    expect(defaultOrder(bandById("1200-1400"))).toEqual(["defense", "mixed", "attack", "endgame", "strategy"]);
+  });
+});
+
+const base = { id: "t", category: "attack" as const, show: [], tags: [], source: { kind: "puzzle" as const, id: "x", rating: 1500 } };
+
+describe("judgeMove", () => {
+  it("line: any mate is right on the last move, other moves are wrong", () => {
+    const it2: LibraryItem = { ...base, fen: "6k1/5ppp/8/8/8/8/8/RR4K1 w - - 0 1", format: "line", line: ["a1a8"] };
+    expect(judgeMove(it2, "a1a8")).toBe("right");
+    expect(judgeMove(it2, "b1b8")).toBe("right");
+    expect(judgeMove(it2, "a1a7")).toBe("wrong");
+  });
+  it("line: a right move before the end continues", () => {
+    const it2: LibraryItem = { ...base, fen: "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", format: "line", line: ["a1a7", "g8f8", "a7a8"] };
+    expect(judgeMove(it2, "a1a7", 0)).toBe("continue");
+    expect(judgeMove(it2, "a1a6", 0)).toBe("wrong");
+    expect(judgeMove(it2, "a7a8", 1)).toBe("right");
+  });
+  it("accept and choice", () => {
+    const a: LibraryItem = { ...base, category: "defense", fen: "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", format: "accept", accept: ["g1f1", "g1h1"] };
+    expect(judgeMove(a, "g1h1")).toBe("right");
+    expect(judgeMove(a, "a1a8")).toBe("wrong");
+    const c: LibraryItem = { ...base, category: "strategy", fen: "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", format: "choice", options: ["a1a7", "a1d1", "g1f1"], answer: "a1d1" };
+    expect(judgeMove(c, "a1d1")).toBe("right");
+    expect(judgeMove(c, "a1a7")).toBe("wrong");
+    expect(judgeMove(c, "g1h1")).toBe("off"); // not an option: ignored, not a miss
+  });
+  it("accept: near and loses only when every other move was classified", () => {
+    const a: LibraryItem = { ...base, category: "defense", fen: "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", format: "accept", accept: ["g1f1"], near: ["g1h1"], refute: { a1a8: [] } };
+    expect(judgeMove(a, "g1f1")).toBe("right");
+    expect(judgeMove(a, "g1h1")).toBe("near");
+    expect(judgeMove(a, "a1a2")).toBe("loses");
+    expect(judgeMove({ ...a, near: undefined }, "a1a2")).toBe("wrong");
+  });
+  it("endgame tree: verdict-keeping moves continue or end, others change the verdict", () => {
+    const fen = "8/8/8/3k4/8/2K5/3P4/8 w - - 0 1";
+    const after = "8/8/8/2k5/8/3K4/3P4/8 w - - 2 2";
+    const e: LibraryItem = { ...base, category: "endgame", fen, format: "accept", accept: ["c3d3"], tree: { [fenKey(fen)]: { ok: ["c3d3"], reply: { c3d3: "d5c5" } }, [fenKey(after)]: { ok: ["d3e4"] } } };
+    expect(judgeMove(e, "c3d3", 0, fen)).toBe("continue");
+    expect(replyTo(e, "c3d3", 0, fen)).toBe("d5c5");
+    expect(judgeMove(e, "c3b3", 0, fen)).toBe("loses");
+    expect(judgeMove(e, "d3e4", 1, after)).toBe("right");
+  });
+});
+
+describe("strategy theme rules", () => {
+  it("open file: a rook leaves a closed file for an open one", () => {
+    const fen = "4k3/ppp2ppp/8/8/8/8/PPP2PPP/R3K3 w - - 0 1";
+    expect(isOpenFileMove(fen, "a1d1")).toBe(true);
+    expect(isOpenFileMove(fen, "a1b1")).toBe(false);
+  });
+  it("outpost: defended by a pawn, no enemy pawn can attack it", () => {
+    expect(isOutpostMove("4k3/pp3ppp/3p4/8/4P3/2N5/PP3PPP/4K3 w - - 0 1", "c3d5")).toBe(true);
+    // a black pawn on c7 can still come to c6
+    expect(isOutpostMove("4k3/ppp2ppp/3p4/8/4P3/2N5/PP3PPP/4K3 w - - 0 1", "c3d5")).toBe(false);
+    // own half
+    expect(isOutpostMove("4k3/pp3ppp/3p4/8/4P3/2N5/PP3PPP/4K3 w - - 0 1", "c3e2")).toBe(false);
+  });
+  it("worst piece: the least mobile piece gains 3+ squares", () => {
+    const fen = "4k3/8/8/8/8/8/8/N3K2R w - - 0 1";
+    expect(isWorstPieceMove(fen, "a1b3")).toBe(true);
+    expect(isWorstPieceMove(fen, "h1h5")).toBe(false);
+  });
+});
+
+/* ---------- the shipped data: every band file that exists ---------- */
+const DIR = path.join(process.cwd(), "public/folio/library");
+const files = fs.existsSync(DIR) ? fs.readdirSync(DIR).filter((f) => /^\d+-\d+\.json$/.test(f)) : [];
+
+function legalMoves(fen: string): string[] {
+  const pos = positionFromFen(fen);
+  const out: string[] = [];
+  for (const [from, ds] of pos.allDests()) for (const to of ds) {
+    const promo = pos.board.get(from)?.role === "pawn" && (to >> 3 === 7 || to >> 3 === 0);
+    for (const p of promo ? (["queen", "knight", "rook", "bishop"] as const) : [undefined]) out.push(toStdUci(pos, { from, to, promotion: p }));
+  }
+  return out;
+}
+
+describe("library data", () => {
+  it("index lists the seven bands and marks the built ones", () => {
+    const ix = JSON.parse(fs.readFileSync(path.join(DIR, "index.json"), "utf8")) as { bands: { id: string; built: boolean }[] };
+    expect(ix.bands.map((b) => b.id)).toEqual(LIBRARY_BANDS.map((b) => b.id));
+    for (const b of ix.bands) expect(b.built).toBe(files.includes(`${b.id}.json`));
+    expect(files).toContain("1200-1400.json");
+  });
+
+  for (const f of files) {
+    const data = JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")) as LibraryBandFile;
+    const band = bandById(data.band);
+    it(`${f}: declares its sources, filters and order`, () => {
+      expect(data.version).toBe(1);
+      expect(data.sources.engine).toMatch(/Stockfish/);
+      expect(data.built).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(data.filters.acceptTolerance).toBe(ACCEPT_TOLERANCE);
+      for (const c of Object.keys(data.categories)) expect(categoriesFor(band)).toContain(c);
+      expect(data.order?.every((c) => c in data.categories)).toBe(true);
+    });
+    it(`${f}: every position is legal and every answer is a legal move`, () => {
+      const seen = new Set<string>(), fens = new Set<string>();
+      for (const [cat, items] of Object.entries(data.categories)) {
+        const T = TARGET_SIZE[band.regime][cat as keyof (typeof TARGET_SIZE)[1]];
+        expect(items!.length).toBeLessThanOrEqual(T as number);
+        for (const it2 of items!) {
+          expect(seen.has(it2.id), it2.id).toBe(false);
+          seen.add(it2.id);
+          const key = it2.fen.split(" ").slice(0, 4).join(" ");
+          expect(fens.has(key), `duplicate position ${it2.id}`).toBe(false);
+          fens.add(key);
+          expect(() => positionFromFen(it2.fen)).not.toThrow();
+          if (it2.format === "line") {
+            expect(it2.line!.length % 2).toBe(1);
+            expect(playLine(it2.fen, it2.line!).moves).toHaveLength(it2.line!.length);
+            expect(it2.source.kind).toBe("puzzle");
+            // the board only promotes to a queen
+            for (const u of it2.line!.filter((_, i) => i % 2 === 0)) expect(u.length === 4 || u[4] === "q", `${it2.id} ${u}`).toBe(true);
+          } else if (it2.format === "accept") {
+            expect(it2.accept!.some((a) => a.length === 4 || a[4] === "q"), `${it2.id}: no move the board can play`).toBe(true);
+            for (const a of it2.accept!) expect(playLine(it2.fen, [a]).moves, `${it2.id} ${a}`).toHaveLength(1);
+            if (it2.played) expect(it2.accept).not.toContain(it2.played);
+            if (cat === "endgame") expect(["win", "draw"]).toContain(it2.verdict);
+          } else {
+            expect(it2.options!.length).toBe(3);
+            expect(new Set(it2.options).size).toBe(3);
+            expect(it2.options).toContain(it2.answer);
+            for (const o of it2.options!) expect(playLine(it2.fen, [o]).moves).toHaveLength(1);
+            for (const o of it2.options!) if (o !== it2.answer) expect(it2.evals![it2.answer!] - it2.evals![o]).toBeGreaterThanOrEqual(DIFFICULTY.choiceGap);
+          }
+          expect(it2.show.length === 0 || playLine(it2.fen, it2.show).moves.length > 0).toBe(true);
+          if (it2.maia && it2.format !== "choice") {
+            expect(it2.maia.pRight).toBeGreaterThanOrEqual(DIFFICULTY.min);
+            expect(it2.maia.pRight).toBeLessThanOrEqual(DIFFICULTY.max);
+          }
+        }
+      }
+    });
+    it(`${f}: every legal move of a classified position is accepted, near or loses`, () => {
+      for (const items of Object.values(data.categories)) for (const it2 of items!) {
+        if (!it2.near) continue;
+        const legal = new Set(legalMoves(it2.fen));
+        const acc = new Set(it2.accept), near = new Set(it2.near), lose = new Set(Object.keys(it2.refute ?? {}));
+        for (const u of near) expect(acc.has(u) || lose.has(u), `${it2.id} ${u}`).toBe(false);
+        for (const u of lose) expect(acc.has(u), `${it2.id} ${u}`).toBe(false);
+        for (const u of legal) expect(acc.has(u) || near.has(u) || lose.has(u), `${it2.id}: ${u} not classified`).toBe(true);
+      }
+    });
+    it(`${f}: endgame trees start at the position and only hold legal moves`, () => {
+      for (const it2 of data.categories.endgame ?? []) {
+        expect(it2.tree, it2.id).toBeDefined();
+        expect(it2.tree![fenKey(it2.fen)].ok.sort()).toEqual([...it2.accept!].sort());
+        for (const [k, node] of Object.entries(it2.tree!)) {
+          const legal = new Set(legalMoves(`${k} 0 1`));
+          for (const u of node.ok) expect(legal.has(u), `${it2.id} ${u}`).toBe(true);
+          for (const [u, r] of Object.entries(node.reply ?? {})) {
+            expect(node.ok).toContain(u);
+            const after = fenOf(playLine(`${k} 0 1`, [u]).positions.at(-1)!);
+            expect(new Set(legalMoves(after)).has(r), `${it2.id} reply ${r}`).toBe(true);
+          }
+        }
+        expect(Object.keys(it2.tree!).length).toBeLessThanOrEqual(24);
+      }
+    });
+    it(`${f}: series go from easy to hard, one position per game, no side over 60%`, () => {
+      const games = new Set<string>();
+      for (const [cat, items] of Object.entries(data.categories)) {
+        const p = items!.map((x) => x.maia?.pRight ?? 0.5);
+        const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+        for (let s = 1; s * SERIES_SIZE < p.length; s++) expect(mean(p.slice((s - 1) * SERIES_SIZE, s * SERIES_SIZE)), `${cat} series ${s}`).toBeGreaterThanOrEqual(mean(p.slice(s * SERIES_SIZE, (s + 1) * SERIES_SIZE)));
+        const white = items!.filter((x) => x.fen.split(" ")[1] === "w").length;
+        // the quota is per pick list; mixed joins three of them, so it gets one position of slack each
+        const slack = cat === "mixed" ? 3 : 0;
+        expect(white, cat).toBeLessThanOrEqual(Math.ceil(items!.length * 0.6) + slack);
+        expect(items!.length - white, cat).toBeLessThanOrEqual(Math.ceil(items!.length * 0.6) + slack);
+        for (const it2 of items!) {
+          const g = it2.source.kind === "game" ? it2.source.id : it2.source.kind === "puzzle" ? it2.source.game : undefined;
+          if (!g) continue;
+          expect(games.has(g), `${it2.id}: game ${g} used twice`).toBe(false);
+          games.add(g);
+        }
+      }
+    });
+    it(`${f}: tags come from the computed list`, () => {
+      const known = new Set(["mate", "fork", "free_piece", "back_rank_mate", "promotion", "material", "threat", "trap", "nothing", "open_file", "outpost", "worst_piece", "hold", "convert", "pawn_ending", "rook_ending", "minor_ending", "queen_ending"]);
+      for (const items of Object.values(data.categories)) for (const it2 of items!) for (const t of [...it2.tags, ...(it2.refutationTags ?? [])]) expect(known.has(t), t).toBe(true);
+    });
+  }
+});

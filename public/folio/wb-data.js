@@ -1,0 +1,58 @@
+/* Cerno-Folio workbook: loading the band files and the review schedule. Pure (no DOM), so
+ * src/core/__tests__/workbook-data.test.ts can run it in Node. */
+(function (root) {
+  /* ---------- loading: each file is "loading", "ready" or "error", never half ---------- */
+  function createLoader(fetchJson) {
+    const S = { index: null, bands: {}, err: {}, pending: {} };
+    function get(key, url, onSettle) {
+      if (key === "index" ? S.index : S.bands[key]) return "ready";
+      if (S.err[key]) return "error";
+      if (!S.pending[key]) {
+        S.pending[key] = Promise.resolve()
+          .then(() => fetchJson(url))
+          .then((j) => { if (key === "index") S.index = j; else S.bands[key] = prepare(j); })
+          .catch((e) => { S.err[key] = String(e && e.message ? e.message : e); })
+          .then(() => { delete S.pending[key]; onSettle && onSettle(); });
+      }
+      return "loading";
+    }
+    return {
+      S,
+      index: (onSettle) => get("index", "index.json", onSettle),
+      band: (id, onSettle) => get(id, id + ".json", onSettle),
+      /** Forget a failure so the next call tries again. */
+      retry(id) { delete S.err[id || "index"]; },
+    };
+  }
+  function prepare(file) {
+    if (!file || typeof file !== "object" || !file.categories) throw new Error("bad band file");
+    for (const [cat, items] of Object.entries(file.categories)) items.forEach((it, i) => { it.category = it.category || cat; it.k = i + 1; it.band = file.band; });
+    return file;
+  }
+
+  /* ---------- review: a position missed at the first try comes back after REVIEW_DAYS, at a fixed
+   * interval, until it is solved REVIEW_DONE times in a row ---------- */
+  const DAY = 864e5, REVIEW_DAYS = 3, REVIEW_DONE = 2;
+  const rkey = (band, id) => `wb.rev.${band}.${id}`;
+  function scheduleMiss(store, band, id, now) {
+    if (!store.get(rkey(band, id), null)) store.set(rkey(band, id), { due: now + REVIEW_DAYS * DAY, ok: 0 });
+  }
+  function reviewResult(store, band, id, ok, now) {
+    const r = store.get(rkey(band, id), null);
+    if (!r) return;
+    if (ok && r.ok + 1 >= REVIEW_DONE) return store.set(rkey(band, id), null);
+    store.set(rkey(band, id), { due: now + REVIEW_DAYS * DAY, ok: ok ? r.ok + 1 : 0 });
+  }
+  /** Items of a band file that are due, in category order then position. */
+  function due(store, file, now) {
+    const out = [];
+    for (const items of Object.values(file.categories)) for (const it of items) { const r = store.get(rkey(file.band, it.id), null); if (r && r.due <= now) out.push(it); }
+    return out;
+  }
+  function pending(store, file) {
+    let n = 0;
+    for (const items of Object.values(file.categories)) for (const it of items) if (store.get(rkey(file.band, it.id), null)) n++;
+    return n;
+  }
+  root.WBData = { createLoader, prepare, scheduleMiss, reviewResult, due, pending, REVIEW_DAYS, REVIEW_DONE, DAY };
+})(typeof window !== "undefined" ? window : globalThis);

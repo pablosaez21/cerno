@@ -1,0 +1,398 @@
+// Stage 3 of the exercise library: picks the final positions of a band from the qualified ones,
+// re-checks each with a deeper search, and writes public/folio/library/<band>.json.
+// Usage: npx tsx scripts/library/select.ts <band> <work dir> [--dump "<dump names>"]
+// Deterministic: ties are broken by a hash of the position id.
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import readline from "node:readline";
+import { fenOf, playLine, positionFromFen, toStdUci } from "../../src/core/chess";
+import {
+  ACCEPT_TOLERANCE, bandById, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, fenKey, isMateAfter, LIBRARY_BANDS, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,
+  type EndgameNode, type LibraryBandFile, type LibraryCategory, type LibraryItem, type LibraryTag,
+} from "../../src/core/library";
+import { CLASSIC_ENDGAMES } from "./classic-endgames";
+import { EnginePoolNative, flip, Maia, practical, Tablebase } from "./tools";
+
+const [bandId, work] = process.argv.slice(2);
+const band = bandById(bandId);
+const MAIA_ELO = maiaEloFor(band);
+const engine = new EnginePoolNative(path.join(work, "cache", "engine.jsonl"));
+const DEEP = Number(process.env.DEEP_NODES ?? 4_000_000);
+/** Budget for classifying every other legal move of an "accept" item (near / loses + refutation). */
+const MOVE_NODES = Number(process.env.MOVE_NODES ?? 1_000_000);
+const tb = new Tablebase(path.join(work, "cache", "tablebase-select.jsonl"));
+const PUZZLE_CSV = process.env.PUZZLE_CSV ?? "";
+const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+const turn = (fen: string) => fen.split(" ")[1];
+const legalCount = (fen: string) => {
+  const pos = positionFromFen(fen);
+  let n = 0;
+  for (const [, d] of pos.allDests()) n += d.size();
+  return n;
+};
+const inWindow = (p: number) => p >= DIFFICULTY.min && p <= DIFFICULTY.max;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- loose JSONL rows from analyse.ts; the built file is typed (LibraryItem) and checked by the data tests
+type Q = Record<string, any> & { id: string };
+const report: Record<string, unknown> = {};
+
+/* ---------- deep re-checks ---------- */
+async function deepLine(x: Q): Promise<boolean> {
+  let cur = x.fen as string;
+  const line = x.line as string[];
+  // the board promotes to a queen only: a line that needs an under-promotion could not be played
+  if (line.some((u, i) => i % 2 === 0 && u.length === 5 && u[4] !== "q")) return false;
+  for (let k = 0; k < line.length; k += 2) {
+    const [a, b] = await engine.analyse(cur, { multipv: 2, nodes: DEEP });
+    const last = k >= line.length - 1;
+    const mate = last && isMateAfter(cur, line[k]);
+    if (!mate && a.uci !== line[k]) return false;
+    if (!mate && b && b.win > a.win - 20) return false;
+    cur = fenOf(playLine(cur, line.slice(k, k + 2)).positions.at(-1)!);
+  }
+  return true;
+}
+/** Accept set at depth: the same moves within tolerance (the quick set may only shrink). */
+async function deepAccept(x: Q): Promise<{ ok: boolean; accept: { uci: string; win: number }[] }> {
+  const fen = x.fen as string;
+  const n = legalCount(fen);
+  const lines = await engine.analyse(fen, { multipv: Math.min(n, Math.max(8, (x.accept?.length ?? 0) + 4)), nodes: DEEP });
+  const best = lines[0];
+  const complete = lines.length >= n || lines[lines.length - 1].win < best.win - ACCEPT_TOLERANCE;
+  if (!complete) return { ok: false, accept: [] };
+  const accept = lines.filter((l) => l.win >= best.win - ACCEPT_TOLERANCE).map((l) => ({ uci: l.uci, win: l.win }));
+  if (x.played && accept.some((a) => a.uci === x.played)) return { ok: false, accept };
+  // the board promotes to a queen only
+  if (!accept.some((a) => a.uci.length === 4 || a.uci[4] === "q")) return { ok: false, accept };
+  return { ok: true, accept };
+}
+async function deepChoice(x: Q): Promise<{ ok: boolean; evals: Record<string, number> }> {
+  const evals: Record<string, number> = {};
+  for (const o of x.options as { uci: string }[]) {
+    const [l] = await engine.analyse(x.fen, { multipv: 1, nodes: DEEP, moves: [o.uci] });
+    evals[o.uci] = l.win;
+  }
+  const best = evals[x.best];
+  const ok = Object.entries(evals).every(([u, w]) => u === x.best || best - w >= DIFFICULTY.choiceGap);
+  return { ok, evals };
+}
+
+/* ---------- every other legal move of an "accept" item: near (< LOSS_THRESHOLD) or loses, with its line ---------- */
+function legalUcis(fen: string): string[] {
+  const pos = positionFromFen(fen);
+  const out: string[] = [];
+  for (const [from, ds] of pos.allDests()) for (const to of ds) {
+    const piece = pos.board.get(from);
+    const promo = piece?.role === "pawn" && (to >> 3 === 7 || to >> 3 === 0);
+    for (const p of promo ? (["queen", "knight", "rook", "bishop"] as const) : [undefined]) out.push(toStdUci(pos, { from, to, promotion: p }));
+  }
+  return out;
+}
+async function classify(fen: string, accept: string[], bestWin: number): Promise<{ near: string[]; refute: Record<string, string[]>; drops: number[] }> {
+  const others = legalUcis(fen).filter((u) => !accept.includes(u));
+  const res = await Promise.all(others.map((u) => engine.analyse(fen, { multipv: 1, nodes: MOVE_NODES, moves: [u] })));
+  const near: string[] = [], refute: Record<string, string[]> = {}, drops: number[] = [];
+  others.forEach((u, i) => {
+    const l = res[i][0];
+    const drop = bestWin - l.win;
+    drops.push(drop);
+    if (drop < LOSS_THRESHOLD) near.push(u);
+    else refute[u] = l.pv.slice(1, 6);
+  });
+  return { near, refute, drops };
+}
+
+/* ---------- endgames: up to three decisions, the opponent playing the tablebase's most tenacious defence ---------- */
+const MAX_DECISIONS = 3, MAX_NODES = 24;
+async function tbKeep(fen: string) {
+  const r = await tb.probe(fen);
+  const v = practical(r.category);
+  return { v, ok: r.moves.filter((m) => flip(practical(m.category)) === v).map((m) => m.uci), legal: r.moves.length, r };
+}
+async function endgameTree(fen: string): Promise<{ verdict: string; tree: Record<string, EndgameNode>; ok: string[]; legal: number; decisions: number }> {
+  const root = await tbKeep(fen);
+  const tree: Record<string, EndgameNode> = {};
+  let count = 0, deepest = 0;
+  const apply = (f: string, u: string) => fenOf(playLine(f, [u]).positions.at(-1)!);
+  async function grow(f: string, depth: number): Promise<boolean> {
+    const k = depth === 0 ? root : await tbKeep(f);
+    if (k.v !== root.v || !k.ok.length) return false;
+    // a later step that almost any move solves is not a decision: stop before it
+    if (depth > 0 && k.ok.length > Math.max(1, 0.3 * k.legal)) return false;
+    if (count >= MAX_NODES) return false;
+    const node: EndgameNode = { ok: k.ok };
+    tree[fenKey(f)] = node;
+    count++;
+    deepest = Math.max(deepest, depth + 1);
+    if (depth + 1 >= MAX_DECISIONS) return true;
+    const reply: Record<string, string> = {};
+    for (const u of k.ok) {
+      const after = apply(f, u);
+      const rr = await tb.probe(after);
+      if (!rr.moves.length) continue; // mate or stalemate ends it
+      const best = rr.moves[0].uci; // the API lists the defender's moves best first
+      if (await grow(apply(after, best), depth + 1)) reply[u] = best;
+    }
+    if (Object.keys(reply).length) node.reply = reply;
+    return true;
+  }
+  await grow(fen, 0);
+  return { verdict: root.v, tree, ok: root.ok, legal: root.legal, decisions: deepest };
+}
+
+/* ---------- Lichess puzzle -> its game, so no two positions of the band come from one game ---------- */
+async function puzzleGames(ids: Set<string>): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!PUZZLE_CSV || !ids.size) return out;
+  const z = spawn("zstd", ["-dc", PUZZLE_CSV]);
+  const rl = readline.createInterface({ input: z.stdout });
+  for await (const line of rl) {
+    const c = line.indexOf(",");
+    const id = line.slice(0, c);
+    if (!ids.has(id)) continue;
+    const m = /lichess\.org\/(?:game\/)?([A-Za-z0-9]{8})/.exec(line);
+    if (m) out.set(id, m[1]);
+    if (out.size === ids.size) { z.kill(); break; }
+  }
+  return out;
+}
+
+/* ---------- difficulty targets with quotas ---------- */
+const COLOR_CAP = 0.6;
+let gameOfPuzzle = new Map<string, string>();
+const gameOf = (x: Q) => (x.source?.kind === "game" ? x.source.id : gameOfPuzzle.get(String(x.id).replace(/^p:/, "")) ?? x.id);
+async function pickToTargets(pool: Q[], n: number, o: {
+  diff: (x: Q) => number; easy: number; hard: number; tagOf?: (x: Q) => string; tagCap?: number;
+  check: (x: Q) => Promise<Q | null>; used: Set<string>; usedGames: Set<string>; bias?: (x: Q) => number;
+}): Promise<Q[]> {
+  if (n <= 0) return [];
+  const targets = n === 1 ? [(o.easy + o.hard) / 2] : Array.from({ length: n }, (_, i) => o.easy - ((o.easy - o.hard) * i) / (n - 1));
+  const out: Q[] = [];
+  // counts include positions being checked, so a batch cannot overshoot a quota
+  const tagN: Record<string, number> = {}, colorN: Record<string, number> = {};
+  const tried = new Set<string>(), busyGames = new Set<string>();
+  const bump = (x: Q, d: number) => { const tg = o.tagOf?.(x); if (tg) tagN[tg] = (tagN[tg] ?? 0) + d; colorN[turn(x.fen)] = (colorN[turn(x.fen)] ?? 0) + d; };
+  const choose = (tg: number): Q | undefined => {
+    let bestX: Q | undefined, bestD = Infinity;
+    for (const x of pool) {
+      if (o.used.has(x.id) || tried.has(x.id) || o.usedGames.has(gameOf(x)) || busyGames.has(gameOf(x))) continue;
+      const tag = o.tagOf?.(x);
+      if (tag && o.tagCap && (tagN[tag] ?? 0) >= Math.ceil(n * o.tagCap)) continue;
+      if ((colorN[turn(x.fen)] ?? 0) >= Math.ceil(n * COLOR_CAP)) continue;
+      const d = Math.abs(o.diff(x) - tg) + (o.bias?.(x) ?? 0);
+      if (d < bestD || (d === bestD && bestX && hash(x.id) < hash(bestX.id))) { bestD = d; bestX = x; }
+    }
+    return bestX;
+  };
+  const PAR = Number(process.env.PICK_PARALLEL ?? 6);
+  const queue = [...targets];
+  while (queue.length) {
+    const batch: { tg: number; x: Q }[] = [];
+    while (queue.length && batch.length < PAR) {
+      const tg = queue.shift()!;
+      const x = choose(tg);
+      if (!x) continue; // nothing left for this target
+      tried.add(x.id); busyGames.add(gameOf(x)); bump(x, 1);
+      batch.push({ tg, x });
+    }
+    if (!batch.length) break;
+    const res = await Promise.all(batch.map((b) => o.check(b.x)));
+    batch.forEach((b, i) => {
+      busyGames.delete(gameOf(b.x));
+      const y = res[i];
+      if (y) { out.push(y); o.used.add(b.x.id); o.usedGames.add(gameOf(b.x)); }
+      else { bump(b.x, -1); queue.push(b.tg); }
+    });
+  }
+  return out;
+}
+
+/** Easy first (series 1 is the easiest); inside a series, no two neighbours share their main tag when a swap can avoid it. */
+function easyFirst(items: LibraryItem[]): LibraryItem[] {
+  const diff = (it: LibraryItem) => it.maia?.pRight ?? 0.5;
+  const xs = [...items].sort((a, b) => diff(b) - diff(a) || hash(a.id) - hash(b.id));
+  const main = (it: LibraryItem) => it.tags[0] ?? "";
+  for (let i = 1; i < xs.length; i++) {
+    if (main(xs[i]) !== main(xs[i - 1])) continue;
+    const end = Math.min(xs.length, Math.ceil((i + 1) / SERIES_SIZE) * SERIES_SIZE);
+    for (let j = i + 1; j < end; j++) if (main(xs[j]) !== main(xs[i - 1])) { [xs[i], xs[j]] = [xs[j], xs[i]]; break; }
+  }
+  return xs;
+}
+
+const playable = (u: string) => u.length === 4 || u[4] === "q";
+
+function toItem(x: Q, category: LibraryCategory): LibraryItem {
+  const common = { id: x.id, category, fen: x.fen as string, tags: x.tags as LibraryTag[] };
+  if (x.line) {
+    const g = gameOfPuzzle.get(String(x.id).replace(/^p:/, ""));
+    return {
+      ...common, format: "line", line: x.line, show: x.line,
+      source: { kind: "puzzle", id: String(x.id).replace(/^p:/, ""), rating: x.rating, ...(g ? { game: g } : {}) },
+      maia: { elo: MAIA_ELO, pRight: x.maiaLine },
+    };
+  }
+  if (x.options) {
+    const opts = (x.options as { uci: string }[]).map((o) => o.uci).sort((a, b) => hash(x.id + a) - hash(x.id + b));
+    return { ...common, format: "choice", options: opts, answer: x.best, show: x.show, evals: x.evals, source: x.source, maia: { elo: MAIA_ELO, pRight: x.maiaRight } };
+  }
+  return {
+    ...common, format: "accept", accept: (x.accept as ({ uci: string } | string)[]).map((a) => (typeof a === "string" ? a : a.uci)), show: x.show ?? [],
+    played: x.played && (category !== "endgame" || !x.playedOk) ? x.played : undefined, refutation: x.refutation, refutationTags: x.refutationTags,
+    legal: x.legal ?? legalCount(x.fen), verdict: x.verdict, source: x.source, maia: { elo: MAIA_ELO, pRight: x.maiaRight },
+    ...(x.near ? { near: x.near, refute: x.refute } : {}), ...(x.tree ? { tree: x.tree } : {}),
+  };
+}
+
+const stats = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? { n: s.length, min: s[0], median: s[Math.floor(s.length / 2)], max: s[s.length - 1] } : { n: 0 };
+};
+function describe(items: LibraryItem[]) {
+  const tags: Record<string, number> = {}, color: Record<string, number> = {};
+  for (const it of items) { tags[it.tags[0] ?? "-"] = (tags[it.tags[0] ?? "-"] ?? 0) + 1; color[turn(it.fen)] = (color[turn(it.fen)] ?? 0) + 1; }
+  const bySeries = Array.from({ length: Math.ceil(items.length / SERIES_SIZE) }, (_, s) => stats(items.slice(s * SERIES_SIZE, (s + 1) * SERIES_SIZE).map((it) => it.maia?.pRight ?? NaN)));
+  return { n: items.length, pRight: stats(items.map((it) => it.maia?.pRight ?? NaN)), bySeries, tags, color };
+}
+
+async function main() {
+  const T = TARGET_SIZE[band.regime];
+  const out: Partial<Record<LibraryCategory, LibraryItem[]>> = {};
+  const omitted: Partial<Record<LibraryCategory, string>> = {};
+  const used = new Set<string>(), usedGames = new Set<string>();
+  const E = DIFFICULTY_TARGET;
+
+  const attackQ = read(path.join(work, "qualified-attack.jsonl")).filter((x: Q) => inWindow(x.maiaLine));
+  gameOfPuzzle = await puzzleGames(new Set(attackQ.map((x: Q) => String(x.id).replace(/^p:/, ""))));
+  report.puzzleGames = { asked: attackQ.length, found: gameOfPuzzle.size };
+
+  // checks
+  const lineOk = async (x: Q) => ((await deepLine(x)) ? x : null);
+  const acceptOk = (minAccept: number) => async (x: Q) => {
+    const d = await deepAccept(x);
+    if (!d.ok || d.accept.length < minAccept) return null;
+    const acc = d.accept.map((a) => a.uci);
+    const c = await classify(x.fen, acc, d.accept[0].win);
+    return { ...x, accept: d.accept, near: c.near, refute: c.refute };
+  };
+
+  // attack: Lichess puzzles; mates, material and forks capped so no motif runs the set
+  const solver = (x: Q) => Math.ceil(x.line.length / 2);
+  const attackPool = attackQ.filter((x: Q) => (band.regime >= 2 ? solver(x) >= 2 || hash(x.id) % 4 === 0 : solver(x) <= 2));
+  const attackTag = (y: Q) => (y.tags.includes("mate") ? "mate" : y.tags[0] ?? "material");
+  const attack = await pickToTargets(attackPool, T.attack, { diff: (x) => x.maiaLine, easy: E.easy, hard: E.hard, tagOf: attackTag, tagCap: 0.35, check: lineOk, used, usedGames });
+  report.attack = { qualified: attackQ.length, inPool: attackPool.length, chosen: attack.length };
+
+  // defence: threat and trap, near and losing moves classified
+  const defQ = read(path.join(work, "qualified-defense.jsonl")).filter((x: Q) => inWindow(x.maiaRight));
+  const defense = await pickToTargets(defQ, T.defense, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.6, check: acceptOk(1), used, usedGames });
+  report.defense = { qualified: defQ.length, chosen: defense.length };
+
+  // endgames: hand-entered textbook themes for this band first (at most a third), then band games, real errors preferred
+  const maia = await Maia.create(process.env.MAIA_MODEL ?? "public/models/maia3-5m.onnx", path.join(work, "cache", "maia.jsonl"));
+  const endgame: Q[] = [];
+  // one theme after another, so the textbook share is not all king and pawn
+  const byTheme = new Map<string, typeof CLASSIC_ENDGAMES>();
+  for (const c of CLASSIC_ENDGAMES.filter((x) => x.bands.includes(band.id))) byTheme.set(c.theme, [...(byTheme.get(c.theme) ?? []), c]);
+  const classic: typeof CLASSIC_ENDGAMES = [];
+  for (let i = 0; classic.length < [...byTheme.values()].flat().length; i++) for (const xs of byTheme.values()) if (xs[i]) classic.push(xs[i]);
+  const classicReport: Record<string, string> = {};
+  for (const c of classic) {
+    if (endgame.length >= Math.floor(T.endgame / 3)) break;
+    const t = await endgameTree(c.fen);
+    if (t.verdict !== "win" && t.verdict !== "draw") { classicReport[c.id] = `verdict ${t.verdict}`; continue; }
+    if (t.ok.length > Math.max(1, 0.3 * t.legal) || !t.ok.some(playable)) { classicReport[c.id] = `too many moves keep it (${t.ok.length}/${t.legal})`; continue; }
+    const pol = await maia.policy([c.fen], MAIA_ELO);
+    const pRight = Math.round(t.ok.reduce((s, u) => s + (pol[u] ?? 0), 0) * 1000) / 1000;
+    if (!inWindow(pRight)) { classicReport[c.id] = `Maia ${pRight} outside the difficulty window`; continue; }
+    const kind = /r/i.test(c.fen.split(" ")[0].replace(/[kp\d/]/gi, "")) ? "rook_ending" : /n|b/i.test(c.fen.split(" ")[0].replace(/[kp\d/]/gi, "")) ? "minor_ending" : "pawn_ending";
+    endgame.push({ id: c.id, fen: c.fen, accept: t.ok, legal: t.legal, verdict: t.verdict, tree: t.tree, decisions: t.decisions, tags: [t.verdict === "win" ? "convert" : "hold", kind], show: [], maiaRight: pRight, source: { kind: "classic", theme: c.theme } });
+    classicReport[c.id] = `kept, ${t.decisions} decisions, Maia ${pRight}`;
+  }
+  const egQ = read(path.join(work, "eg", "qualified-endgame.jsonl")).filter((x: Q) => inWindow(x.maiaRight));
+  const egCheck = async (x: Q) => {
+    const t = await endgameTree(x.fen);
+    if (t.verdict !== x.verdict || !t.ok.some(playable)) return null;
+    return { ...x, accept: t.ok, tree: t.tree, decisions: t.decisions };
+  };
+  const fromGames = await pickToTargets(egQ, T.endgame - endgame.length, {
+    diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[1], tagCap: 0.5, check: egCheck, used, usedGames, bias: (x) => (x.playedOk ? 0.05 : 0),
+  });
+  endgame.push(...fromGames);
+  report.endgame = { classic: classicReport, qualified: egQ.length, realErrors: egQ.filter((x: Q) => !x.playedOk).length, chosen: endgame.length, decisions: stats(endgame.map((x) => x.decisions)) };
+
+  // no clue: a third attack, a third defence, a third nothing
+  const nothingQ = read(path.join(work, "qualified-nothing.jsonl")).filter((x: Q) => inWindow(x.maiaRight));
+  const third = Math.round(T.mixed / 3);
+  const mA = await pickToTargets(attackPool, third, { diff: (x) => x.maiaLine, easy: E.easy, hard: E.hard, tagOf: attackTag, tagCap: 0.4, check: lineOk, used, usedGames });
+  const mD = await pickToTargets(defQ, third, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.7, check: acceptOk(1), used, usedGames });
+  // nothing: prefer the positions where a band player took the bait (a capture or check that lost 10+)
+  const mN = await pickToTargets(nothingQ, T.mixed - mA.length - mD.length, {
+    diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, check: (x) => acceptOk(3)({ ...x, played: x.playedLoss >= 10 ? x.played : undefined }), used, usedGames, bias: (x) => (x.kind === "quiet_trap" ? 0 : 0.05),
+  });
+  const mixed = [...mA, ...mD, ...mN.map((x) => ({ ...x, played: x.playedLoss >= 10 ? x.played : undefined }))];
+  report.mixed = { attack: mA.length, defense: mD.length, nothing: mN.length, nothingQualified: nothingQ.length };
+
+  // strategy: from 1200 only, and only if enough positions carry a computed theme and a stable gap
+  if (band.fifth === "strategy") {
+    const stQ = read(path.join(work, "qualified-strategy.jsonl")).filter((x: Q) => x.maiaRight >= DIFFICULTY.choiceMin && x.maiaRight <= DIFFICULTY.choiceMax);
+    const strategy = await pickToTargets(stQ, T.strategy, {
+      diff: (x) => x.maiaRight, easy: E.choiceEasy, hard: E.choiceHard, tagOf: (y) => y.tags[0], tagCap: 0.5, used, usedGames,
+      check: async (x) => { const d = await deepChoice(x); return d.ok ? { ...x, evals: d.evals } : null; },
+    });
+    report.strategy = { qualified: stQ.length, chosen: strategy.length };
+    if (strategy.length >= T.strategyMin) out.strategy = easyFirst(strategy.map((x) => toItem(x, "strategy")));
+    else omitted.strategy = `only ${strategy.length} positions passed (minimum ${T.strategyMin})`;
+  }
+
+  out.attack = easyFirst(attack.map((x) => toItem(x, "attack")));
+  out.defense = easyFirst(defense.map((x) => toItem(x, "defense")));
+  out.endgame = easyFirst(endgame.map((x) => toItem(x, "endgame")));
+  out.mixed = easyFirst(mixed.map((x) => toItem(x, "mixed")));
+  report.final = Object.fromEntries(Object.entries(out).map(([c, xs]) => [c, describe(xs!)]));
+
+  const [lo, hi] = lichessWindow(band), [plo, phi] = puzzleWindow(band);
+  const file: LibraryBandFile = {
+    version: 1,
+    band: band.id,
+    order: defaultOrder(band).filter((c) => out[c]?.length),
+    built: new Date().toISOString().slice(0, 10),
+    sources: {
+      puzzles: process.env.PUZZLE_DUMP ?? "lichess_db_puzzle.csv.zst (2026-12-02)",
+      games: process.env.GAME_DUMP ?? "lichess_db_standard_rated_2026-11.pgn.zst (first 1.2 GB)",
+      tablebase: "tablebase.lichess.ovh (Syzygy, 7 pieces)",
+      engine: `Stockfish 19 native, ${DEEP} nodes (other moves ${MOVE_NODES}); answers re-checked with the repo's Stockfish 19 WASM (verify.ts)`,
+      maia: `Maia-3 5M at Lichess ${MAIA_ELO}`,
+    },
+    filters: {
+      gamesWindowLichessRapid: `${lo}-${hi}`,
+      puzzleWindow: `${plo}-${phi}`,
+      puzzleQuality: "RD<=80, plays>=500, popularity>=90, minus gr-g flagged",
+      acceptTolerance: ACCEPT_TOLERANCE,
+      lossThreshold: LOSS_THRESHOLD,
+      maiaWindow: `${DIFFICULTY.min}-${DIFFICULTY.max}`,
+      maiaTarget: `${DIFFICULTY_TARGET.easy}->${DIFFICULTY_TARGET.hard} (choice ${DIFFICULTY_TARGET.choiceEasy}->${DIFFICULTY_TARGET.choiceHard})`,
+      quotas: `main motif <=35% (attack), each colour <=${COLOR_CAP * 100}%, one position per game`,
+      endgameDecisions: `up to ${MAX_DECISIONS}`,
+      deepNodes: DEEP,
+    },
+    categories: Object.fromEntries(categoriesFor(band).filter((c) => out[c]?.length).map((c) => [c, out[c]!])),
+    omitted,
+  };
+  const dest = path.join("public/folio/library", `${band.id}.json`);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, JSON.stringify(file));
+  // index: every band, built or not
+  const ixFile = path.join("public/folio/library", "index.json");
+  fs.writeFileSync(ixFile, JSON.stringify({ version: 1, bands: LIBRARY_BANDS.map((b) => ({ id: b.id, lo: b.lo, hi: b.hi, built: fs.existsSync(path.join("public/folio/library", `${b.id}.json`)) })) }));
+  fs.writeFileSync(path.join(work, "select-report.json"), JSON.stringify(report, null, 1));
+  console.error(JSON.stringify(report.final), "->", dest, (fs.statSync(dest).size / 1024).toFixed(0), "KB");
+  engine.stop();
+  process.exit(0);
+}
+await main();
