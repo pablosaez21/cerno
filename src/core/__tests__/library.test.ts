@@ -2,7 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { fenOf, playLine, positionFromFen, toStdUci } from "../chess";
+import { CLASSIC_ENDGAMES } from "../../../scripts/library/classic-endgames";
 import {
+  attackingMove,
+  bandForGame,
+  bandForPuzzle,
   FINE_SHARE_MAX,
   FINE_THRESHOLD,
   hitsWeakF,
@@ -90,6 +94,44 @@ describe("bands", () => {
 });
 
 const base = { id: "t", category: "attack" as const, show: [], tags: [], source: { kind: "puzzle" as const, id: "x", rating: 1500 } };
+
+describe("each position belongs to one band", () => {
+  it("a puzzle goes to the band whose window has its middle nearest", () => {
+    // middles of the windows: 1079, 1229, 1377, 1525, 1670, 1814.5, 1966.5
+    expect(bandForPuzzle(700).id).toBe("600-800");
+    expect(bandForPuzzle(1291).id).toBe("800-1000");
+    expect(bandForPuzzle(1326).id).toBe("1000-1200");
+    expect(bandForPuzzle(1563).id).toBe("1200-1400"); // p:0n6Hp, once in three bands
+    expect(bandForPuzzle(1650).id).toBe("1400-1600");
+    expect(bandForPuzzle(1451).id).toBe("1000-1200"); // a tie goes to the lower band
+    expect(bandForPuzzle(2500).id).toBe("1800-2000");
+  });
+  it("a game goes to the band of its players' mean rating, the edge to the upper one", () => {
+    expect(bandForGame(1500, 1510).id).toBe("1000-1200");
+    expect(bandForGame(1575, 1575).id).toBe("1200-1400");
+    expect(bandForGame(2169, 2169).id).toBe("1800-2000");
+  });
+  it("each textbook ending has one band, and none of king and pawn from 1400", () => {
+    expect(new Set(CLASSIC_ENDGAMES.map((c) => c.id)).size).toBe(CLASSIC_ENDGAMES.length);
+    expect(new Set(CLASSIC_ENDGAMES.map((c) => c.fen)).size).toBe(CLASSIC_ENDGAMES.length);
+    for (const c of CLASSIC_ENDGAMES) if (bandById(c.band).lo >= 1400) expect(c.fen.split(" ")[0], c.id).toMatch(/[rnb]/i);
+  });
+});
+
+const MATE_THREAT = { fen: "3r1rk1/2p2p2/p5pp/1p2n3/1P6/P1P3Nq/2B1QP2/R4RK1 b - - 1 32", move: "e5g4" };
+describe("a best move that attacks is not a defence", () => {
+  it("own mate threat: ...Ng4 with the queen on h3 (g:DmY0i911:64)", () => {
+    expect(attackingMove(MATE_THREAT.fen, MATE_THREAT.move, [MATE_THREAT.move])).toBe("mate_threat");
+  });
+  it("check, and two pawns or more won along the line", () => {
+    expect(attackingMove("4k3/8/8/8/8/8/4P3/R3K3 w - - 0 1", "a1a8", ["a1a8"])).toBe("check");
+    expect(attackingMove("4k3/8/8/3r4/8/2N5/8/4K3 w - - 0 1", "c3d5", ["c3d5"])).toBe("wins");
+  });
+  it("a recapture or an even trade is still a defence", () => {
+    expect(attackingMove("4k3/2p5/3p4/8/8/8/3PP3/4K3 w - - 0 1", "e2e4", ["e2e4", "d6d5", "e4d5"])).toBeUndefined();
+    expect(attackingMove("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", "e4d5", ["e4d5"])).toBeUndefined();
+  });
+});
 
 describe("hold rule (defence, safe opening, no clue)", () => {
   it("fine sits between Lichess's inaccuracy and blunder lines, and the window is neither lost nor won", () => {
@@ -202,6 +244,19 @@ function legalMoves(fen: string): string[] {
 }
 
 describe("library data", () => {
+  it("no position is in two bands, textbook endings included", () => {
+    const where = new Map<string, string>(), repeated: string[] = [];
+    for (const f of files) {
+      const data = JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")) as LibraryBandFile;
+      for (const items of Object.values(data.categories)) for (const x of items!) for (const key of [x.id, x.fen.split(" ").slice(0, 4).join(" ")]) {
+        const other = where.get(key);
+        if (other && other !== data.band) repeated.push(`${x.id}: ${other} and ${data.band}`);
+        where.set(key, data.band);
+      }
+    }
+    expect(repeated).toEqual([]);
+  });
+
   it("index lists the seven bands and marks the built ones", () => {
     const ix = JSON.parse(fs.readFileSync(path.join(DIR, "index.json"), "utf8")) as { bands: { id: string; built: boolean }[] };
     expect(ix.bands.map((b) => b.id)).toEqual(LIBRARY_BANDS.map((b) => b.id));
@@ -336,6 +391,15 @@ describe("library data", () => {
         if (!it2.tags.includes("nothing")) expect(((it2.accept ?? []).length + (it2.fine ?? []).length) / it2.legal!, it2.id).toBeLessThanOrEqual(FINE_SHARE_MAX + 1e-9);
       }
     });
+    it(`${f}: every puzzle is in the band nearest its rating, every game in its players' band`, () => {
+      for (const items of Object.values(data.categories)) for (const it2 of items!) {
+        if (it2.source.kind === "puzzle") expect(bandForPuzzle(it2.source.rating).id, it2.id).toBe(band.id);
+        if (it2.source.kind === "game") expect(bandForGame(it2.source.elo, it2.source.eloOppo).id, it2.id).toBe(band.id);
+      }
+    });
+    it(`${f}: no defence or safe opening whose best move attacks`, () => {
+      for (const cat of ["defense", "opening"] as const) for (const it2 of data.categories[cat] ?? []) expect(attackingMove(it2.fen, it2.accept![0], it2.show), it2.id).toBeUndefined();
+    });
     it(`${f}: weak_f7 only where the opponent's line hits f7 (f2)`, () => {
       for (const it2 of (data.categories as Record<string, LibraryItem[]>).opening ?? []) {
         expect(it2.tags.includes("weak_f7"), it2.id).toBe(hitsWeakF(it2.refutation ?? [], it2.fen.split(" ")[1] === "w" ? "white" : "black"));
@@ -344,6 +408,10 @@ describe("library data", () => {
     it.skipIf(band.regime > 2)(`${f}: below 1200 every position with its theme on show has a computed theme`, () => {
       for (const [cat, items] of Object.entries(data.categories)) if (cat !== "mixed")
         for (const it2 of items!) expect(it2.tags.some((t) => !t.endsWith("_ending")), it2.id).toBe(true);
+    });
+    it(`${f}: a mate in one has no other theme than the mate`, () => {
+      for (const items of Object.values(data.categories)) for (const it2 of items!) if (it2.format === "line" && it2.line!.length === 1 && it2.tags.includes("mate"))
+        expect(it2.tags.filter((t) => t !== "mate" && t !== "back_rank_mate"), it2.id).toEqual([]);
     });
     it(`${f}: tags come from the computed list`, () => {
       const known = new Set(["mate", "fork", "free_piece", "back_rank_mate", "promotion", "material", "threat", "trap", "nothing", "weak_f7", "open_file", "outpost", "worst_piece", "hold", "convert", "pawn_ending", "rook_ending", "minor_ending", "queen_ending"]);

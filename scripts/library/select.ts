@@ -8,11 +8,11 @@ import { spawn } from "node:child_process";
 import readline from "node:readline";
 import { fenOf, playLine, positionFromFen, toStdUci } from "../../src/core/chess";
 import {
-  ACCEPT_TOLERANCE, bandById, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, endgameAcceptCap, fenKey, FINE_SHARE_MAX, FINE_THRESHOLD, hitsWeakF, HOLD_WINDOW, STRATEGY_MAX_GAP, worstPieceGain, isMateAfter, LIBRARY_BANDS, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,
+  ACCEPT_TOLERANCE, attackingMove, bandById, bandForGame, bandForPuzzle, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, endgameAcceptCap, fenKey, FINE_SHARE_MAX, FINE_THRESHOLD, hitsWeakF, HOLD_WINDOW, STRATEGY_MAX_GAP, worstPieceGain, isMateAfter, LIBRARY_BANDS, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,
   type EndgameNode, type LibraryBandFile, type LibraryCategory, type LibraryItem, type LibraryTag,
 } from "../../src/core/library";
 import { CLASSIC_ENDGAMES } from "./classic-endgames";
-import { EnginePoolNative, flip, Maia, practical, Tablebase } from "./tools";
+import { EnginePoolNative, fitsRegime, flip, hash, Maia, practical, Tablebase } from "./tools";
 
 const [bandId, work] = process.argv.slice(2);
 const band = bandById(bandId);
@@ -24,11 +24,6 @@ const MOVE_NODES = Number(process.env.MOVE_NODES ?? 1_000_000);
 const tb = new Tablebase(path.join(work, "cache", "tablebase-select.jsonl"));
 const PUZZLE_CSV = process.env.PUZZLE_CSV ?? "";
 const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
-function hash(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
 const turn = (fen: string) => fen.split(" ")[1];
 const legalCount = (fen: string) => {
   const pos = positionFromFen(fen);
@@ -72,6 +67,7 @@ async function deepAccept(x: Q): Promise<{ ok: boolean; accept: { uci: string; w
   if (!accept.some((a) => a.uci.length === 4 || a.uci[4] === "q")) return { ok: false, accept, show };
   return { ok: true, accept, show };
 }
+const choiceChecks: Record<string, number> = {};
 async function deepChoice(x: Q): Promise<{ ok: boolean; evals: Record<string, number> }> {
   const evals: Record<string, number> = {};
   for (const o of x.options as { uci: string }[]) {
@@ -80,6 +76,9 @@ async function deepChoice(x: Q): Promise<{ ok: boolean; evals: Record<string, nu
   }
   const best = evals[x.best];
   // every other option clearly worse, but not by a tactical margin
+  const gaps = Object.entries(evals).filter(([u]) => u !== x.best).map(([, w]) => best - w);
+  const why = gaps.some((g) => g < DIFFICULTY.choiceGap) ? "gap_under_8_at_depth" : gaps.some((g) => g > STRATEGY_MAX_GAP) ? "gap_over_15_at_depth" : "kept";
+  choiceChecks[why] = (choiceChecks[why] ?? 0) + 1;
   const ok = Object.entries(evals).every(([u, w]) => u === x.best || (best - w >= DIFFICULTY.choiceGap && best - w <= STRATEGY_MAX_GAP));
   return { ok, evals };
 }
@@ -182,7 +181,7 @@ const COLOR_CAP = 0.6;
 let gameOfPuzzle = new Map<string, string>();
 const gameOf = (x: Q) => (x.source?.kind === "game" ? x.source.id : gameOfPuzzle.get(String(x.id).replace(/^p:/, "")) ?? x.id);
 async function pickToTargets(pool: Q[], n: number, o: {
-  diff: (x: Q) => number; easy: number; hard: number; tagOf?: (x: Q) => string; tagCap?: number;
+  diff: (x: Q) => number; easy: number; hard: number; tagOf?: (x: Q) => string; tagCap?: number | ((tag: string) => number);
   check: (x: Q) => Promise<Q | null>; used: Set<string>; usedGames: Set<string>; bias?: (x: Q) => number;
   /** Positions already in the category (endgame classics): they count toward the colour quota. */
   pre?: Q[];
@@ -201,7 +200,7 @@ async function pickToTargets(pool: Q[], n: number, o: {
     for (const x of pool) {
       if (o.used.has(x.id) || tried.has(x.id) || o.usedGames.has(gameOf(x)) || busyGames.has(gameOf(x))) continue;
       const tag = o.tagOf?.(x);
-      if (tag && o.tagCap && (tagN[tag] ?? 0) >= Math.ceil(n * o.tagCap)) continue;
+      if (tag && o.tagCap && (tagN[tag] ?? 0) >= Math.ceil(n * (typeof o.tagCap === "function" ? o.tagCap(tag) : o.tagCap))) continue;
       if ((colorN[turn(x.fen)] ?? 0) >= colorCap) continue;
       const d = Math.abs(o.diff(x) - tg) + (o.bias?.(x) ?? 0);
       if (d < bestD || (d === bestD && bestX && hash(x.id) < hash(bestX.id))) { bestD = d; bestX = x; }
@@ -250,8 +249,10 @@ function toItem(x: Q, category: LibraryCategory): LibraryItem {
   const common = { id: x.id, category, fen: x.fen as string, tags: x.tags as LibraryTag[] };
   if (x.line) {
     const g = gameOfPuzzle.get(String(x.id).replace(/^p:/, ""));
+    // mate in one: the theme is the mate, not the pieces the mating move happens to attack
+    const tags = x.line.length === 1 && common.tags.includes("mate") ? common.tags.filter((t) => t === "mate" || t === "back_rank_mate") : common.tags;
     return {
-      ...common, format: "line", line: x.line, show: x.line,
+      ...common, tags, format: "line", line: x.line, show: x.line,
       source: { kind: "puzzle", id: String(x.id).replace(/^p:/, ""), rating: x.rating, ...(g ? { game: g } : {}) },
       maia: { elo: MAIA_ELO, pRight: x.maiaLine },
     };
@@ -290,7 +291,7 @@ async function main() {
   const used = new Set<string>(Object.keys(rejected)), usedGames = new Set<string>();
   const E = DIFFICULTY_TARGET;
 
-  const attackQ = read(path.join(work, "qualified-attack.jsonl")).filter((x: Q) => inWindow(x.maiaLine));
+  const attackQ = read(path.join(work, "qualified-attack.jsonl")).filter((x: Q) => inWindow(x.maiaLine) && bandForPuzzle(x.rating).id === band.id);
   gameOfPuzzle = await puzzleGames(new Set(attackQ.map((x: Q) => String(x.id).replace(/^p:/, ""))));
   report.puzzleGames = { asked: attackQ.length, found: gameOfPuzzle.size };
 
@@ -303,13 +304,14 @@ async function main() {
    * design) or Maia's mass on them leaves the difficulty window.
    */
   const maia = await Maia.create(process.env.MAIA_MODEL ?? "public/models/maia3-5m.onnx", path.join(work, "cache", "maia.jsonl"));
-  const acceptOk = (minAccept: number, hold?: { share: boolean }) => async (x: Q) => {
+  const acceptOk = (minAccept: number, hold?: { share: boolean; defends?: boolean }) => async (x: Q) => {
     // quick search first, with a margin, so clearly lost or won positions skip the deep search
     if (hold && (x.bestWin < HOLD_WINDOW[0] - 5 || x.bestWin > HOLD_WINDOW[1] + 5)) return null;
     const d = await deepAccept(x);
     if (!d.ok || d.accept.length < minAccept) return null;
     const best = d.accept[0].win;
     if (hold && (best < HOLD_WINDOW[0] || best > HOLD_WINDOW[1])) return null;
+    if (hold?.defends && attackingMove(x.fen, d.accept[0].uci, d.show)) return null;
     const acc = d.accept.map((a) => a.uci);
     const c = await classify(x.fen, acc, best);
     if (!hold) return { ...x, accept: d.accept, show: d.show, near: c.near, refute: c.refute };
@@ -324,9 +326,7 @@ async function main() {
   };
 
   // attack: Lichess puzzles; mates, material and forks capped so no motif runs the set
-  const solver = (x: Q) => Math.ceil(x.line.length / 2);
-  // regime 1 (600-800): one-move tactics, a quarter of two-move ones; above: mostly two moves or more
-  const attackPool = attackQ.filter((x: Q) => (band.regime >= 2 ? solver(x) >= 2 || hash(x.id) % 4 === 0 : solver(x) === 1 || (solver(x) === 2 && hash(x.id) % 4 === 0)));
+  const attackPool = attackQ.filter((x: Q) => fitsRegime(band.regime, x.id, x.line));
   const attackTag = (y: Q) => (y.tags.includes("mate") ? "mate" : y.tags[0] ?? "material");
   // below 1200 the theme is shown before answering: a puzzle without a computed motif has nothing to show (5-7% of these pools)
   const themed = band.regime <= 2 ? attackPool.filter((x: Q) => x.tags.length) : attackPool;
@@ -334,15 +334,19 @@ async function main() {
   report.attack = { qualified: attackQ.length, inPool: themed.length, chosen: attack.length };
 
   // defence: threat and trap, near and losing moves classified
-  const defQ = read(path.join(work, "qualified-defense.jsonl")).filter((x: Q) => inWindow(x.maiaRight));
-  const defense = await pickToTargets(defQ, T.defense, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.6, check: acceptOk(1, { share: true }), used, usedGames });
-  report.defense = { qualified: defQ.length, chosen: defense.length };
+  const ownGame = (x: Q) => bandForGame(x.source.elo, x.source.eloOppo).id === band.id;
+  const defAll = read(path.join(work, "qualified-defense.jsonl")).filter((x: Q) => inWindow(x.maiaRight) && ownGame(x));
+  // a best move that attacks (check, mate threat, material) is not a defence: those only go to "no clue"
+  const defends = (x: Q) => !attackingMove(x.fen, x.best, x.show);
+  const defQ = defAll.filter(defends);
+  const defense = await pickToTargets(defQ, T.defense, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.6, check: acceptOk(1, { share: true, defends: true }), used, usedGames });
+  report.defense = { qualified: defAll.length, attacking: defAll.length - defQ.length, chosen: defense.length };
 
   // endgames: hand-entered textbook themes for this band first (at most a third), then band games, real errors preferred
   const endgame: Q[] = [];
   // one theme after another, so the textbook share is not all king and pawn
   const byTheme = new Map<string, typeof CLASSIC_ENDGAMES>();
-  for (const c of CLASSIC_ENDGAMES.filter((x) => x.bands.includes(band.id))) byTheme.set(c.theme, [...(byTheme.get(c.theme) ?? []), c]);
+  for (const c of CLASSIC_ENDGAMES.filter((x) => x.band === band.id)) byTheme.set(c.theme, [...(byTheme.get(c.theme) ?? []), c]);
   const classic: typeof CLASSIC_ENDGAMES = [];
   for (let i = 0; classic.length < [...byTheme.values()].flat().length; i++) for (const xs of byTheme.values()) if (xs[i]) classic.push(xs[i]);
   const classicReport: Record<string, string> = {};
@@ -362,14 +366,16 @@ async function main() {
     classicReport[c.id] = `kept, ${t.decisions} decisions, Maia ${pRight}`;
     themesTaken.add(c.theme);
   }
-  const egQ = read(path.join(work, "eg", "qualified-endgame.jsonl")).filter((x: Q) => inWindow(x.maiaRight));
+  const egQ = read(path.join(work, "eg", "qualified-endgame.jsonl")).filter((x: Q) => inWindow(x.maiaRight) && ownGame(x));
+  // from 1400 rook and minor-piece endings take the room of pawn and queen ones
+  const egCap = (tag: string) => (band.lo < 1400 ? 0.5 : tag === "rook_ending" ? 0.6 : tag === "minor_ending" ? 0.5 : 0.15);
   const egCheck = async (x: Q) => {
     const t = await endgameTree(x.fen);
     if (t.verdict !== x.verdict || !t.ok.some(playable) || t.ok.length > endgameAcceptCap(t.legal)) return null;
     return { ...x, accept: t.ok, tree: t.tree, decisions: t.decisions };
   };
   const fromGames = await pickToTargets(egQ, T.endgame - endgame.length, {
-    diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[1], tagCap: 0.5, check: egCheck, used, usedGames, bias: (x) => (x.playedOk ? 0.05 : 0), pre: [...endgame],
+    diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[1], tagCap: egCap, check: egCheck, used, usedGames, bias: (x) => (x.playedOk ? 0.05 : 0), pre: [...endgame],
   });
   const classicCount = endgame.length;
   endgame.push(...fromGames);
@@ -378,9 +384,9 @@ async function main() {
   // safe opening (bands below 1200): a band player's blunder in the first ten moves; find a move that keeps the game
   if (band.fifth === "opening") {
     // weak_f7 recomputed with the opponent's plies only (rows analysed before the fix counted the mover's own king going to f2)
-    const opQ = read(path.join(work, "qualified-opening.jsonl")).filter((x: Q) => inWindow(x.maiaRight))
+    const opQ = read(path.join(work, "qualified-opening.jsonl")).filter((x: Q) => inWindow(x.maiaRight) && ownGame(x) && defends(x))
       .map((x: Q) => ({ ...x, tags: [...x.tags.filter((t: string) => t !== "weak_f7"), ...(hitsWeakF(x.refutation ?? [], x.side) ? ["weak_f7"] : [])] }));
-    const opening = await pickToTargets(opQ, T.opening, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.6, check: acceptOk(1, { share: true }), used, usedGames });
+    const opening = await pickToTargets(opQ, T.opening, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.6, check: acceptOk(1, { share: true, defends: true }), used, usedGames });
     report.opening = { qualified: opQ.length, weakF7: opQ.filter((x: Q) => x.tags.includes("weak_f7")).length, chosen: opening.length };
     if (opening.length >= SERIES_SIZE) out.opening = easyFirst(opening.map((x) => toItem(x, "opening")));
     else omitted.opening = `only ${opening.length} positions passed (minimum ${SERIES_SIZE})`;
@@ -388,10 +394,10 @@ async function main() {
 
   // no clue: a third attack, a third defence, a third nothing (from 1000 only)
   const hasMixed = categoriesFor(band).includes("mixed");
-  const nothingQ = read(path.join(work, "qualified-nothing.jsonl")).filter((x: Q) => inWindow(x.maiaRight));
+  const nothingQ = read(path.join(work, "qualified-nothing.jsonl")).filter((x: Q) => inWindow(x.maiaRight) && ownGame(x));
   const third = hasMixed ? Math.round(T.mixed / 3) : 0;
   const mA = await pickToTargets(attackPool, third, { diff: (x) => x.maiaLine, easy: E.easy, hard: E.hard, tagOf: attackTag, tagCap: 0.4, check: lineOk, used, usedGames });
-  const mD = await pickToTargets(defQ, third, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.7, check: acceptOk(1, { share: true }), used, usedGames });
+  const mD = await pickToTargets(defAll, third, { diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[0], tagCap: 0.7, check: acceptOk(1, { share: true }), used, usedGames });
   // nothing: prefer the positions where a band player took the bait (a capture or check that lost 10+)
   const mN = await pickToTargets(nothingQ, hasMixed ? T.mixed - mA.length - mD.length : 0, {
     diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, check: (x) => acceptOk(3, { share: false })({ ...x, played: x.playedLoss >= 10 ? x.played : undefined }), used, usedGames, bias: (x) => (x.kind === "quiet_trap" ? 0 : 0.05),
@@ -401,12 +407,12 @@ async function main() {
 
   // strategy: from 1200 only, and only if enough positions carry a computed theme and a stable gap
   if (band.fifth === "strategy") {
-    const stQ = read(path.join(work, "qualified-strategy.jsonl")).filter((x: Q) => x.maiaRight >= DIFFICULTY.choiceMin && x.maiaRight <= DIFFICULTY.choiceMax);
+    const stQ = read(path.join(work, "qualified-strategy.jsonl")).filter((x: Q) => x.maiaRight >= DIFFICULTY.choiceMin && x.maiaRight <= DIFFICULTY.choiceMax && ownGame(x));
     const strategy = await pickToTargets(stQ, T.strategy, {
       diff: (x) => x.maiaRight, easy: E.choiceEasy, hard: E.choiceHard, tagOf: (y) => y.tags[0], tagCap: 0.5, used, usedGames,
       check: async (x) => { const d = await deepChoice(x); return d.ok ? { ...x, evals: d.evals } : null; },
     });
-    report.strategy = { qualified: stQ.length, chosen: strategy.length };
+    report.strategy = { deepChecks: choiceChecks, qualified: stQ.length, chosen: strategy.length };
     if (strategy.length >= T.strategyMin) out.strategy = easyFirst(strategy.map((x) => toItem(x, "strategy")));
     else omitted.strategy = `only ${strategy.length} positions passed (minimum ${T.strategyMin})`;
   }
@@ -439,7 +445,7 @@ async function main() {
       lossThreshold: LOSS_THRESHOLD,
       maiaWindow: `${DIFFICULTY.min}-${DIFFICULTY.max}`,
       maiaTarget: `${DIFFICULTY_TARGET.easy}->${DIFFICULTY_TARGET.hard} (choice ${DIFFICULTY_TARGET.choiceEasy}->${DIFFICULTY_TARGET.choiceHard})`,
-      quotas: `main motif <=35% (attack), each colour <=${COLOR_CAP * 100}%, one position per game`,
+      quotas: `main motif <=35% (attack), each colour <=${COLOR_CAP * 100}%, one position per game; each puzzle in the band nearest its rating`,
       endgameDecisions: `up to ${MAX_DECISIONS}`,
       endgameAccept: "at most 3 moves and 25% of the legal moves keep the verdict",
       bestWinWindow: `${HOLD_WINDOW[0]}-${HOLD_WINDOW[1]}`,

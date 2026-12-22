@@ -8,10 +8,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fenOf, materialBalance, playLine, positionFromFen, sanOf } from "../../src/core/chess";
-import { bandById, maiaEloFor, isMateAfter, strategyTags, isFreeQuietMove, hitsWeakF, endgameAcceptCap, ACCEPT_TOLERANCE, STRATEGY_MAX_GAP, type LibraryTag } from "../../src/core/library";
+import { bandById, bandForPuzzle, DIFFICULTY, DIFFICULTY_TARGET, maiaEloFor, isMateAfter, strategyTags, isFreeQuietMove, hitsWeakF, endgameAcceptCap, ACCEPT_TOLERANCE, STRATEGY_MAX_GAP, type LibraryTag } from "../../src/core/library";
 import { findFork, isBackRankMate, isDefended, settledBalance } from "../../src/core/tactics";
 import type { Color } from "../../src/core/types";
-import { EnginePoolNative, flip, Maia, practical, Tablebase, type Line } from "./tools";
+import { EnginePoolNative, fitsRegime, flip, hash, Maia, practical, Tablebase, type Line } from "./tools";
 import { makeSquare, parseSquare } from "chessops/util";
 
 const [bandId, work, ...only] = process.argv.slice(2);
@@ -30,11 +30,6 @@ const NULL_NODES = Math.round(QUICK * 0.8);
 function readJsonl(f: string): Record<string, unknown>[] {
   if (!fs.existsSync(f)) return [];
   return fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-}
-function hash(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
 }
 function sample<T extends Record<string, unknown>>(xs: T[], n: number, key: (x: T) => string): T[] {
   return [...xs].sort((a, b) => hash(key(a)) - hash(key(b))).slice(0, n);
@@ -137,9 +132,42 @@ const count = (cat: string, why: string) => ((stats[cat] ??= {})[why] = (stats[c
 const games = readJsonl(path.join(work, "cand-games.jsonl"));
 const puzzles = readJsonl(path.join(work, "cand-puzzles.jsonl"));
 
+/** Maia's probability of the whole line at the band's Elo (any mate counts on the last move). */
+async function lineMass(p: Record<string, unknown>): Promise<number> {
+  const line = p.line as string[], hist = [p.preFen as string, p.fen as string];
+  let cur = p.fen as string, prod = 1;
+  for (let k = 0; k < line.length; k += 2) {
+    const pol = await maia.policy(hist.slice(-8), MAIA_ELO);
+    let pr = pol[line[k]] ?? 0;
+    if (k >= line.length - 1) for (const [u, q] of Object.entries(pol)) if (u !== line[k] && isMateAfter(cur, u)) pr += q;
+    prod *= pr;
+    const next = playLine(cur, line.slice(k, k + 2)).positions;
+    hist.push(...next.slice(1).map(fenOf));
+    cur = fenOf(next[next.length - 1]);
+  }
+  return prod;
+}
+
 /* ---------- attack: Lichess puzzles, re-verified move by move ---------- */
 if (want("attack")) {
-  const cands = sample(puzzles.filter((p) => p.kind === "attack"), Number(process.env.MAX_ATTACK ?? 2400), (p) => String(p.id));
+  // this band's puzzles only (bandForPuzzle), with the format and, below 1200, the computed theme the band asks for
+  const own = puzzles.filter((p) => p.kind === "attack" && bandForPuzzle(Number(p.rating)).id === band.id && fitsRegime(band.regime, `p:${p.id}`, p.line as string[])
+    && (band.regime > 2 || attackTags(p.fen as string, p.line as string[]).length > 0));
+  // Maia first (cheap): only puzzles inside the difficulty window reach the engine, spread over the band's targets
+  const rated: { p: Record<string, unknown>; m: number }[] = [];
+  for (const p of sample(own, Number(process.env.MAX_RATED ?? 700), (x) => String(x.id))) {
+    const m = await lineMass(p);
+    if (m >= DIFFICULTY.min && m <= DIFFICULTY.max) rated.push({ p, m });
+  }
+  const n = Math.min(rated.length, Number(process.env.MAX_ATTACK ?? 90));
+  const cands: Record<string, unknown>[] = [];
+  for (let i = 0; i < n; i++) {
+    const target = DIFFICULTY_TARGET.easy - ((DIFFICULTY_TARGET.easy - DIFFICULTY_TARGET.hard) * i) / Math.max(1, n - 1);
+    let k = 0;
+    rated.forEach((x, j) => { if (Math.abs(x.m - target) < Math.abs(rated[k].m - target)) k = j; });
+    cands.push(rated.splice(k, 1)[0].p);
+  }
+  console.error(`attack pool: ${own.length} of this band, ${n + rated.length} inside the difficulty window`);
   console.error(`attack: ${cands.length}`);
   await pmap(cands, 18, async (p) => {
     const fen = p.fen as string, line = p.line as string[];
@@ -264,7 +292,12 @@ if (want("nothing")) {
 
 /* ---------- strategy: quiet positions where the engine's clear best move has a computed theme ---------- */
 if (want("strategy")) {
-  const cands = sample(games.filter((g) => g.kind === "quiet" || g.kind === "quiet_trap"), Number(process.env.MAX_STRATEGY ?? 2400), (g) => `s:${g.gameId}:${g.ply}`);
+  // cand-games-more.jsonl (optional): quiet positions from a longer stretch of the dump, after the first ones, so a bigger run starts with what is cached
+  const quiet = (g: Record<string, unknown>) => g.kind === "quiet" || g.kind === "quiet_trap";
+  const known = new Set(games.map((g) => g.gameId));
+  const more = readJsonl(path.join(work, "cand-games-more.jsonl")).filter((g) => quiet(g) && !known.has(g.gameId));
+  const byHash = (g: Record<string, unknown>) => `s:${g.gameId}:${g.ply}`;
+  const cands = [...sample(games.filter(quiet), Infinity, byHash), ...sample(more, Infinity, byHash)].slice(0, Number(process.env.MAX_STRATEGY ?? 2400));
   console.error(`strategy: ${cands.length}`);
   await pmap(cands, 18, async (c) => {
     const fen = c.fen as string, side = turnOf(fen);
@@ -298,18 +331,21 @@ if (want("strategy")) {
     const hist = (c.history as string[]).concat(fen);
     const pol = await maia.policy(hist, MAIA_ELO);
     const alts: { uci: string; win: number; p: number }[] = [];
+    const why = (w: string) => count("strategy_rejected_options", w);
     for (const [u, p] of Object.entries(pol).sort((a, b) => b[1] - a[1]).slice(0, 8)) {
-      if (u === best.uci || p < 0.03) continue;
+      if (u === best.uci) continue;
+      if (p < 0.03) { why("unlikely"); continue; }
       const altTags = strategyTags(fen, u);
-      if (altTags.some((t) => tags.includes(t))) continue;
+      if (altTags.some((t) => tags.includes(t))) { why("same_theme"); continue; }
       const l = lines.find((x) => x.uci === u) ?? (await engine.analyse(fen, { multipv: 1, nodes: QUICK, moves: [u] }))[0];
       if (!l) continue;
       const loss = best.win - l.win;
-      if (loss < 8 || loss > STRATEGY_MAX_GAP) continue;
+      if (loss < 8) { why("under_8"); continue; }
+      if (loss > STRATEGY_MAX_GAP) { why("over_15"); continue; }
       // positional, not tactical: the refutation does not win material
       const after = fenOf(playLine(fen, [u]).positions[1]);
       const r = (await engine.analyse(after, { multipv: 1, nodes: QUICK }))[0];
-      if (r && gainAlong(after, r.pv, turnOf(after)) >= 1) continue;
+      if (r && gainAlong(after, r.pv, turnOf(after)) >= 1) { why("loses_material"); continue; }
       alts.push({ uci: u, win: l.win, p });
       if (alts.length === 2) break;
     }

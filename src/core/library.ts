@@ -7,7 +7,8 @@ import { makeSquare, parseSquare } from "chessops/util";
 import { SquareSet } from "chessops/squareSet";
 import { attacks, pawnAttacks } from "chessops/attacks";
 import type { Role, Square } from "chessops/types";
-import { fenOf, playLine, positionFromFen } from "./chess";
+import { fenOf, materialBalance, playLine, positionFromFen } from "./chess";
+import { settledBalance } from "./tactics";
 
 /** Band edges are Chess.com rapid ratings (Pablo, 2026-12-20). */
 export interface Band {
@@ -84,6 +85,22 @@ export const PUZZLE_WINDOW_ABOVE = 50;
 export function puzzleWindow(b: Band): [number, number] {
   const [lo, hi] = lichessWindow(b);
   return [lo - PUZZLE_WINDOW_BELOW, hi + PUZZLE_WINDOW_ABOVE];
+}
+
+/**
+ * A puzzle belongs to one band only: the one whose puzzle window has its middle nearest to the
+ * puzzle's rating (the lower one on a tie). The windows are 500 points wide and overlap by two
+ * thirds, so without this rule neighbouring bands shared up to 9 of their 40 puzzles and a player
+ * moving up met them again. Positions from games need no rule beyond the edge: the game windows
+ * touch without overlapping, and a game on the edge belongs to the upper band.
+ */
+export function bandForPuzzle(rating: number): Band {
+  const middle = (b: Band) => { const [lo, hi] = puzzleWindow(b); return (lo + hi) / 2; };
+  return LIBRARY_BANDS.reduce((a, b) => (Math.abs(middle(b) - rating) < Math.abs(middle(a) - rating) ? b : a));
+}
+export function bandForGame(elo: number, eloOppo: number): Band {
+  const mean = (elo + eloOppo) / 2;
+  return LIBRARY_BANDS.find((b) => mean < lichessWindow(b)[1]) ?? LIBRARY_BANDS[LIBRARY_BANDS.length - 1];
 }
 
 /**
@@ -239,7 +256,7 @@ export const TARGET_SIZE: Record<Band["regime"], { attack: number; defense: numb
   1: { attack: 30, defense: 30, endgame: 20, mixed: 0, strategy: 0, strategyMin: 0, opening: 20 },
   2: { attack: 30, defense: 30, endgame: 20, mixed: 30, strategy: 0, strategyMin: 0, opening: 20 },
   3: { attack: 30, defense: 30, endgame: 20, mixed: 30, strategy: 20, strategyMin: 12, opening: 0 },
-  4: { attack: 30, defense: 30, endgame: 20, mixed: 30, strategy: 30, strategyMin: 12, opening: 0 },
+  4: { attack: 30, defense: 30, endgame: 20, mixed: 30, strategy: 20, strategyMin: 12, opening: 0 },
 };
 
 /**
@@ -492,6 +509,32 @@ const VALUE: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, qu
 export function hitsWeakF(refutation: readonly string[], mover: "white" | "black"): boolean {
   const sq = mover === "white" ? "f2" : "f7";
   return refutation.slice(0, 4).some((u, i) => i % 2 === 0 && u.slice(2, 4) === sq);
+}
+
+/**
+ * Defence and safe opening ask not to give anything away; a best move that attacks is another
+ * exercise. It attacks when it gives check, threatens mate on the next move, or wins two pawns or
+ * more along its line. A plain capture does not count: it is often the defence itself (a recapture,
+ * or taking the piece that threatens).
+ */
+export function attackingMove(fen: string, uci: string, line: readonly string[]): "check" | "mate_threat" | "wins" | undefined {
+  const { positions, moves } = playLine(fen, [uci]);
+  if (!moves.length) return undefined;
+  if (positions[1].isCheck()) return "check";
+  const side = positions[0].turn;
+  if (settledBalance(fen, [...line], side).balance - materialBalance(positions[0], side) >= 2) return "wins";
+  // the same side to move again: does any move mate?
+  const f = fenOf(positions[1]).split(" ");
+  f[1] = f[1] === "w" ? "b" : "w";
+  f[3] = "-";
+  const again = positionFromFen(f.join(" "));
+  for (const [from, dests] of again.allDests()) for (const to of dests) {
+    const next = again.clone();
+    const last = again.board.get(from)?.role === "pawn" && (to >> 3 === 0 || to >> 3 === 7);
+    next.play({ from, to, promotion: last ? "queen" : undefined });
+    if (next.isCheckmate()) return "mate_threat";
+  }
+  return undefined;
 }
 
 export function isFreeQuietMove(fen: string, uci: string): boolean {

@@ -26,10 +26,11 @@ export interface Line {
 export class JsonlCache<T> {
   private map = new Map<string, T>();
   private fd: number;
-  constructor(file: string) {
+  /** `also`: other cache files to read from (never written). */
+  constructor(file: string, also: string[] = []) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    if (fs.existsSync(file))
-      for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+    for (const f of [...also, file])
+      if (fs.existsSync(f)) for (const line of fs.readFileSync(f, "utf8").split("\n")) {
         if (!line) continue;
         try {
           const [k, v] = JSON.parse(line);
@@ -109,7 +110,8 @@ export class EnginePoolNative {
   private queue: ((e: Native) => void)[] = [];
   private cache: JsonlCache<Line[]>;
   constructor(cacheFile: string, size = Number(process.env.WORKERS ?? 9), bin = process.env.STOCKFISH ?? "stockfish") {
-    this.cache = new JsonlCache(cacheFile);
+    // ENGINE_CACHE_ALSO: caches of the other bands (a puzzle may have been searched for a neighbour)
+    this.cache = new JsonlCache(cacheFile, (process.env.ENGINE_CACHE_ALSO ?? "").split(",").filter(Boolean));
     for (let i = 0; i < size; i++) this.idle.push(new Native(bin, 64));
   }
   private take(): Promise<Native> {
@@ -255,4 +257,16 @@ export class Maia {
     this.cache.set(key, out);
     return out;
   }
+}
+
+/* ---------- shared by analyse.ts and select.ts ---------- */
+export function hash(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+/** Regime 1 (600-800): one-move tactics, a quarter of two-move ones; above: two moves or more, a quarter of one-move ones. */
+export function fitsRegime(regime: number, id: string, line: string[]): boolean {
+  const n = Math.ceil(line.length / 2), quarter = hash(id) % 4 === 0;
+  return regime >= 2 ? n >= 2 || quarter : n === 1 || (n === 2 && quarter);
 }
