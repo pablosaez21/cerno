@@ -227,6 +227,15 @@ async function pickToTargets(pool: Q[], n: number, o: {
       else { bump(b.x, -1); queue.push(b.tg); }
     });
   }
+  // short of the target, the colour cap is that of the positions there are, not of those wanted
+  for (;;) {
+    const cap = Math.ceil((out.length + (o.pre?.length ?? 0)) * COLOR_CAP);
+    const over = Object.keys(colorN).find((c) => colorN[c] > cap);
+    const i = over ? out.findLastIndex((x) => turn(x.fen) === over) : -1;
+    if (i < 0) break;
+    const [x] = out.splice(i, 1);
+    bump(x, -1); o.used.delete(x.id); o.usedGames.delete(gameOf(x));
+  }
   return out;
 }
 
