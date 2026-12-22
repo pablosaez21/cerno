@@ -567,7 +567,7 @@
   const keyName = (k) => (I[F.state.lang]["wb.k"] || {})[k] || I.en["wb.k"][k] || k;
   const VALUE_ES = [
     ["plays>=", "veces jugado≥"], ["popularity>=", "popularidad≥"], ["minus gr-g flagged", "sin los marcados por gr-g"],
-    ["main motif <=", "un mismo motivo ≤"], ["(attack)", "(ataque)"], ["each colour <=", "cada color ≤"], ["one position per game", "una posición por partida"],
+    ["main motif <=", "un mismo motivo ≤"], ["(attack)", "(ataque)"], ["each colour <=", "cada color ≤"], ["one position per game", "una posición por partida"], ["each puzzle in the band nearest its rating", "cada puzzle en el tramo más cercano a su dificultad"],
     ["up to ", "hasta "], ["no accepted move takes a loose piece", "ninguna respuesta come una pieza suelta"], [/at most (\d+) moves and (\d+)% of the legal moves keep the verdict/, "mantienen el veredicto $1 jugadas y el $2 % de las legales, como mucho"],
     [/(\d+)% of the legal moves/, "$1 % de las legales"],
     [/alternatives (\d+)-(\d+) worse; answer not a capture, check or forced retreat; nothing lost by passing/, "las otras, de $1 a $2 puntos peores; la buena no es captura, jaque ni retirada forzada; pasar no pierde nada"],
