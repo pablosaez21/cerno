@@ -416,6 +416,10 @@ describe("library data", () => {
           const q = part.map((x) => x.maia?.pRight ?? 0.5);
           for (let s = 1; s * SERIES_SIZE < q.length; s++) expect(mean(q.slice((s - 1) * SERIES_SIZE, s * SERIES_SIZE)), `${cat} series ${s}`).toBeGreaterThanOrEqual(mean(q.slice(s * SERIES_SIZE, (s + 1) * SERIES_SIZE)));
         }
+        if (cat === "strategy") {
+          const q = items!.map((x) => x.maia!.pRight);
+          expect(q, "strategy runs strictly from easy to hard").toEqual([...q].sort((a, b) => b - a));
+        }
         if (cat === "endgame") {
           const themes = parts[0].map((x) => (x.source as { theme: string }).theme).filter((x) => !isMateTheme(x));
           expect(new Set(themes).size, "one textbook position per idea, mates aside").toBe(themes.length);

@@ -299,10 +299,11 @@ async function pickToTargets(pool: Q[], n: number, o: {
   return out;
 }
 
-/** Easy first (series 1 is the easiest); inside a series, no two neighbours share their main tag when a swap can avoid it. */
-function easyFirst(items: LibraryItem[]): LibraryItem[] {
+/** Easy first (series 1 is the easiest); inside a series, no two neighbours share their main tag when a swap can avoid it. `strict`: no swaps. */
+function easyFirst(items: LibraryItem[], strict = false): LibraryItem[] {
   const diff = (it: LibraryItem) => it.maia?.pRight ?? 0.5;
   const xs = [...items].sort((a, b) => diff(b) - diff(a) || hash(a.id) - hash(b.id));
+  if (strict) return xs;
   const main = (it: LibraryItem) => it.tags[0] ?? "";
   for (let i = 1; i < xs.length; i++) {
     if (main(xs[i]) !== main(xs[i - 1])) continue;
@@ -508,7 +509,7 @@ async function main() {
       check: async (x) => { const d = await deepChoice(x); return d.ok ? { ...x, evals: d.evals } : null; },
     });
     report.strategy = { deepChecks: choiceChecks, qualified: stQ.length, chosen: strategy.length };
-    if (strategy.length >= T.strategyMin) out.strategy = easyFirst(strategy.map((x) => toItem(x, "strategy")));
+    if (strategy.length >= T.strategyMin) out.strategy = easyFirst(strategy.map((x) => toItem(x, "strategy")), true);
     else omitted.strategy = `only ${strategy.length} positions passed (minimum ${T.strategyMin})`;
   }
 
