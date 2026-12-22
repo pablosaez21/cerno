@@ -8,10 +8,11 @@ import { spawn } from "node:child_process";
 import readline from "node:readline";
 import { fenOf, playLine, positionFromFen, toStdUci } from "../../src/core/chess";
 import {
-  ACCEPT_TOLERANCE, attackingMove, bandById, bandForGame, bandForPuzzle, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, endgameAcceptCap, fenKey, FINE_SHARE_MAX, FINE_THRESHOLD, hitsWeakF, HOLD_WINDOW, STRATEGY_MAX_GAP, takesFreePiece, worstPieceGain, isMateAfter, LIBRARY_BANDS, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,
+  ACCEPT_TOLERANCE, attackingMove, bandById, bandForGame, bandForPuzzle, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, endgameAcceptCap, fenKey, FINE_SHARE_MAX, FINE_THRESHOLD, hitsWeakF, HOLD_WINDOW, STRATEGY_MAX_GAP, LOW_ENDGAME_BELOW, LOW_QUEEN_MAX, MATE_SLACK, mateAcceptCap, takesFreePiece, worstPieceGain, isMateAfter, LIBRARY_BANDS, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,
   type EndgameNode, type LibraryBandFile, type LibraryCategory, type LibraryItem, type LibraryTag,
 } from "../../src/core/library";
-import { CLASSIC_ENDGAMES } from "./classic-endgames";
+import { CLASSIC_ENDGAMES, isMateTheme, isQuickestTheme } from "./classic-endgames";
+import { longestDefence, mateMoves } from "./mate-tables";
 import { EnginePoolNative, fitsRegime, flip, hash, Maia, practical, Tablebase } from "./tools";
 
 const [bandId, work] = process.argv.slice(2);
@@ -115,18 +116,75 @@ async function tbKeep(fen: string) {
   const v = practical(r.category);
   return { v, ok: r.moves.filter((m) => flip(practical(m.category)) === v).map((m) => m.uci), legal: r.moves.length, r };
 }
-async function endgameTree(fen: string): Promise<{ verdict: string; tree: Record<string, EndgameNode>; ok: string[]; legal: number; decisions: number }> {
-  const root = await tbKeep(fen);
+/** Elementary mates: right is the shortest mate or `MATE_SLACK` moves longer, by the distance to mate (`mate-tables.ts`). */
+function mateKeep(fen: string, left?: number) {
+  const moves = mateMoves(fen);
+  const best = moves[0].mate;
+  if (!best || !Number.isFinite(best)) throw new Error(`no mate within the table for ${fen}`);
+  const within = left ?? best + MATE_SLACK;
+  return { ok: moves.filter((m) => m.mate !== undefined && m.mate <= within).map((m) => m.uci), spoils: moves.filter((m) => m.mate === undefined).map((m) => m.uci), mateIn: best, legal: moves.length };
+}
+/**
+ * The whole mate, followed to the end against the longest defence. The spare move is for the exercise,
+ * not for each step: whoever takes the longer way must then play the shortest one.
+ */
+function mateTree(fen: string): { tree: Record<string, EndgameNode>; ok: string[]; legal: number; decisions: number; mateIn: number; accepted: number[]; show: string[] } {
+  const tree: Record<string, EndgameNode> = {};
+  const accepted: number[] = [];
+  const root = mateKeep(fen);
+  let decisions = 0;
+  // breadth first, so a position met twice keeps the larger number of moves left
+  const queue: { f: string; left: number }[] = [{ f: fen, left: root.mateIn + MATE_SLACK }];
+  for (let i = 0; i < queue.length; i++) {
+    const { f, left } = queue[i];
+    if (tree[fenKey(f)]) continue;
+    const k = mateKeep(f, left);
+    const node: EndgameNode = { ok: k.ok, spoils: k.spoils };
+    tree[fenKey(f)] = node;
+    accepted.push(k.ok.length);
+    decisions = Math.max(decisions, root.mateIn + MATE_SLACK - left + 1);
+    const reply: Record<string, string> = {};
+    for (const u of k.ok) {
+      const after = fenOf(playLine(f, [u]).positions.at(-1)!);
+      const r = longestDefence(after);
+      if (!r) continue; // mate
+      reply[u] = r;
+      queue.push({ f: fenOf(playLine(after, [r]).positions.at(-1)!), left: left - 1 });
+    }
+    if (Object.keys(reply).length) node.reply = reply;
+  }
+  const show: string[] = [];
+  for (let f = fen; ; ) {
+    const u = mateKeep(f).ok[0];
+    show.push(u);
+    const after = fenOf(playLine(f, [u]).positions.at(-1)!);
+    const r = longestDefence(after);
+    if (!r) break;
+    show.push(r);
+    f = fenOf(playLine(after, [r]).positions.at(-1)!);
+  }
+  return { tree, ok: root.ok, legal: root.legal, decisions, mateIn: root.mateIn, accepted, show };
+}
+/** Themes where the way matters: right is the shortest win or one move longer; the other winning moves are only slower. */
+async function quickKeep(fen: string) {
+  const k = await tbKeep(fen);
+  const won = k.r.moves.filter((m) => k.ok.includes(m.uci) && m.dtm != null);
+  const best = Math.min(...won.map((m) => Math.abs(m.dtm!)));
+  if (k.v !== "win" || !won.length) return { ...k, ok: [] as string[] };
+  return { ...k, ok: won.filter((m) => Math.abs(m.dtm!) <= best + 2 * MATE_SLACK).sort((x, y) => Math.abs(x.dtm!) - Math.abs(y.dtm!)).map((m) => m.uci), spoils: k.r.moves.filter((m) => !k.ok.includes(m.uci)).map((m) => m.uci) };
+}
+async function endgameTree(fen: string, keep: (f: string) => Promise<Awaited<ReturnType<typeof tbKeep>> & { spoils?: string[] }> = tbKeep): Promise<{ verdict: string; tree: Record<string, EndgameNode>; ok: string[]; legal: number; decisions: number }> {
+  const root = await keep(fen);
   const tree: Record<string, EndgameNode> = {};
   let count = 0, deepest = 0;
   const apply = (f: string, u: string) => fenOf(playLine(f, [u]).positions.at(-1)!);
   async function grow(f: string, depth: number): Promise<boolean> {
-    const k = depth === 0 ? root : await tbKeep(f);
+    const k = depth === 0 ? root : await keep(f);
     if (k.v !== root.v || !k.ok.length) return false;
     // a later step that almost any move solves is not a decision: stop before it
     if (depth > 0 && k.ok.length > endgameAcceptCap(k.legal)) return false;
     if (count >= MAX_NODES) return false;
-    const node: EndgameNode = { ok: k.ok };
+    const node: EndgameNode = { ok: k.ok, ...(k.spoils ? { spoils: k.spoils } : {}) };
     tree[fenKey(f)] = node;
     count++;
     deepest = Math.max(deepest, depth + 1);
@@ -151,7 +209,9 @@ async function tbLine(fen: string, plies: number): Promise<string[]> {
   const out: string[] = [];
   let f = fen;
   while (out.length < plies) {
-    const m = (await tb.probe(f)).moves[0]?.uci;
+    const ms = (await tb.probe(f)).moves;
+    // among promotions with the same result, the queen (in a draw the server may list a bishop first)
+    const m = (ms.find((x) => ms[0].uci.length === 5 && x.category === ms[0].category && x.uci === `${ms[0].uci.slice(0, 4)}q`) ?? ms[0])?.uci;
     if (!m) break;
     out.push(m);
     f = fenOf(playLine(f, [m]).positions.at(-1)!);
@@ -275,10 +335,11 @@ function toItem(x: Q, category: LibraryCategory): LibraryItem {
     ...common, format: "accept", accept: (x.accept as ({ uci: string } | string)[]).map((a) => (typeof a === "string" ? a : a.uci)), show: x.show ?? [],
     played: x.played && (category !== "endgame" || !x.playedOk) ? x.played : undefined, refutation: x.refutation, refutationTags: x.refutationTags,
     legal: x.legal ?? legalCount(x.fen), verdict: x.verdict, source: x.source, maia: { elo: MAIA_ELO, pRight: x.maiaRight },
-    ...(x.near ? { near: x.near, refute: x.refute } : {}), ...(x.fine ? { fine: x.fine, bestWin: x.bestWin } : {}), ...(x.tree ? { tree: x.tree } : {}),
+    ...(x.near ? { near: x.near, refute: x.refute } : {}), ...(x.fine ? { fine: x.fine, bestWin: x.bestWin } : {}), ...(x.tree ? { tree: x.tree } : {}), ...(x.mateIn ? { mateIn: x.mateIn } : {}), ...(x.quickest ? { quickest: true as const } : {}),
   };
 }
 
+const mean = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 100) / 100 : null);
 const stats = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? { n: s.length, min: s[0], median: s[Math.floor(s.length / 2)], max: s[s.length - 1] } : { n: 0 };
@@ -360,35 +421,60 @@ async function main() {
   for (let i = 0; classic.length < [...byTheme.values()].flat().length; i++) for (const xs of byTheme.values()) if (xs[i]) classic.push(xs[i]);
   const classicReport: Record<string, string> = {};
   const themesTaken = new Set<string>();
+  // below 1000 the research report asks for elementary mates and king and pawn, not for endings out of games
+  const low = band.lo < LOW_ENDGAME_BELOW;
+  const mateAccepted: number[] = [], mateFirst: number[] = [];
   for (const c of classic) {
-    if (endgame.length >= Math.floor(T.endgame / 3)) break;
+    const mate = isMateTheme(c.theme);
+    if (endgame.length >= (low ? T.endgame : Math.floor(T.endgame / 3))) break;
     // one position per idea: two of the same idea shifted a file teach nothing new
-    if (themesTaken.has(c.theme)) { classicReport[c.id] = `idea ${c.theme} already in`; continue; }
-    const t = await endgameTree(c.fen);
+    if (!mate && themesTaken.has(c.theme)) { classicReport[c.id] = `idea ${c.theme} already in`; continue; }
+    if (mate) {
+      const m = mateTree(c.fen);
+      // the public tablebase has the last word on the root
+      const r = await tb.probe(c.fen);
+      if (r.category !== "win" || Math.abs(r.dtm ?? 0) !== 2 * m.mateIn - 1) { classicReport[c.id] = `tablebase: ${r.category}, distance ${r.dtm}, not mate in ${m.mateIn}`; continue; }
+      if (m.ok.length > mateAcceptCap(m.legal)) { classicReport[c.id] = `too many moves mate in time (${m.ok.length}/${m.legal})`; continue; }
+      const pol = await maia.policy([c.fen], MAIA_ELO);
+      const pRight = Math.round(m.ok.reduce((s, u) => s + (pol[u] ?? 0), 0) * 1000) / 1000;
+      if (!inWindow(pRight)) { classicReport[c.id] = `Maia ${pRight} outside the difficulty window`; continue; }
+      endgame.push({ id: c.id, fen: c.fen, accept: m.ok, legal: m.legal, verdict: "win", tree: m.tree, decisions: m.decisions, mateIn: m.mateIn, tags: ["mate", c.theme === "mate_queen" ? "queen_ending" : "rook_ending"], show: m.show, maiaRight: pRight, source: { kind: "classic", theme: c.theme } });
+      mateAccepted.push(...m.accepted); mateFirst.push(m.ok.length);
+      classicReport[c.id] = `kept, mate in ${m.mateIn}, ${m.ok.length}/${m.legal} first moves, ${Object.keys(m.tree).length} positions, Maia ${pRight}`;
+      continue;
+    }
+    const quickest = isQuickestTheme(c.theme);
+    const t = await endgameTree(c.fen, quickest ? quickKeep : tbKeep);
     if (t.verdict !== "win" && t.verdict !== "draw") { classicReport[c.id] = `verdict ${t.verdict}`; continue; }
     if (t.ok.length > endgameAcceptCap(t.legal) || !t.ok.some(playable)) { classicReport[c.id] = `too many moves keep it (${t.ok.length}/${t.legal})`; continue; }
     const pol = await maia.policy([c.fen], MAIA_ELO);
     const pRight = Math.round(t.ok.reduce((s, u) => s + (pol[u] ?? 0), 0) * 1000) / 1000;
-    if (!inWindow(pRight)) { classicReport[c.id] = `Maia ${pRight} outside the difficulty window`; continue; }
-    const kind = /r/i.test(c.fen.split(" ")[0].replace(/[kp\d/]/gi, "")) ? "rook_ending" : /n|b/i.test(c.fen.split(" ")[0].replace(/[kp\d/]/gi, "")) ? "minor_ending" : "pawn_ending";
-    endgame.push({ id: c.id, fen: c.fen, accept: t.ok, legal: t.legal, verdict: t.verdict, tree: t.tree, decisions: t.decisions, tags: [t.verdict === "win" ? "convert" : "hold", kind], show: await tbLine(c.fen, 8), maiaRight: pRight, source: { kind: "classic", theme: c.theme } });
+    // a textbook idea most players of the band miss is there to be learnt: only the easy end of the window applies
+    if (pRight > DIFFICULTY.max) { classicReport[c.id] = `Maia ${pRight}: too easy`; continue; }
+    const kind = /q/i.test(c.fen.split(" ")[0]) ? "queen_ending" : /r/i.test(c.fen.split(" ")[0].replace(/[kp\d/]/gi, "")) ? "rook_ending" : /n|b/i.test(c.fen.split(" ")[0].replace(/[kp\d/]/gi, "")) ? "minor_ending" : "pawn_ending";
+    endgame.push({ id: c.id, fen: c.fen, accept: t.ok, legal: t.legal, verdict: t.verdict, tree: t.tree, decisions: t.decisions, ...(quickest ? { quickest: true } : {}), tags: [t.verdict === "win" ? "convert" : "hold", kind], show: await tbLine(c.fen, 8), maiaRight: pRight, source: { kind: "classic", theme: c.theme } });
     classicReport[c.id] = `kept, ${t.decisions} decisions, Maia ${pRight}`;
     themesTaken.add(c.theme);
   }
   const egQ = read(path.join(work, "eg", "qualified-endgame.jsonl")).filter((x: Q) => inWindow(x.maiaRight) && ownGame(x) && !x.accept!.some((u: string) => takesFreePiece(x.fen, u)));
   // from 1400 rook and minor-piece endings take the room of pawn and queen ones
-  const egCap = (tag: string) => (band.lo < 1400 ? 0.5 : tag === "rook_ending" ? 0.6 : tag === "minor_ending" ? 0.5 : 0.15);
+  const egCap = (tag: string) => (low && tag === "queen_ending" ? LOW_QUEEN_MAX / Math.max(1, T.endgame - endgame.length) : band.lo < 1400 ? 0.5 : tag === "rook_ending" ? 0.6 : tag === "minor_ending" ? 0.5 : 0.15);
   const egCheck = async (x: Q) => {
     const t = await endgameTree(x.fen);
     if (t.verdict !== x.verdict || !t.ok.some(playable) || t.ok.length > endgameAcceptCap(t.legal)) return null;
     return { ...x, accept: t.ok, tree: t.tree, decisions: t.decisions };
   };
-  const fromGames = await pickToTargets(egQ, T.endgame - endgame.length, {
-    diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[1], tagCap: egCap, check: egCheck, used, usedGames, bias: (x) => (x.playedOk ? 0.05 : 0), pre: [...endgame],
+  // low bands: pawn endings first until they and the textbook positions are half of the category
+  const missing = low ? Math.max(0, Math.ceil(T.endgame / 2) - endgame.length) : 0;
+  const pawnFirst = await pickToTargets(egQ.filter((x: Q) => x.tags[1] === "pawn_ending"), missing, {
+    diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, check: egCheck, used, usedGames, bias: (x) => (x.playedOk ? 0.05 : 0), pre: [...endgame],
+  });
+  const fromGames = await pickToTargets(egQ, T.endgame - endgame.length - pawnFirst.length, {
+    diff: (x) => x.maiaRight, easy: E.easy, hard: E.hard, tagOf: (y) => y.tags[1], tagCap: egCap, check: egCheck, used, usedGames, bias: (x) => (x.playedOk ? 0.05 : 0), pre: [...endgame, ...pawnFirst],
   });
   const classicCount = endgame.length;
-  endgame.push(...fromGames);
-  report.endgame = { classic: classicReport, qualified: egQ.length, realErrors: egQ.filter((x: Q) => !x.playedOk).length, chosen: endgame.length, decisions: stats(endgame.map((x) => x.decisions)) };
+  endgame.push(...pawnFirst, ...fromGames);
+  report.endgame = { classic: classicReport, mates: { firstMoves: stats(mateFirst), meanFirst: mean(mateFirst), meanAll: mean(mateAccepted), positions: mateAccepted.length }, qualified: egQ.length, realErrors: egQ.filter((x: Q) => !x.playedOk).length, chosen: endgame.length, decisions: stats(endgame.map((x) => x.decisions)) };
 
   // safe opening (bands below 1200): a band player's blunder in the first ten moves; find a move that keeps the game
   if (band.fifth === "opening") {

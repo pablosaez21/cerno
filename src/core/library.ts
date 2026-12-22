@@ -220,12 +220,21 @@ export interface LibraryItem {
    * tenacious after each `ok` move (absent: the exercise ends there).
    */
   tree?: Record<string, EndgameNode>;
+  /** Won endings judged by the way (Lucena, triangulation): right is the shortest win or `MATE_SLACK` moves longer. */
+  quickest?: true;
+  /** Elementary mates: the shortest mate, in moves of the solver (tablebase distance to mate). */
+  mateIn?: number;
   /** Strategy: what the answer does, computed (the worst piece's mobility before and after). */
   mobility?: [number, number];
 }
 
 export interface EndgameNode {
   ok: string[];
+  /**
+   * Elementary mates (`mateIn`) and endings judged by the way (`quickest`): the moves that let the win go (stalemate, a piece lost). A move in
+   * neither list still wins, only slower than `MATE_SLACK` allows.
+   */
+  spoils?: string[];
   reply?: Record<string, string>;
 }
 
@@ -308,6 +317,20 @@ export function endgameAcceptCap(legal: number): number {
 }
 
 /**
+ * Elementary mates (queen, rook or two rooks against the bare king): nearly every move wins, so the
+ * verdict judges nothing. Right is the shortest mate or up to this many moves longer.
+ */
+export const MATE_SLACK = 1;
+/** At most this many first moves may be right in an elementary mate, and at most a quarter of the legal ones. */
+export const MATE_ACCEPT_MAX = 6;
+export function mateAcceptCap(legal: number): number {
+  return Math.min(MATE_ACCEPT_MAX, Math.max(1, Math.floor(legal * 0.25)));
+}
+/** Endgames of the bands below this one: at least half are textbook positions or pawn endings, and at most `LOW_QUEEN_MAX` queen endings come from games. */
+export const LOW_ENDGAME_BELOW = 1000;
+export const LOW_QUEEN_MAX = 2;
+
+/**
  * Strategy: the alternatives offered are 8 to `STRATEGY_MAX_GAP` win % worse than the answer. A
  * gap of 20-25 is nearly always tactical (supervisor's review of 1200-1400, position 8), so the
  * ceiling sits at the mistake threshold.
@@ -327,8 +350,9 @@ export function defaultOrder(b: Band): LibraryCategory[] {
 
 /**
  * "right" ends the exercise; "continue": right, and the opponent replies; "near": not among the
- * good moves but loses less than `LOSS_THRESHOLD`; "loses": loses `LOSS_THRESHOLD` or more (endgames:
- * changes the tablebase verdict); "wrong": not the answer, with nothing more known; "off": a
+ * good moves but loses less than `LOSS_THRESHOLD`; in an elementary mate,
+ * still winning but slower; "loses": loses `LOSS_THRESHOLD` or more (endgames: changes the
+ * tablebase verdict); "wrong": not the answer, with nothing more known; "off": a
  * choice item ignores moves that are not among its options.
  */
 export type MoveVerdict = "right" | "fine" | "continue" | "near" | "loses" | "wrong" | "off";
@@ -346,7 +370,7 @@ export function judgeMove(item: LibraryItem, uci: string, step = 0, fen?: string
     if (item.tree) {
       const node = item.tree[fenKey(fen ?? item.fen)];
       if (!node) return "wrong";
-      if (!has(node.ok)) return "loses";
+      if (!has(node.ok)) return node.spoils && !has(node.spoils) ? "near" : "loses";
       return node.reply && Object.keys(node.reply).some((k) => normUci(k) === u) ? "continue" : "right";
     }
     if (has(item.accept)) return "right";

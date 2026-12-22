@@ -2,10 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { fenOf, playLine, positionFromFen, toStdUci } from "../chess";
-import { CLASSIC_ENDGAMES } from "../../../scripts/library/classic-endgames";
+import { CLASSIC_ENDGAMES, isMateTheme, isQuickestTheme } from "../../../scripts/library/classic-endgames";
+import { longestDefence, mateMoves } from "../../../scripts/library/mate-tables";
 import {
   attackingMove,
   takesFreePiece,
+  LOW_ENDGAME_BELOW,
+  LOW_QUEEN_MAX,
+  MATE_SLACK,
+  mateAcceptCap,
   bandForGame,
   bandForPuzzle,
   FINE_SHARE_MAX,
@@ -112,10 +117,11 @@ describe("each position belongs to one band", () => {
     expect(bandForGame(1575, 1575).id).toBe("1200-1400");
     expect(bandForGame(2169, 2169).id).toBe("1800-2000");
   });
-  it("each textbook ending has one band, and none of king and pawn from 1400", () => {
+  it("each textbook ending has one band; from 1400 king and pawn only for the two finer ideas of 1800-2000", () => {
     expect(new Set(CLASSIC_ENDGAMES.map((c) => c.id)).size).toBe(CLASSIC_ENDGAMES.length);
     expect(new Set(CLASSIC_ENDGAMES.map((c) => c.fen)).size).toBe(CLASSIC_ENDGAMES.length);
-    for (const c of CLASSIC_ENDGAMES) if (bandById(c.band).lo >= 1400) expect(c.fen.split(" ")[0], c.id).toMatch(/[rnb]/i);
+    for (const c of CLASSIC_ENDGAMES) if (bandById(c.band).lo >= 1400 && !["triangulation", "shouldering"].includes(c.theme)) expect(c.fen.split(" ")[0], c.id).toMatch(/[qrnb]/i);
+    for (const c of CLASSIC_ENDGAMES) if (isMateTheme(c.theme)) expect(bandById(c.band).lo, c.id).toBeLessThan(LOW_ENDGAME_BELOW);
   });
 });
 
@@ -131,6 +137,36 @@ describe("a best move that attacks is not a defence", () => {
   it("a recapture or an even trade is still a defence", () => {
     expect(attackingMove("4k3/2p5/3p4/8/8/8/3PP3/4K3 w - - 0 1", "e2e4", ["e2e4", "d6d5", "e4d5"])).toBeUndefined();
     expect(attackingMove("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", "e4d5", ["e4d5"])).toBeUndefined();
+  });
+});
+
+describe("elementary mates", () => {
+  // queen and rook only: the two-rook table takes half a minute and is checked when the library is built
+  const single = CLASSIC_ENDGAMES.filter((c) => c.theme === "mate_queen" || c.theme === "mate_rook");
+  it("distance to mate: known positions, stalemate and a lost piece let the win go", () => {
+    expect(mateMoves("7k/8/6K1/8/8/8/8/R7 w - - 0 1")[0]).toEqual({ uci: "a1a8", mate: 1 });
+    // Qf7 stalemates the king on h8; Qg7 mates
+    const q = mateMoves("7k/8/6K1/8/5Q2/8/8/8 w - - 0 1");
+    expect(q.find((m) => m.uci === "f4f7")!.mate).toBeUndefined();
+    expect(q[0].mate).toBe(1);
+    expect(mateMoves("6k1/8/8/6K1/8/3Q4/8/8 w - - 0 1").filter((m) => m.mate === undefined).map((m) => m.uci)).toEqual(["d3h7"]);
+    expect(longestDefence("R6k/8/6K1/8/8/8/8/8 b - - 0 1")).toBeUndefined();
+  });
+  it("every queen and rook position: two to four moves from mate, few right first moves", () => {
+    expect(single.length).toBeGreaterThanOrEqual(12);
+    for (const c of single) {
+      const moves = mateMoves(c.fen), best = moves[0].mate!;
+      expect(best, c.id).toBeGreaterThanOrEqual(2);
+      expect(best, c.id).toBeLessThanOrEqual(4);
+      expect(moves.filter((m) => m.mate !== undefined && m.mate <= best + MATE_SLACK).length, c.id).toBeLessThanOrEqual(mateAcceptCap(moves.length));
+    }
+  });
+  it("a slower win is near, letting the win go loses", () => {
+    const fen = "6k1/8/8/6K1/8/3Q4/8/8 w - - 0 1";
+    const e: LibraryItem = { ...base, category: "endgame", fen, format: "accept", accept: ["g5g6"], mateIn: 2, tree: { [fenKey(fen)]: { ok: ["g5g6"], spoils: ["d3h7"] } } };
+    expect(judgeMove(e, "g5g6", 0, fen)).toBe("right");
+    expect(judgeMove(e, "d3a3", 0, fen)).toBe("near");
+    expect(judgeMove(e, "d3h7", 0, fen)).toBe("loses");
   });
 });
 
@@ -315,7 +351,11 @@ describe("library data", () => {
             expect(it2.show[0], it2.id).toBe(it2.accept![0]);
             if (cat === "endgame") {
               expect(["win", "draw"]).toContain(it2.verdict);
-              expect(it2.accept!.length, `${it2.id}: too many moves keep it`).toBeLessThanOrEqual(endgameAcceptCap(it2.legal!));
+              expect(it2.accept!.length, `${it2.id}: too many moves keep it`).toBeLessThanOrEqual(it2.mateIn ? mateAcceptCap(it2.legal!) : endgameAcceptCap(it2.legal!));
+              // near only where slower wins were told apart
+              const slowable = it2.source.kind === "classic" && (isMateTheme(it2.source.theme) || isQuickestTheme(it2.source.theme));
+              expect(!!(it2.mateIn || it2.quickest), it2.id).toBe(slowable);
+              for (const n of Object.values(it2.tree!)) expect(!!n.spoils, it2.id).toBe(slowable);
             }
           } else {
             expect(it2.options!.length).toBe(3);
@@ -331,7 +371,8 @@ describe("library data", () => {
           }
           expect(it2.show.length === 0 || playLine(it2.fen, it2.show).moves.length > 0).toBe(true);
           if (it2.maia && it2.format !== "choice") {
-            expect(it2.maia.pRight).toBeGreaterThanOrEqual(DIFFICULTY.min);
+            // a textbook idea most players miss is there to be learnt: only the easy end applies (mates keep both)
+            if (it2.source.kind !== "classic" || it2.mateIn) expect(it2.maia.pRight).toBeGreaterThanOrEqual(DIFFICULTY.min);
             expect(it2.maia.pRight).toBeLessThanOrEqual(DIFFICULTY.max);
           }
         }
@@ -361,7 +402,7 @@ describe("library data", () => {
             expect(new Set(legalMoves(after)).has(r), `${it2.id} reply ${r}`).toBe(true);
           }
         }
-        expect(Object.keys(it2.tree!).length).toBeLessThanOrEqual(24);
+        expect(Object.keys(it2.tree!).length).toBeLessThanOrEqual(it2.mateIn ? 400 : 24);
       }
     });
     it(`${f}: series go from easy to hard, one position per game, no side over 60%`, () => {
@@ -376,8 +417,9 @@ describe("library data", () => {
           for (let s = 1; s * SERIES_SIZE < q.length; s++) expect(mean(q.slice((s - 1) * SERIES_SIZE, s * SERIES_SIZE)), `${cat} series ${s}`).toBeGreaterThanOrEqual(mean(q.slice(s * SERIES_SIZE, (s + 1) * SERIES_SIZE)));
         }
         if (cat === "endgame") {
-          const themes = parts[0].map((x) => (x.source as { theme: string }).theme);
-          expect(new Set(themes).size, "one textbook position per idea").toBe(themes.length);
+          const themes = parts[0].map((x) => (x.source as { theme: string }).theme).filter((x) => !isMateTheme(x));
+          expect(new Set(themes).size, "one textbook position per idea, mates aside").toBe(themes.length);
+          for (const x of items!) for (const u of x.show) expect(u.length === 4 || u[4] === "q" || x.verdict === "win", `${x.id} shows ${u}`).toBe(true);
         }
         const white = items!.filter((x) => x.fen.split(" ")[1] === "w").length;
         // the quota is per pick list; mixed joins three of them, so it gets one position of slack each
@@ -411,6 +453,12 @@ describe("library data", () => {
     });
     it(`${f}: no defence or safe opening whose best move attacks`, () => {
       for (const cat of ["defense", "opening"] as const) for (const it2 of data.categories[cat] ?? []) expect(attackingMove(it2.fen, it2.accept![0], it2.show), it2.id).toBeUndefined();
+    });
+    if (band.lo < LOW_ENDGAME_BELOW) it(`${f}: half the endings are textbook or pawn endings, with elementary mates and few queen endings from games`, () => {
+      const xs = data.categories.endgame!;
+      expect(xs.filter((x) => x.source.kind === "classic" || x.tags.includes("pawn_ending")).length).toBeGreaterThanOrEqual(xs.length / 2);
+      expect(xs.filter((x) => x.source.kind === "game" && x.tags.includes("queen_ending")).length).toBeLessThanOrEqual(LOW_QUEEN_MAX);
+      for (const theme of ["mate_queen", "mate_rook", "mate_ladder"]) expect(xs.some((x) => x.source.kind === "classic" && x.source.theme === theme), theme).toBe(true);
     });
     it(`${f}: no ending is solved by taking a loose piece`, () => {
       for (const it2 of data.categories.endgame ?? []) expect(it2.accept!.some((u) => takesFreePiece(it2.fen, u)), it2.id).toBe(false);

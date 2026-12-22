@@ -97,7 +97,7 @@
       return { key: "attack", p: { lo: Math.min(...m), hi: Math.max(...m), themes: commonTags(items, 0.25, 3, []) } };
     }
     if (cat === "defense") return { key: items.every((it) => it.source && it.source.kind === "game") ? "defense" : "defenseAny", p: {} };
-    if (cat === "endgame") return { key: items.every((it) => it.verdict) ? "endgame" : "endgameAny", p: { classics: items.filter((it) => it.source && it.source.kind === "classic").length } };
+    if (cat === "endgame") return { key: items.every((it) => it.verdict) ? "endgame" : "endgameAny", p: { classics: items.filter((it) => it.source && it.source.kind === "classic").length, mates: items.filter((it) => it.mateIn).length } };
     if (cat === "mixed") {
       const kindOf = (it) => { const t = it.tags || []; return t.includes("nothing") ? "nothing" : t.includes("threat") || t.includes("trap") ? "defense" : "attack"; };
       const counts = { attack: 0, defense: 0, nothing: 0 };
@@ -111,7 +111,12 @@
     if (cat === "opening") return { key: "opening", p: { m: Math.max(...items.map((it) => fullmove(it.fen))) } };
     return { key: cat, p: {} };
   }
+  /**
+   * The source line waits for the answer when it would give it away: puzzle or game in "no clue", and
+   * the name of a textbook idea in the bands that do not show the theme beforehand (from 1200).
+   */
+  const hidesSource = (it, low) => it.category === "mixed" || (!low && !!it.source && it.source.kind === "classic");
   /** A position with nothing to find: how many of its legal moves are right ("most" from two thirds, "many" from one third). */
   const howMany = (n, of) => (n * 3 >= of * 2 ? "most" : n * 3 >= of ? "many" : "several");
-  root.WBData = { createLoader, prepare, howMany, scheduleMiss, reviewResult, due, pending, passStart, passRecord, passResult, describe, MASTERY, REVIEW_DAYS, REVIEW_DONE, DAY };
+  root.WBData = { createLoader, prepare, howMany, hidesSource, scheduleMiss, reviewResult, due, pending, passStart, passRecord, passResult, describe, MASTERY, REVIEW_DAYS, REVIEW_DONE, DAY };
 })(typeof window !== "undefined" ? window : globalThis);

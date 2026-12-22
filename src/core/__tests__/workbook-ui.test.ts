@@ -93,6 +93,7 @@ type Data = {
   passResult: (s: Store, band: string, cat: string, k: number, ids: string[]) => { n: number; answered: number; fast: number; need: number; mastered: boolean; ever: boolean };
   MASTERY: { share: number; seconds: number };
   howMany: (n: number, of: number) => string;
+  hidesSource: (it: LibraryItem, low: boolean) => boolean;
   describe: (cat: string, items: LibraryItem[]) => { key: string; p: { lo?: number; hi?: number; themes?: string[]; kinds?: string[]; n?: number; m?: number; classics?: number; counts?: Record<string, number> } };
 };
 type Store = { get: (k: string, d: unknown) => unknown; set: (k: string, v: unknown) => void };
@@ -214,6 +215,13 @@ describe("wb-data.js category descriptions come from the band's items", () => {
   it("defense says 'a player of your band' only when every item comes from a game", () => {
     expect(D.describe("defense", [item({ source: { kind: "game" } })]).key).toBe("defense");
     expect(D.describe("defense", [item({ source: { kind: "game" } }), item({ source: { kind: "puzzle" } })]).key).toBe("defenseAny");
+  });
+  it("the source line waits when it would give the answer away", () => {
+    const classic = item({ category: "endgame", source: { kind: "classic" } });
+    expect(D.hidesSource(classic, false)).toBe(true);
+    expect(D.hidesSource(classic, true)).toBe(false);
+    expect(D.hidesSource(item({ category: "endgame", source: { kind: "game" } }), false)).toBe(false);
+    expect(D.hidesSource(item({ category: "mixed", source: { kind: "puzzle" } }), true)).toBe(true);
   });
   it("endgame names the tablebase only when every item has its verdict", () => {
     expect(D.describe("endgame", [item({ verdict: "win" })]).key).toBe("endgame");

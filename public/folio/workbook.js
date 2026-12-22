@@ -50,6 +50,7 @@
     "wb.prompt.mixed": "{toPlay}.",
     "wb.prompt.endgame.win": "{toPlay} and win.",
     "wb.prompt.endgame.draw": "{toPlay} and draw.",
+    "wb.prompt.endgame.mate": "{toPlay} and mate.",
     "wb.prompt.strategy": "{toPlay}. A, B or C?",
     "wb.yourTurn": "Your move.",
     "wb.right": "Yes: {move}.",
@@ -64,6 +65,13 @@
     "wb.losesLine": "{move} loses: {line}.",
     "wb.showRef": "Show it on the board",
     "wb.losesTb": "{move} changes the tablebase verdict.",
+    "wb.stalemate": "{move} is stalemate: a draw.",
+    "wb.spoils": "{move} gives the piece away.",
+    "wb.slowMate": "{move} still wins, but there is a quicker mate. Try again.",
+    "wb.mated": "Yes: {move}, mate.",
+    "wb.slowWin": "{move} still wins, but there is a shorter way. Try again.",
+    "wb.tbQuick": (p) => `Tablebase: won. ${p.n === 1 ? "One first move takes" : `${p.n} of ${p.of} first moves take`} the shortest way, or one move longer.`,
+    "wb.mateIn": (p) => `Mate in ${p.m}. ${p.n === 1 ? "Only one first move mates" : `${p.n} of ${p.of} first moves mate`} in ${p.m} or ${p.m + 1}.`,
     "wb.wrongChoice": "Not {opt}.",
     "wb.reveal": "Solution",
     "wb.next": "Next",
@@ -83,6 +91,10 @@
     "wb.src.puzzle": "Lichess puzzle {id}",
     "wb.src.game": "Lichess rapid game, move {move}",
     "wb.src.classic": "Textbook position: {theme}. Checked with the Syzygy tablebase.",
+    "wb.theme.mate_queen": "mate with the queen", "wb.theme.mate_rook": "mate with the rook", "wb.theme.mate_ladder": "the ladder with two rooks",
+    "wb.theme.distant_opposition": "the distant opposition", "wb.theme.philidor": "Philidor's defence", "wb.theme.lucena": "Lucena's bridge",
+    "wb.theme.queen_vs_pawn": "queen against a pawn on the seventh", "wb.theme.queen_vs_pawn_draw": "the pawn that holds against the queen",
+    "wb.theme.triangulation": "triangulation", "wb.theme.shouldering": "shouldering the king away",
     "wb.theme.opposition": "the opposition", "wb.theme.key_squares": "key squares", "wb.theme.square": "the square of the pawn",
     "wb.theme.rook_vs_pawn": "rook against pawn", "wb.theme.knight_vs_pawn": "knight against pawn",
     "wb.theme.vancura": "rook from the side against the rook pawn", "wb.theme.wrong_bishop": "the bishop that does not cover the corner",
@@ -136,7 +148,7 @@
     "wb.why": "How these were chosen",
     "wb.how.attack": (p) => `Lichess puzzles rated ${p.pw} (Lichess puzzle rating), played 500+ times. Each move re-checked by Stockfish: the solution must be the only move that keeps the win.`,
     "wb.how.defense": (p) => `Positions from Lichess rapid games between players rated ${p.gw} on Lichess (about this band on Chess.com), where the player to move lost 15+ points of winning chance. Accepted: every move within ${p.tol} points of Stockfish’s best.${p.fine ? ` With the best move the winning chance is ${p.win[0]}–${p.win[1]}%: neither lost nor already won. A move that loses less than ${p.fine} points also counts, with a note.` : ""}`,
-    "wb.how.endgame": (p) => `${p.classics ? `First ${p.classics === 1 ? "one textbook position" : `${p.classics} textbook positions, one per idea`}; then endgames` : "Endgames"} of seven pieces or fewer from those same games. All judged by the Syzygy tablebase, and at most three moves keep the result.`,
+    "wb.how.endgame": (p) => `${p.classics ? `First ${p.classics === 1 ? "one textbook position" : `${p.classics} textbook positions`}; then endgames` : "Endgames"} of seven pieces or fewer from those same games. All judged by the Lichess tablebase, and at most three moves keep the result.${p.mates ? " In the elementary mates, the quickest mate is right, or one move longer." : ""}`,
     "wb.how.mixed": (p) => `${p.a} attacking puzzles, ${p.d} defensive positions and ${p.n} with nothing to find (several sound moves, no tactic, no threat). Mixed so the series gives nothing away.${p.fine ? ` In the last two, a move that loses less than ${p.fine} points counts too.` : ""}`,
     "wb.how.strategy": "Three moves a player of this band might play. The answer is quiet (no capture, no check, not a forced retreat) in a position where passing loses nothing; the other two are 8 to 15 points worse for Stockfish. The engine does not say why: the solution says only what the move does.",
     "wb.how.opening": (p) => `Positions from the first ten moves of Lichess rapid games between players rated ${p.gw} on Lichess, where the player to move lost 15+ points of winning chance. Accepted: every move within ${p.tol} points of Stockfish’s best.${p.fine ? ` With the best move the winning chance is ${p.win[0]}–${p.win[1]}%: neither lost nor already won. A move that loses less than ${p.fine} points also counts, with a note.` : ""}`,
@@ -209,6 +221,7 @@
     "wb.prompt.mixed": "{toPlay}.",
     "wb.prompt.endgame.win": "{toPlay} y ganan.",
     "wb.prompt.endgame.draw": "{toPlay} y hacen tablas.",
+    "wb.prompt.endgame.mate": "{toPlay} y dan mate.",
     "wb.prompt.strategy": "{toPlay}. ¿A, B o C?",
     "wb.yourTurn": "Te toca.",
     "wb.right": "Sí: {move}.",
@@ -223,6 +236,13 @@
     "wb.losesLine": "{move} pierde: {line}.",
     "wb.showRef": "Verlo en el tablero",
     "wb.losesTb": "{move} cambia el veredicto de la tablebase.",
+    "wb.stalemate": "{move} ahoga al rey: tablas.",
+    "wb.spoils": "{move} regala la pieza.",
+    "wb.slowMate": "{move} sigue ganando, pero hay un mate más rápido. Prueba otra.",
+    "wb.mated": "Sí: {move}, mate.",
+    "wb.slowWin": "{move} sigue ganando, pero hay un camino más corto. Prueba otra.",
+    "wb.tbQuick": (p) => `Tablebase: ganan. ${p.n === 1 ? "Una primera jugada va" : `De ${p.of} primeras jugadas, ${p.n} van`} por el camino más corto, o con una jugada más.`,
+    "wb.mateIn": (p) => `Mate en ${p.m}. ${p.n === 1 ? "Solo una primera jugada da mate" : `De ${p.of} primeras jugadas, ${p.n} dan mate`} en ${p.m} o ${p.m + 1}.`,
     "wb.wrongChoice": "La {opt} no.",
     "wb.reveal": "Solución",
     "wb.next": "Siguiente",
@@ -242,6 +262,10 @@
     "wb.src.puzzle": "Puzzle de Lichess {id}",
     "wb.src.game": "Partida rapid de Lichess, jugada {move}",
     "wb.src.classic": "Posición de manual: {theme}. Comprobada con la tablebase Syzygy.",
+    "wb.theme.mate_queen": "mate con la dama", "wb.theme.mate_rook": "mate con la torre", "wb.theme.mate_ladder": "la escalera con dos torres",
+    "wb.theme.distant_opposition": "la oposición distante", "wb.theme.philidor": "la defensa de Philidor", "wb.theme.lucena": "el puente de Lucena",
+    "wb.theme.queen_vs_pawn": "dama contra peón en séptima", "wb.theme.queen_vs_pawn_draw": "el peón que aguanta contra la dama",
+    "wb.theme.triangulation": "la triangulación", "wb.theme.shouldering": "cortar el paso al rey",
     "wb.theme.opposition": "la oposición", "wb.theme.key_squares": "casillas clave", "wb.theme.square": "la regla del cuadrado",
     "wb.theme.rook_vs_pawn": "torre contra peón", "wb.theme.knight_vs_pawn": "caballo contra peón",
     "wb.theme.vancura": "torre de lado contra el peón de torre", "wb.theme.wrong_bishop": "el alfil que no cubre el rincón",
@@ -295,7 +319,7 @@
     "wb.why": "Cómo se eligieron",
     "wb.how.attack": (p) => `Puzzles de Lichess de ${p.pw} (escala de puzzles de Lichess), jugados más de 500 veces. Cada jugada revisada con Stockfish: la solución tiene que ser la única que mantiene la ventaja.`,
     "wb.how.defense": (p) => `Posiciones de partidas rápidas de Lichess entre jugadores de ${p.gw} en Lichess (más o menos este tramo en Chess.com) en las que quien movía perdió 15 puntos o más de probabilidad de ganar. Valen todas las jugadas a ${p.tol} puntos o menos de la mejor de Stockfish.${p.fine ? ` Con la mejor jugada la probabilidad de ganar queda entre el ${p.win[0]} y el ${p.win[1]} %: ni perdida ni ya ganada. También vale la que pierde menos de ${p.fine} puntos, con una nota.` : ""}`,
-    "wb.how.endgame": (p) => `${p.classics ? `Primero ${p.classics === 1 ? "una posición de manual" : `${p.classics} posiciones de manual, una por idea`}; después finales` : "Finales"} de siete piezas o menos de esas mismas partidas. Todo lo juzga la tablebase Syzygy, y mantienen el resultado tres jugadas como mucho.`,
+    "wb.how.endgame": (p) => `${p.classics ? `Primero ${p.classics === 1 ? "una posición de manual" : `${p.classics} posiciones de manual`}; después finales` : "Finales"} de siete piezas o menos de esas mismas partidas. Todo lo juzga la tablebase de Lichess, y mantienen el resultado tres jugadas como mucho.${p.mates ? " En los mates elementales vale el mate más corto o una jugada más." : ""}`,
     "wb.how.mixed": (p) => `${p.a} puzzles de ataque, ${p.d} posiciones defensivas y ${p.n} sin nada que encontrar (varias jugadas sanas, sin táctica ni amenaza). Mezclados para que la serie no avise.${p.fine ? ` En las dos últimas también vale la jugada que pierde menos de ${p.fine} puntos.` : ""}`,
     "wb.how.strategy": "Tres jugadas que podría hacer un jugador de este tramo. La buena es tranquila (ni captura, ni jaque, ni retirada forzada) en una posición en la que pasar no pierde nada; las otras dos son de 8 a 15 puntos peores para Stockfish. El motor no dice por qué: la solución dice solo qué hace la jugada.",
     "wb.how.opening": (p) => `Posiciones de las diez primeras jugadas de partidas rápidas de Lichess entre jugadores de ${p.gw} en Lichess, en las que quien movía perdió 15 puntos o más de probabilidad de ganar. Valen todas las jugadas a ${p.tol} puntos o menos de la mejor de Stockfish.${p.fine ? ` Con la mejor jugada la probabilidad de ganar queda entre el ${p.win[0]} y el ${p.win[1]} %: ni perdida ni ya ganada. También vale la que pierde menos de ${p.fine} puntos, con una nota.` : ""}`,
@@ -658,6 +682,7 @@
   const sanLine = (fen, ucis) => { const out = []; let f = fen; for (const u of ucis) { const s = F.uciSan(f, u); if (!s) break; out.push(s); f = nextFen(f, u); } return out; };
   const prompt = (it) => {
     const tp = toPlay(it.fen);
+    if (it.mateIn) return t("wb.prompt.endgame.mate", { toPlay: tp });
     if (it.category === "endgame") return t("wb.prompt.endgame." + (it.verdict === "draw" ? "draw" : "win"), { toPlay: tp });
     return t("wb.prompt." + it.category, { toPlay: tp });
   };
@@ -694,7 +719,7 @@
       </div>
       <div class="dots grid" style="--cols:${list.length}" aria-label="${esc(ctx.title)}">${list.map((x, j) => `<a href="${ctx.href(j + 1)}" class="${ctx.mode === "first" ? dotCls(x) : ""} ${x === it ? "cur" : ""}" aria-label="${j + 1}">${j + 1}</a>`).join("")}</div>
     </div><div class="r wb-side">
-      <div data-ctx class="wb-ctx">${cat === "mixed" && !(st && st !== "wrong") ? "" : sourceNote(it)}</div>
+      <div data-ctx class="wb-ctx">${WBData.hidesSource(it, lowBand(band)) && !(st && st !== "wrong") ? "" : sourceNote(it)}</div>
       <section class="back-sol" aria-label="${t("wb.solution")}">
         <div class="bs-lab"><span class="kicker">${t("ex.back")}</span><span class="small faint">${es() ? "del revés" : "upside down"}</span></div>
         <div class="sol" aria-hidden="true"><p class="sol-blank" aria-hidden="true"><span></span><span></span><span></span></p></div>
@@ -740,6 +765,15 @@
             for (const u of rest) { await sleep(F.reduced() ? 900 : 720); if (!root.isConnected) return; fen = CernoBoard.applyUci(fen, u); b.setFen(fen, { uci: u }); b.highlight({ [u.slice(0, 2)]: "last", [u.slice(2, 4)]: "last" }); }
           }
         };
+        // an elementary mate: a slower win is neither right nor a miss; back to the position to try again
+        const slower = async (uci) => {
+          b._input && (b._input.disabled = true);
+          say("", t(it.mateIn ? "wb.slowMate" : "wb.slowWin", { move: F.san(F.uciSan(fen, uci)) }));
+          await sleep(900);
+          if (!root.isConnected || done) return;
+          b.setFen(fen); b.highlight({});
+          b._input && (b._input.disabled = false);
+        };
         const wrong = async (uci, v) => {
           tries++;
           if (tries === 1) record("wrong");
@@ -749,7 +783,7 @@
           // say only what was computed for this move: near, loses (with its line), or just "not that one"
           let h, refLine = null;
           if (v === "near") h = t("wb.near", { move: mv });
-          else if (v === "loses" && it.tree) h = t("wb.losesTb", { move: mv });
+          else if (v === "loses" && it.tree) h = t(isStalemate(fen, uci) ? "wb.stalemate" : it.mateIn ? "wb.spoils" : "wb.losesTb", { move: mv });
           else if (v === "loses") {
             const ref = (it.refute || {})[uci] || (it.refute || {})[uci.slice(0, 4)];
             const after = nextFen(fen, uci);
@@ -775,10 +809,12 @@
           b._input && (b._input.disabled = false);
         };
         const isMate = (f, u) => { const c = F.chess(CernoBoard.applyUci(f, u)); return !!(c && (c.in_checkmate ? c.in_checkmate() : c.isCheckmate && c.isCheckmate())); };
+        const isStalemate = (f, u) => { const c = F.chess(CernoBoard.applyUci(f, u)); return !!(c && (c.in_stalemate ? c.in_stalemate() : c.isStalemate && c.isStalemate())); };
         const onMove = async (uci) => {
           const v = WBJudge.judge(it, uci, step, fen, isMate);
           if (v === "off") { b.setFen(fen); optArrows(false); return; }
           b.setFen(CernoBoard.applyUci(fen, uci), { uci });
+          if (v === "near" && it.tree) return slower(uci);
           if (v !== "right" && v !== "continue" && v !== "fine") return wrong(uci, v);
           const san = F.uciSan(fen, uci);
           if (v === "continue") {
@@ -796,9 +832,10 @@
             arm();
             return;
           }
+          const nextBefore = fen;
           fen = CernoBoard.applyUci(fen, uci);
           b.highlight({ [uci.slice(0, 2)]: "last", [uci.slice(2, 4)]: "last" });
-          const okKey = it.category === "endgame" && it.verdict === "win" ? "wb.rightWin" : it.format === "accept" && it.category !== "attack" ? "wb.rightAccept" : "wb.right";
+          const okKey = it.mateIn && isMate(nextBefore, uci) ? "wb.mated" : it.category === "endgame" && it.verdict === "win" ? "wb.rightWin" : it.format === "accept" && it.category !== "attack" ? "wb.rightAccept" : "wb.right";
           if (v === "fine") {
             // right: it gives nothing away; the note shows the best move, drawn on the board
             const bestU = (it.accept || [])[0];
@@ -880,7 +917,9 @@
       if (does.length) parts.push(`<p class="small"><span class="sc">${t("wb.does.head")}</span>: ${does.join(" ")}</p>`);
     } else if (tags.length && !nothing) parts.push(`<p class="small"><span class="sc">${t("wb.theme")}</span>: ${tags.join(", ")}</p>`);
     if (it.format === "accept" && it.category !== "endgame" && it.legal && !nothing) parts.push(`<p class="small">${(it.fine || []).length ? t("wb.acceptedFine", { n: it.accept.length, f: it.fine.length, of: it.legal }) : t("wb.accepted", { n: it.accept.length, of: it.legal })}</p>`);
-    if (it.category === "endgame" && it.verdict) parts.push(`<p class="small">${t("wb.tb", { verdict: t("wb.tb." + it.verdict), n: it.accept.length, of: it.legal })}</p>`);
+    if (it.mateIn) parts.push(`<p class="small">${t("wb.mateIn", { m: it.mateIn, n: it.accept.length, of: it.legal })}</p>`);
+    else if (it.quickest) parts.push(`<p class="small">${t("wb.tbQuick", { n: it.accept.length, of: it.legal })}</p>`);
+    else if (it.category === "endgame" && it.verdict) parts.push(`<p class="small">${t("wb.tb", { verdict: t("wb.tb." + it.verdict), n: it.accept.length, of: it.legal })}</p>`);
     if (it.played && it.refutation && it.refutation.length) {
       const rt = (it.refutationTags || []).map((x) => t("wb.tag." + x));
       const after = nextFen(it.fen, it.played);

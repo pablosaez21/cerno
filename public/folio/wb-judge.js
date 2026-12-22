@@ -13,7 +13,7 @@
       if (item.tree) {
         const node = item.tree[fenKey(fen || item.fen)];
         if (!node) return "wrong";
-        if (!has(node.ok, u)) return "loses";
+        if (!has(node.ok, u)) return node.spoils && !has(node.spoils, u) ? "near" : "loses";
         return node.reply && Object.keys(node.reply).some((k) => norm(k) === u) ? "continue" : "right";
       }
       if (has(item.accept, u)) return "right";

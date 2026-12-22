@@ -176,6 +176,8 @@ export interface TbMove {
   dtm?: number | null;
 }
 export interface TbResult {
+  /** Distance to mate in plies, when the server has it (five pieces or fewer). */
+  dtm?: number;
   category: string;
   dtz?: number | null;
   moves: TbMove[];
@@ -185,7 +187,7 @@ export class Tablebase {
   private cache: JsonlCache<TbResult>;
   private last = 0;
   private gate: Promise<void> = Promise.resolve();
-  constructor(cacheFile: string, private readonly minGapMs = 350) {
+  constructor(cacheFile: string, private readonly minGapMs = 700) {
     this.cache = new JsonlCache(cacheFile);
   }
   async probe(fen: string): Promise<TbResult> {
@@ -200,7 +202,13 @@ export class Tablebase {
       });
       this.gate = turn;
       await turn;
-      const res = await fetch(`https://tablebase.lichess.ovh/standard?fen=${encodeURIComponent(fen)}`, { headers: { "User-Agent": "cerno-library-build" } });
+      const res = await fetch(`https://tablebase.lichess.ovh/standard?fen=${encodeURIComponent(fen)}`, { headers: { "User-Agent": "cerno-library-build" } }).catch((e: unknown) => e as Error);
+      if (res instanceof Error) {
+        // a dropped connection must not lose an hour of selection
+        if (attempt >= 5) throw res;
+        await new Promise((r) => setTimeout(r, 5000));
+        continue;
+      }
       if (res.status === 429) {
         await new Promise((r) => setTimeout(r, 60_000));
         continue;
@@ -212,8 +220,8 @@ export class Tablebase {
         }
         throw new Error(`tablebase ${res.status} for ${fen}`);
       }
-      const j = (await res.json()) as { category: string; dtz?: number; moves: TbMove[] };
-      const out: TbResult = { category: j.category, dtz: j.dtz, moves: j.moves.map((m) => ({ uci: m.uci, san: m.san, category: m.category, dtz: m.dtz, dtm: m.dtm })) };
+      const j = (await res.json()) as { category: string; dtz?: number; dtm?: number; moves: TbMove[] };
+      const out: TbResult = { category: j.category, dtz: j.dtz, dtm: j.dtm, moves: j.moves.map((m) => ({ uci: m.uci, san: m.san, category: m.category, dtz: m.dtz, dtm: m.dtm })) };
       this.cache.set(fen, out);
       return out;
     }
