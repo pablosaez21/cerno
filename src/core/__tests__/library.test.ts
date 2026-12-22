@@ -5,6 +5,7 @@ import { fenOf, playLine, positionFromFen, toStdUci } from "../chess";
 import { CLASSIC_ENDGAMES } from "../../../scripts/library/classic-endgames";
 import {
   attackingMove,
+  takesFreePiece,
   bandForGame,
   bandForPuzzle,
   FINE_SHARE_MAX,
@@ -130,6 +131,17 @@ describe("a best move that attacks is not a defence", () => {
   it("a recapture or an even trade is still a defence", () => {
     expect(attackingMove("4k3/2p5/3p4/8/8/8/3PP3/4K3 w - - 0 1", "e2e4", ["e2e4", "d6d5", "e4d5"])).toBeUndefined();
     expect(attackingMove("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", "e4d5", ["e4d5"])).toBeUndefined();
+  });
+});
+
+describe("an ending is not a loose piece", () => {
+  it("a rook nobody defends (g:K0DuzRjH:87)", () => {
+    expect(takesFreePiece("r7/7p/1K6/6p1/8/5P1k/8/R7 w - - 0 44", "a1a8")).toBe(true);
+  });
+  it("a trade into a pawn ending is technique (g:ZDQovZVG:94), and so is taking a pawn or a quiet move", () => {
+    expect(takesFreePiece("8/8/8/2kp4/R3r3/PK6/8/8 b - - 0 47", "e4a4")).toBe(false);
+    expect(takesFreePiece("5rk1/8/6pK/R7/6P1/8/5P2/8 w - - 0 49", "h6g6")).toBe(false);
+    expect(takesFreePiece("5rk1/8/6pK/R7/6P1/8/5P2/8 w - - 0 49", "a5a6")).toBe(false);
   });
 });
 
@@ -399,6 +411,9 @@ describe("library data", () => {
     });
     it(`${f}: no defence or safe opening whose best move attacks`, () => {
       for (const cat of ["defense", "opening"] as const) for (const it2 of data.categories[cat] ?? []) expect(attackingMove(it2.fen, it2.accept![0], it2.show), it2.id).toBeUndefined();
+    });
+    it(`${f}: no ending is solved by taking a loose piece`, () => {
+      for (const it2 of data.categories.endgame ?? []) expect(it2.accept!.some((u) => takesFreePiece(it2.fen, u)), it2.id).toBe(false);
     });
     it(`${f}: weak_f7 only where the opponent's line hits f7 (f2)`, () => {
       for (const it2 of (data.categories as Record<string, LibraryItem[]>).opening ?? []) {

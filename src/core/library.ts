@@ -512,6 +512,20 @@ export function hitsWeakF(refutation: readonly string[], mover: "white" | "black
 }
 
 /**
+ * An ending solved by taking a loose piece trains nothing about the ending. True when the move takes a
+ * knight, bishop, rook or queen and no legal reply takes back; a trade into another ending is technique.
+ */
+export function takesFreePiece(fen: string, uci: string): boolean {
+  const { positions, moves } = playLine(fen, [uci]);
+  if (!moves.length) return false;
+  const to = parseSquare(uci.slice(2, 4))!;
+  const taken = positions[0].board.get(to);
+  if (!taken || taken.role === "pawn" || taken.color === positions[0].turn) return false;
+  for (const [, dests] of positions[1].allDests()) if (dests.has(to)) return false;
+  return true;
+}
+
+/**
  * Defence and safe opening ask not to give anything away; a best move that attacks is another
  * exercise. It attacks when it gives check, threatens mate on the next move, or wins two pawns or
  * more along its line. A plain capture does not count: it is often the defence itself (a recapture,

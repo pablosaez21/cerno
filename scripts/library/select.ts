@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import readline from "node:readline";
 import { fenOf, playLine, positionFromFen, toStdUci } from "../../src/core/chess";
 import {
-  ACCEPT_TOLERANCE, attackingMove, bandById, bandForGame, bandForPuzzle, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, endgameAcceptCap, fenKey, FINE_SHARE_MAX, FINE_THRESHOLD, hitsWeakF, HOLD_WINDOW, STRATEGY_MAX_GAP, worstPieceGain, isMateAfter, LIBRARY_BANDS, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,
+  ACCEPT_TOLERANCE, attackingMove, bandById, bandForGame, bandForPuzzle, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, endgameAcceptCap, fenKey, FINE_SHARE_MAX, FINE_THRESHOLD, hitsWeakF, HOLD_WINDOW, STRATEGY_MAX_GAP, takesFreePiece, worstPieceGain, isMateAfter, LIBRARY_BANDS, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,
   type EndgameNode, type LibraryBandFile, type LibraryCategory, type LibraryItem, type LibraryTag,
 } from "../../src/core/library";
 import { CLASSIC_ENDGAMES } from "./classic-endgames";
@@ -366,7 +366,7 @@ async function main() {
     classicReport[c.id] = `kept, ${t.decisions} decisions, Maia ${pRight}`;
     themesTaken.add(c.theme);
   }
-  const egQ = read(path.join(work, "eg", "qualified-endgame.jsonl")).filter((x: Q) => inWindow(x.maiaRight) && ownGame(x));
+  const egQ = read(path.join(work, "eg", "qualified-endgame.jsonl")).filter((x: Q) => inWindow(x.maiaRight) && ownGame(x) && !x.accept!.some((u: string) => takesFreePiece(x.fen, u)));
   // from 1400 rook and minor-piece endings take the room of pawn and queen ones
   const egCap = (tag: string) => (band.lo < 1400 ? 0.5 : tag === "rook_ending" ? 0.6 : tag === "minor_ending" ? 0.5 : 0.15);
   const egCheck = async (x: Q) => {
@@ -447,6 +447,7 @@ async function main() {
       maiaTarget: `${DIFFICULTY_TARGET.easy}->${DIFFICULTY_TARGET.hard} (choice ${DIFFICULTY_TARGET.choiceEasy}->${DIFFICULTY_TARGET.choiceHard})`,
       quotas: `main motif <=35% (attack), each colour <=${COLOR_CAP * 100}%, one position per game; each puzzle in the band nearest its rating`,
       endgameDecisions: `up to ${MAX_DECISIONS}`,
+      endgameTechnique: "no accepted move takes a loose piece",
       endgameAccept: "at most 3 moves and 25% of the legal moves keep the verdict",
       bestWinWindow: `${HOLD_WINDOW[0]}-${HOLD_WINDOW[1]}`,
       fineThreshold: FINE_THRESHOLD,
