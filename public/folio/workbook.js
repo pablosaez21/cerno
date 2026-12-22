@@ -22,7 +22,6 @@
     "wb.againGo": (p) => `Try the ${p.n === 1 ? "missed one" : `${p.n} missed`} again`,
     "wb.againTitle": "Series {k}, again",
     "wb.title": "Exercises for your rating",
-    "wb.lede": (p) => `${p.n} positions. Not one of them solves itself.`,
     "wb.toWorkbook": "Fixed exercises for your band: the workbook",
     "wb.tryThis": "Try this one",
     "wb.soon": "soon",
@@ -109,7 +108,6 @@
     "wb.via.lichess_rapid": (p) => ` ≈ Chess.com rapid ${p.v} (ChessGoals table; half of players are more than ±${p.sp} away)`,
     "wb.via.chesscom_rapid": () => "",
     "wb.rating.chesscom": (p) => `Chess.com ${p.tc} ${p.v}`, "wb.rating.lichess": (p) => `Lichess ${p.tc} ${p.v}`,
-    "wb.ledeStudy": "Your study marks where to start.",
     "wb.whyBand": "Why this band?",
     "wb.here": "start here", "wb.then": "then",
     "wb.plan.none": "Your study doesn’t change the band’s order.",
@@ -178,7 +176,6 @@
     "wb.againGo": (p) => `Repetir ${p.n === 1 ? "la fallada" : `las ${p.n} falladas`}`,
     "wb.againTitle": "Serie {k}, otra vez",
     "wb.title": "Ejercicios para tu Elo",
-    "wb.lede": (p) => `${p.n} posiciones. Ninguna se resuelve sola.`,
     "wb.toWorkbook": "Ejercicios fijos de tu tramo: el cuaderno",
     "wb.tryThis": "Prueba esta",
     "wb.soon": "pronto",
@@ -265,7 +262,6 @@
     "wb.via.lichess_rapid": (p) => ` ≈ rapid de Chess.com ${p.v} (tabla de ChessGoals; la mitad de los jugadores se aparta más de ±${p.sp})`,
     "wb.via.chesscom_rapid": () => "",
     "wb.rating.chesscom": (p) => `${p.tc} de Chess.com ${p.v}`, "wb.rating.lichess": (p) => `${p.tc} de Lichess ${p.v}`,
-    "wb.ledeStudy": "Tu estudio marca por dónde empezar.",
     "wb.whyBand": "¿Por qué este tramo?",
     "wb.here": "empieza aquí", "wb.then": "después",
     "wb.plan.none": "Tu estudio no cambia el orden del tramo.",
@@ -322,9 +318,7 @@
   Object.assign(I.en, {
     "wb.pick.src": "You play on", "wb.pick.tc": "Pace", "wb.pick.elo": "Your rating",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
-    "wb.approx": "Rough conversion: every site rates its own way.",
     "wb.rank": ["Pawn", "Passed pawn", "Knight", "Bishop", "Rook", "Queen", "King"],
-    "wb.rankLine": ["Small, but it never steps back.", "Nobody can stop you. Almost.", "You jump first and look later.", "You own half the board. Now for the other half.", "Plenty of strength. Now find it a file.", "You can do anything. That is why they chase you.", "Few steps, and every one counts."],
     "wb.stamp.all": "Not a scratch", "wb.stamp.good": "Well spotted", "wb.stamp.half": "Half there", "wb.stamp.low": "Ouch",
     "wb.sheet": "Your scoresheet", "wb.sheetGave": "looked",
     "wb.cheer": ["First try.", "Clean.", "Good eye.", "Didn’t even blink."],
@@ -332,9 +326,7 @@
   Object.assign(I.es, {
     "wb.pick.src": "Juegas en", "wb.pick.tc": "Ritmo", "wb.pick.elo": "Tu Elo",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
-    "wb.approx": "Equivalencia aproximada: cada web puntúa a su manera.",
     "wb.rank": ["Peón", "Peón pasado", "Caballo", "Alfil", "Torre", "Dama", "Rey"],
-    "wb.rankLine": ["Pequeño, pero nunca da un paso atrás.", "Ya no hay quien te pare. Casi.", "Primero saltas y luego miras.", "Dominas medio tablero. Falta el otro medio.", "Te sobra fuerza. Búscale una columna.", "Puedes con todo. Por eso te persiguen.", "Pocos pasos, y todos cuentan."],
     "wb.stamp.all": "Ni un rasguño", "wb.stamp.good": "Bien visto", "wb.stamp.half": "A medias", "wb.stamp.low": "Vaya tela",
     "wb.sheet": "Tu planilla", "wb.sheetGave": "mirada",
     "wb.cheer": ["A la primera.", "Limpio.", "Buen ojo.", "Sin despeinarte."],
@@ -440,8 +432,7 @@
           return `<button type="button" role="radio" aria-checked="${on}" aria-label="${e[j]}–${e[j + 1]}, ${wordAt("wb.rank", j)}" tabindex="${on || (i < 0 && j === firstOk) ? 0 : -1}" data-pick-band="${b.id}" ${b.built ? "" : `disabled title="${t("wb.soon")}"`} class="${on ? "on" : ""}"><span class="wbp-sq ${j % 2 ? "l" : "d"}">${F.rankPiece(j)}${j === 1 ? `<svg class="pp" viewBox="0 0 10 14" aria-hidden="true"><path d="M5 13V2M1.6 5.2L5 1.6l3.4 3.6"/></svg>` : ""}</span><span class="wbp-n">${e[j]}${on ? F.ringSvg(j + 4) : ""}</span></button>`;
         }).join("")}
       </div>
-      ${opts.compact ? "" : `<p class="wbp-me" aria-live="polite">${i < 0 ? `<em>${t("wb.ask")}</em>` : `<b>${wordAt("wb.rank", i)}</b> <span class="num">${range(cur)}</span><em>${wordAt("wb.rankLine", i)}</em>`}</p>`}
-      ${currentScale() === "chesscom_rapid" || opts.compact ? "" : `<p class="wbp-x small muted">${t("wb.approx")}</p>`}
+      ${opts.compact ? "" : `<p class="wbp-me" aria-live="polite">${i < 0 ? `<em>${t("wb.ask")}</em>` : `<b>${wordAt("wb.rank", i)}</b> <span class="num">${range(cur)}</span>`}</p>`}
     </section>`;
   }
   /** Clicks and arrow keys on the picker; `go` runs after a band is chosen (else the page redraws in place). */
@@ -487,9 +478,9 @@
     const started = cats.some(doneIn);
 
     const orient = up.fen.split(" ")[1] === "w" ? "white" : "black";
-    const hero = `<a class="wbh-up" href="${urlOf(up)}">
-        ${F.diagram({ p: { fen: up.fen, orientation: orient, turn: up.fen.split(" ")[1], key: up.id }, caption: false, number: false, draw: false, pencil: {}, aria: prompt(up) })}
-        <span class="wbh-cap"><span><b>${prompt(up)}</b><small>${t("wb.cat." + upCat)}</small></span><span class="btn primary">${t(!mine ? "wb.tryThis" : started ? "wb.continue" : "wb.start")} <span class="arr">→</span></span></span>
+    const hero = `<a class="wbh-up" href="${urlOf(up)}" aria-label="${t("wb.cat." + upCat)}. ${prompt(up)}"><span class="wbh-sc">
+        ${F.diagram({ p: { fen: up.fen, orientation: orient, turn: up.fen.split(" ")[1], key: up.id }, caption: false, number: false, draw: false, pencil: {}, aria: prompt(up) })}</span>
+        <span class="wbh-cap"><span class="btn primary">${t(!mine ? "wb.tryThis" : started ? "wb.continue" : "wb.start")} <span class="arr">→</span></span></span>
       </a>`;
 
     const row = (c) => {
@@ -522,11 +513,9 @@
     const review = due.length
       ? `<div class="wb-review"><p><span class="sc">${t("wb.review")}</span> ${t("wb.reviewDue", { n: due.length })}</p><button type="button" class="btn sm primary" data-review>${t("wb.reviewGo")} <span class="arr">→</span></button></div>`
       : waiting > 0 ? `<p class="small muted wb-review-later">${t("wb.reviewLater", { n: waiting, d: WBData.REVIEW_DAYS })}</p>` : "";
-    const total = bands().reduce((n, b) => n + (b.n || 0), 0);
     const html = `${topbar()}<div class="wb wbh">
       <div class="wbh-top"><div class="wbh-l">
         <h1 class="title">${t("wb.title")}</h1>
-        <p class="lede">${P && (P.picks.length || P.skipped.length) ? t("wb.ledeStudy") : t("wb.lede", { n: total })}</p>
         ${picker(mine)}
         ${mine ? bandNote(band) : ""}
       </div><div class="wbh-r">${hero}</div></div>
@@ -537,6 +526,9 @@
     </div>`;
     return meta({ html, title: t("wb.title"), after(root) {
       pickerEvents(root);
+      // the pieces of the next position, afloat; the printed diagram stays where there is no WebGL
+      const sc = root.querySelector(".wbh-sc");
+      if (F.scene && F.scene.mount(sc, { fen: up.fen, orientation: orient })) sc.classList.add("on");
       const rb = root.querySelector("[data-review]");
       rb && rb.addEventListener("click", () => { F.store.set("wb.revSnap." + band, due.map((x) => x.id)); location.hash = `#/workbook/${band}/review/1`; });
     } });

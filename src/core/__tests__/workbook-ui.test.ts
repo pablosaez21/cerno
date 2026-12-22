@@ -259,6 +259,29 @@ describe("wb-art.js stamp", () => {
   });
 });
 
+describe("wb-scene.js", () => {
+  type Piece = { type: string; white: boolean; x: number; z: number; radius: number; angle: number };
+  const ctx: Record<string, unknown> = { F: {}, document: { createElement: () => ({ getContext: () => null }) } };
+  ctx.window = ctx;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio/wb-scene.js"), "utf8"), ctx);
+  const scene = (ctx.F as { scene: { place: (fen: string, o: string) => Piece[]; mount: (el: unknown, p: unknown) => boolean } }).scene;
+  const fen = "r3k3/8/8/3p4/8/8/PP6/4K2R b - - 0 1";
+  it("puts every piece of the position on its own square, from either side", () => {
+    const at = (o: string, type: string, white: boolean) => scene.place(fen, o).filter((p) => p.type === type && p.white === white).map((p) => [p.x, p.z]);
+    expect(scene.place(fen, "white")).toHaveLength(7);
+    expect(at("white", "R", true)).toEqual([[3.5, 3.5]]); // h1, near the viewer on the right
+    expect(at("black", "R", true)).toEqual([[-3.5, -3.5]]);
+    expect(at("white", "P", false)).toEqual([[-0.5, -0.5]]); // d5
+  });
+  it("pieces of a kind share an orbit without meeting", () => {
+    const pawns = scene.place("8/pppppppp/8/8/8/8/PPPPPPPP/8 w - - 0 1", "white").map((p) => p.angle).sort((a, b) => a - b);
+    for (let i = 1; i < pawns.length; i++) expect(pawns[i] - pawns[i - 1]).toBeCloseTo(Math.PI / 8);
+  });
+  it("without WebGL2 it says so and leaves the page alone", () => {
+    expect(scene.mount({}, { fen, orientation: "white" })).toBe(false);
+  });
+});
+
 describe("core.js page changes", () => {
   /** core.js with the least of a page it needs: transitions run when the test says so. */
   function page() {

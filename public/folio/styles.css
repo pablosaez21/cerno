@@ -1229,7 +1229,6 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 /* =================== Workbook: front page =================== */
 .wbh { padding: 14px var(--gutter) 40px; max-width: 1180px; margin: 0 auto; }
 .wbh .title { margin-top: 0; }
-.wbh .lede { margin-top: 10px; }
 .wbh-top { display: grid; gap: 32px; }
 .wbh-l, .wbh-r { min-width: 0; }
 
@@ -1245,9 +1244,9 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wbp svg:not(.tcico):not(.pp) { position: absolute; pointer-events: none; overflow: visible; inset: -1px -2px; width: calc(100% + 4px); height: calc(100% + 2px); }
 .wbp svg:not(.tcico) path { fill: none; stroke: var(--red); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
 .wbp-tcs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 18px; }
-.wbp-t { display: flex; align-items: center; gap: 12px; min-height: 84px; padding: 10px !important; background: var(--paper) !important; box-shadow: inset 0 0 0 1px var(--rule); transition: box-shadow var(--dur-mod), transform var(--dur-fast); }
+.wbp-t { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px !important; background: var(--paper) !important; box-shadow: inset 0 0 0 1px var(--rule); transition: box-shadow var(--dur-mod), transform var(--dur-fast); }
 .wbp-t:active { transform: scale(.98); }
-.wbp-t .tcico { width: 60px; height: 60px; flex: none; transition: transform 420ms var(--ease-out); }
+.wbp-t .tcico { width: 38px; height: 38px; flex: none; transition: transform 420ms var(--ease-out); }
 .wbp-t b { display: block; font: 500 25px/1.05 var(--serif); letter-spacing: -.01em; }
 .wbp-t small { display: block; margin-top: 4px; font-size: 14.5px; line-height: 1.2; color: var(--ink-2); }
 .wbp-t.on { box-shadow: inset 0 0 0 2.5px var(--red); }
@@ -1272,8 +1271,7 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wbp-me { margin-top: 14px; font-size: 18px; line-height: 1.35; }
 .wbp-me b { font: 500 25px/1 var(--serif); margin-right: 6px; }
 .wbp-me .num { color: var(--ink-2); }
-.wbp-me em { display: block; margin-top: 4px; color: var(--red); }
-.wbp-x { margin-top: 6px; }
+.wbp-me em { color: var(--red); }
 @media (hover: hover) {
   .wbp-t:not(.on):hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
   .wbp-t:hover .tcico { transform: rotate(-4deg); }
@@ -1285,9 +1283,12 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wbh-up { display: block; text-decoration: none; color: var(--ink); }
 .wbh-up .dia { pointer-events: none; }
 .wbh-up .dia-board, .wb-tr .dia-board { width: auto; }
-.wbh-cap { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 14px 4px 0 24px; }
-.wbh-cap b { display: block; font: 500 21px/1.2 var(--serif); }
-.wbh-cap small { display: block; font-size: 16px; color: var(--ink-2); }
+.wbh-cap { display: flex; justify-content: center; margin-top: 14px; }
+/* the living board: wider than its column, so the ring breathes */
+.wbh-sc { display: block; }
+.wbh-sc.on { margin: 0 -14px; }
+.wbh-sc.on .dia { display: none; }
+.wbh-sc canvas { display: block; width: 100%; aspect-ratio: 1 / .86; }
 .wbh-cap .btn { flex: none; }
 
 /* the categories */
@@ -1340,7 +1341,7 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wb-door-t { margin: 0; font: 400 32px/1.1 var(--serif); letter-spacing: -.015em; }
 .wbp.compact { margin-top: 14px; padding: 12px 14px 10px; }
 .wbp.compact .wbp-t { min-height: 64px; padding: 8px !important; }
-.wbp.compact .wbp-t .tcico { width: 46px; height: 46px; }
+.wbp.compact .wbp-t .tcico { width: 36px; height: 36px; }
 .wbp.compact .wbp-t b { font-size: 21px; }
 .wbp.compact .wbp-tcs { margin: 6px 0 12px; }
 
@@ -1378,12 +1379,11 @@ html.mo .stamp.hit { animation: stampHit 380ms cubic-bezier(.3, 0, .2, 1) 220ms 
   .wbh { padding-top: 30px; padding-bottom: 80px; }
   .wbh-top { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 60px; align-items: start; }
   .wbh .title { font-size: 60px; }
-  .wbh .lede { font-size: 22px; }
   .wbp { padding: 20px 24px 20px; }
-  .wbp-t { min-height: 104px; padding: 12px 14px !important; gap: 16px; }
-  .wbp-t .tcico { width: 78px; height: 78px; }
-  .wbp-t b { font-size: 31px; }
-  .wbp-t small { font-size: 16px; }
+  .wbp-t { min-height: 72px; padding: 12px 14px !important; gap: 14px; }
+  .wbp-t .tcico { width: 46px; height: 46px; }
+  .wbp-t b { font-size: 25px; }
+  .wbp-t small { font-size: 15px; }
   .wbp-n { font-size: 18px; }
   .wb-door { grid-column: 1 / -1; margin-top: 64px; padding-top: 44px; display: grid; grid-template-columns: minmax(0, 1fr) 560px; gap: 0 72px; }
   .wb-door-t { font-size: 48px; }
@@ -1407,5 +1407,5 @@ html.mo .stamp.hit { animation: stampHit 380ms cubic-bezier(.3, 0, .2, 1) 220ms 
 @media (max-width: 380px) { .wbp-n { font-size: 13.5px; } }
 /* on a phone the exercises come before the empty grid */
 @media (max-width: 999px) { .cover { display: flex; flex-direction: column; } .cover > .cover-r { order: 2; margin-top: 34px; } }
-@media (max-width: 420px) { .wbp-t { gap: 9px; } .wbp-t .tcico { width: 50px; height: 50px; } .wbp-t b { font-size: 21px; } .wbp-t small { font-size: 13.5px; } .wbp-n { font-size: 15px; padding: 4px 3px; } }
+@media (max-width: 420px) { .wbp-t { gap: 9px; } .wbp-t .tcico { width: 36px; height: 36px; } .wbp-t b { font-size: 21px; } .wbp-t small { font-size: 13.5px; } .wbp-n { font-size: 15px; padding: 4px 3px; } }
 @media (min-width: 421px) and (max-width: 999px) { .wbh-up .dia { max-width: 560px; } }
