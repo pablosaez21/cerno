@@ -177,6 +177,26 @@ describe("wb-data.js mastery (bands below 1200)", () => {
   });
 });
 
+describe("workbook.js texts", () => {
+  const src = fs.readFileSync(path.join(ROOT, "public/folio/workbook.js"), "utf8");
+  const [, en, es] = src.split(/Object\.assign\(I\.(?:en|es), \{/);
+  const keys = (s: string) => new Set([...s.split("\n  });")[0].matchAll(/"(wb\.[\w.:]+)":/g)].map((m) => m[1]));
+  const EN = keys(en), ES = keys(es);
+  it("every text is in both languages", () => {
+    expect(EN.size).toBeGreaterThan(150);
+    expect([...EN].filter((k) => !ES.has(k))).toEqual([]);
+    expect([...ES].filter((k) => !EN.has(k))).toEqual([]);
+  });
+  it("every category has its name, prompt, one-line description and how it was chosen", () => {
+    for (const c of ["attack", "defense", "endgame", "mixed", "strategy", "opening"])
+      for (const k of [`wb.cat.${c}`, c === "endgame" ? "wb.prompt.endgame.win" : `wb.prompt.${c}`, `wb.one.${c}`, `wb.how.${c}`]) expect(EN, k).toContain(k);
+  });
+  it("every text the code asks for by its full name exists", () => {
+    const asked = new Set([...src.matchAll(/\bt\("(wb\.[\w.]+)"(?=[,)])/g)].map((m) => m[1]));
+    expect([...asked].filter((k) => !EN.has(k))).toEqual([]);
+  });
+});
+
 describe("wb-data.js category descriptions come from the band's items", () => {
   it("how many moves will do where there is nothing to find", () => {
     // counts of real positions: 21 of 29, 18 of 39, 8 of 45
