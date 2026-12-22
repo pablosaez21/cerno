@@ -215,11 +215,17 @@ describe("library data", () => {
   for (const f of files) {
     const data = JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")) as LibraryBandFile;
     const band = bandById(data.band);
+    // Built before the hold rule (FINE_THRESHOLD, HOLD_WINDOW): no item carries bestWin. Closed list, see REPORT.md.
+    const holdRule = Object.values(data.categories).some((items) => items!.some((x) => x.bestWin !== undefined));
     it(`${f}: declares its sources, filters and order`, () => {
       expect(data.version).toBe(1);
       expect(data.sources.engine).toMatch(/Stockfish/);
       expect(data.built).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(data.filters.acceptTolerance).toBe(ACCEPT_TOLERANCE);
+      if (holdRule) {
+        expect(data.filters.bestWinWindow).toBe(HOLD_WINDOW.join("-"));
+        expect(data.filters.fineThreshold).toBe(FINE_THRESHOLD);
+      }
       for (const c of Object.keys(data.categories)) expect(categoriesFor(band)).toContain(c);
       expect(data.order?.every((c) => c in data.categories)).toBe(true);
     });
@@ -245,6 +251,8 @@ describe("library data", () => {
             expect(it2.accept!.some((a) => a.length === 4 || a[4] === "q"), `${it2.id}: no move the board can play`).toBe(true);
             for (const a of it2.accept!) expect(playLine(it2.fen, [a]).moves, `${it2.id} ${a}`).toHaveLength(1);
             if (it2.played) expect(it2.accept).not.toContain(it2.played);
+            // the line shown as the solution starts with the move given as the solution
+            if (holdRule) expect(it2.show[0], it2.id).toBe(it2.accept![0]);
             if (cat === "endgame") {
               expect(["win", "draw"]).toContain(it2.verdict);
               expect(it2.accept!.length, `${it2.id}: too many moves keep it`).toBeLessThanOrEqual(endgameAcceptCap(it2.legal!));
@@ -324,8 +332,6 @@ describe("library data", () => {
         }
       }
     });
-    // Built before the hold rule (FINE_THRESHOLD, HOLD_WINDOW): no item carries bestWin. Closed list, see REPORT.md.
-    const holdRule = Object.values(data.categories).some((items) => items!.some((x) => x.bestWin !== undefined));
     it(`${f}: built with the hold rule, or listed as built before it`, () => {
       expect(holdRule || BEFORE_HOLD_RULE.includes(f)).toBe(true);
     });
@@ -344,6 +350,10 @@ describe("library data", () => {
       for (const it2 of (data.categories as Record<string, LibraryItem[]>).opening ?? []) {
         expect(it2.tags.includes("weak_f7"), it2.id).toBe(hitsWeakF(it2.refutation ?? [], it2.fen.split(" ")[1] === "w" ? "white" : "black"));
       }
+    });
+    it.skipIf(band.regime > 2)(`${f}: below 1200 every position with its theme on show has a computed theme`, () => {
+      for (const [cat, items] of Object.entries(data.categories)) if (cat !== "mixed")
+        for (const it2 of items!) expect(it2.tags.some((t) => !t.endsWith("_ending")), it2.id).toBe(true);
     });
     it(`${f}: tags come from the computed list`, () => {
       const known = new Set(["mate", "fork", "free_piece", "back_rank_mate", "promotion", "material", "threat", "trap", "nothing", "weak_f7", "open_file", "outpost", "worst_piece", "hold", "convert", "pawn_ending", "rook_ending", "minor_ending", "queen_ending"]);

@@ -71,7 +71,7 @@
     "wb.theme": "Theme",
     "wb.had.attack": "There was a tactic.",
     "wb.had.defense": "There was something to defend.",
-    "wb.had.nothing": "There was nothing: any sound move would do.",
+    "wb.had.nothing": (p) => `Nothing to find here: ${{ most: "almost any move will do", many: "many moves will do", several: "several moves will do" }[p.how]} (${p.n} of ${p.of}).`,
     "wb.accepted": (p) => (p.n === 1 ? "Only one move holds." : `${p.n} moves of ${p.of} hold.`),
     "wb.gameMove": (p) => `In the game: ${p.move}, and then ${p.line}.`,
     "wb.gameMoveTag": (p) => `In the game: ${p.move}, which allowed ${p.tags}: ${p.line}.`,
@@ -133,11 +133,11 @@
     "wb.doneBack": "Back to the workbook",
     "wb.why": "How these were chosen",
     "wb.how.attack": (p) => `Lichess puzzles rated ${p.pw} (Lichess puzzle rating), played 500+ times. Each move re-checked by Stockfish: the solution must be the only move that keeps the win.`,
-    "wb.how.defense": (p) => `Positions from Lichess rapid games between players rated ${p.gw} on Lichess (about this band on Chess.com), where the player to move lost 15+ points of winning chance. Accepted: every move within ${p.tol} points of Stockfish’s best.`,
+    "wb.how.defense": (p) => `Positions from Lichess rapid games between players rated ${p.gw} on Lichess (about this band on Chess.com), where the player to move lost 15+ points of winning chance. Accepted: every move within ${p.tol} points of Stockfish’s best.${p.fine ? ` With the best move the winning chance is ${p.win[0]}–${p.win[1]}%: neither lost nor already won. A move that loses less than ${p.fine} points also counts, with a note.` : ""}`,
     "wb.how.endgame": (p) => `${p.classics ? `First ${p.classics} textbook positions, one per idea; then endgames` : "Endgames"} of seven pieces or fewer from those same games. All judged by the Syzygy tablebase, and at most three moves keep the result.`,
-    "wb.how.mixed": (p) => `${p.a} attacking puzzles, ${p.d} defensive positions and ${p.n} with nothing to find (several sound moves, no tactic, no threat). Mixed so the series gives nothing away.`,
+    "wb.how.mixed": (p) => `${p.a} attacking puzzles, ${p.d} defensive positions and ${p.n} with nothing to find (several sound moves, no tactic, no threat). Mixed so the series gives nothing away.${p.fine ? ` In the last two, a move that loses less than ${p.fine} points counts too.` : ""}`,
     "wb.how.strategy": "Three moves a player of this band might play. The answer is quiet (no capture, no check, not a forced retreat) in a position where passing loses nothing; the other two are 8 to 15 points worse for Stockfish. The engine does not say why: the solution says only what the move does.",
-    "wb.how.opening": (p) => `Positions from the first ten moves of Lichess rapid games between players rated ${p.gw} on Lichess, where the player to move lost 15+ points of winning chance. Accepted: every move within ${p.tol} points of Stockfish’s best.`,
+    "wb.how.opening": (p) => `Positions from the first ten moves of Lichess rapid games between players rated ${p.gw} on Lichess, where the player to move lost 15+ points of winning chance. Accepted: every move within ${p.tol} points of Stockfish’s best.${p.fine ? ` With the best move the winning chance is ${p.win[0]}–${p.win[1]}%: neither lost nor already won. A move that loses less than ${p.fine} points also counts, with a note.` : ""}`,
     "wb.notesBody": [
       "Every answer was checked with Stockfish before it got here. If more than one move works, all of them count, and the solution says how many.",
       "The difficulty is a hypothesis, not a measurement of you: we keep positions that Maia-3 (a model of Lichess blitz players at a given rating) expects a player of this band to solve between 30% and 92% of the time. When people use the workbook it can be calibrated with real results.",
@@ -145,6 +145,10 @@
       "These exercises do not promise rating points. They train what tends to cost games at this level; whether it carries over to your games is something your own report can show.",
     ],
     "wb.notesSrc": "Sources and filters",
+    "wb.k": { puzzles: "Puzzles", games: "Games", tablebase: "Tablebase", engine: "Engine", maia: "Difficulty model", gamesWindowLichessRapid: "Games from (Lichess rapid)", puzzleWindow: "Puzzles rated (Lichess)", puzzleQuality: "Puzzle quality",
+      acceptTolerance: "Right move: loses at most", fineThreshold: "Also right, with a note: loses less than", lossThreshold: "Loses the game: loses at least", bestWinWindow: "Winning chance with the best move", fineShareMax: "Right moves at most", holdRuleScope: "These three rules apply to",
+      maiaWindow: "Expected to solve it (Maia-3)", maiaTarget: "From easy to hard", quotas: "Variety", endgameDecisions: "Decisions per endgame", endgameAccept: "Endgame answers", strategyGap: "Strategy options", eloConversion: "Rating conversion", deepNodes: "Positions searched per check", verifyReplaced: "Replaced after the second check" },
+    "wb.points": "{v} points of winning chance",
     "wb.notesBuilt": "Built",
     "wb.notesOmitted": "Left out",
     "wb.notesCounts": "Positions",
@@ -224,7 +228,7 @@
     "wb.theme": "Tema",
     "wb.had.attack": "Había una táctica.",
     "wb.had.defense": "Había algo que defender.",
-    "wb.had.nothing": "No había nada: valía cualquier jugada sana.",
+    "wb.had.nothing": (p) => `Aquí no hay nada que encontrar: ${{ most: "sirve casi cualquier jugada", many: "sirven muchas jugadas", several: "sirven varias jugadas" }[p.how]} (${p.n} de ${p.of}).`,
     "wb.accepted": (p) => (p.n === 1 ? "Solo una jugada aguanta." : `Aguantan ${p.n} jugadas de ${p.of}.`),
     "wb.gameMove": (p) => `En la partida: ${p.move}, y luego ${p.line}.`,
     "wb.gameMoveTag": (p) => `En la partida: ${p.move}, que permitía ${p.tags}: ${p.line}.`,
@@ -275,7 +279,7 @@
     "wb.plan.skipH": (p) => `Lo que tu estudio no permite afirmar (${p.n})`,
     "wb.skip.repertoire": (p) => `${p.what}: en este tramo no hay apertura segura; <a class="link" href="#/preface#rec${p.rank}">arregla tu repertorio</a>.`,
     "wb.skip.no_spread": (p) => `${p.what}${p.gap ? ` (tus rivales te sacan ${p.gap} Elo, nota ${p.grade})` : ""}: entre jugadores esta diferencia es casi todo ruido, así que no es una recomendación personal.`,
-    "wb.skip.not_personal": (p) => `${p.what}: típico de tu nivel, no demostrado como tuyo.`,
+    "wb.skip.not_personal": (p) => `${p.what}: típico de tu nivel; tu estudio no permite decir que sea cosa tuya.`,
     "wb.cls.phase:endgame": "Finales", "wb.cls.demand:forcing": "Capturas y jaques",
     "wb.ownEx": (p) => `Tus propios errores: ${p.n} ejercicios`,
     "wb.toWorkbook": "Ejercicios fijos de tu tramo: el cuaderno",
@@ -286,11 +290,11 @@
     "wb.doneBack": "Volver al cuaderno",
     "wb.why": "Cómo se eligieron",
     "wb.how.attack": (p) => `Puzzles de Lichess de ${p.pw} (escala de puzzles de Lichess), jugados más de 500 veces. Cada jugada revisada con Stockfish: la solución tiene que ser la única que mantiene la ventaja.`,
-    "wb.how.defense": (p) => `Posiciones de partidas rápidas de Lichess entre jugadores de ${p.gw} en Lichess (más o menos este tramo en Chess.com) en las que quien movía perdió 15 puntos o más de probabilidad de ganar. Valen todas las jugadas a ${p.tol} puntos o menos de la mejor de Stockfish.`,
+    "wb.how.defense": (p) => `Posiciones de partidas rápidas de Lichess entre jugadores de ${p.gw} en Lichess (más o menos este tramo en Chess.com) en las que quien movía perdió 15 puntos o más de probabilidad de ganar. Valen todas las jugadas a ${p.tol} puntos o menos de la mejor de Stockfish.${p.fine ? ` Con la mejor jugada la probabilidad de ganar queda entre el ${p.win[0]} y el ${p.win[1]} %: ni perdida ni ya ganada. También vale la que pierde menos de ${p.fine} puntos, con una nota.` : ""}`,
     "wb.how.endgame": (p) => `${p.classics ? `Primero ${p.classics} posiciones de manual, una por idea; después finales` : "Finales"} de siete piezas o menos de esas mismas partidas. Todo lo juzga la tablebase Syzygy, y mantienen el resultado tres jugadas como mucho.`,
-    "wb.how.mixed": (p) => `${p.a} puzzles de ataque, ${p.d} posiciones defensivas y ${p.n} sin nada que encontrar (varias jugadas sanas, sin táctica ni amenaza). Mezclados para que la serie no avise.`,
+    "wb.how.mixed": (p) => `${p.a} puzzles de ataque, ${p.d} posiciones defensivas y ${p.n} sin nada que encontrar (varias jugadas sanas, sin táctica ni amenaza). Mezclados para que la serie no avise.${p.fine ? ` En las dos últimas también vale la jugada que pierde menos de ${p.fine} puntos.` : ""}`,
     "wb.how.strategy": "Tres jugadas que podría hacer un jugador de este tramo. La buena es tranquila (ni captura, ni jaque, ni retirada forzada) en una posición en la que pasar no pierde nada; las otras dos son de 8 a 15 puntos peores para Stockfish. El motor no dice por qué: la solución dice solo qué hace la jugada.",
-    "wb.how.opening": (p) => `Posiciones de las diez primeras jugadas de partidas rápidas de Lichess entre jugadores de ${p.gw} en Lichess, en las que quien movía perdió 15 puntos o más de probabilidad de ganar. Valen todas las jugadas a ${p.tol} puntos o menos de la mejor de Stockfish.`,
+    "wb.how.opening": (p) => `Posiciones de las diez primeras jugadas de partidas rápidas de Lichess entre jugadores de ${p.gw} en Lichess, en las que quien movía perdió 15 puntos o más de probabilidad de ganar. Valen todas las jugadas a ${p.tol} puntos o menos de la mejor de Stockfish.${p.fine ? ` Con la mejor jugada la probabilidad de ganar queda entre el ${p.win[0]} y el ${p.win[1]} %: ni perdida ni ya ganada. También vale la que pierde menos de ${p.fine} puntos, con una nota.` : ""}`,
     "wb.notesBody": [
       "Cada respuesta se ha comprobado con Stockfish antes de llegar aquí. Si vale más de una jugada, valen todas, y la solución dice cuántas.",
       "La dificultad es una hipótesis, no una medida tuya: nos quedamos con posiciones que Maia-3 (un modelo de jugadores de blitz de Lichess de un Elo dado) espera que un jugador de este tramo resuelva entre el 30 % y el 92 % de las veces. Cuando la gente use el cuaderno se podrá calibrar con resultados reales.",
@@ -298,6 +302,10 @@
       "Estos ejercicios no prometen puntos de Elo. Entrenan lo que suele costar partidas a este nivel; si se nota en tus partidas lo puede enseñar tu propio estudio.",
     ],
     "wb.notesSrc": "Fuentes y filtros",
+    "wb.k": { puzzles: "Puzzles", games: "Partidas", tablebase: "Tablebase", engine: "Motor", maia: "Modelo de dificultad", gamesWindowLichessRapid: "Partidas de (rapid de Lichess)", puzzleWindow: "Puzzles de (escala de Lichess)", puzzleQuality: "Calidad de los puzzles",
+      acceptTolerance: "Acierto: pierde como mucho", fineThreshold: "También vale, con nota: pierde menos de", lossThreshold: "Pierde: cuesta al menos", bestWinWindow: "Probabilidad de ganar con la mejor", fineShareMax: "Jugadas que valen, como mucho", holdRuleScope: "Dónde se aplican estas tres reglas",
+      maiaWindow: "Se espera que la resuelva (Maia-3)", maiaTarget: "De fácil a difícil", quotas: "Variedad", endgameDecisions: "Decisiones por final", endgameAccept: "Respuestas en finales", strategyGap: "Opciones de estrategia", eloConversion: "Conversión de Elo", deepNodes: "Posiciones que mira el motor en cada comprobación", verifyReplaced: "Cambiadas tras la segunda comprobación" },
+    "wb.points": "{v} puntos de probabilidad de ganar",
     "wb.notesBuilt": "Construido",
     "wb.notesOmitted": "Fuera",
     "wb.notesCounts": "Posiciones",
@@ -431,8 +439,7 @@
       const done = items.filter(first).length, right = items.filter((it) => first(it) === "right").length;
       const nxt = nextTodo(items);
       const label = !done ? t("wb.start") : done === items.length ? t("wb.again") : t("wb.continue");
-      const dd = WBData.describe(c, items).p, cn = dd.counts || {};
-      const why = t("wb.how." + c, { pw: (f.puzzleWindow || "").replace("-", "–"), gw: (f.gamesWindowLichessRapid || "").replace("-", "–"), tol: f.acceptTolerance, classics: dd.classics, a: cn.attack, d: cn.defense, n: cn.nothing });
+      const why = howText(c, items, f);
       return `<li class="wb-cat">
         <a class="wb-cat-h" href="#/workbook/${band}/${c}/${nxt.k}"><span class="secno">${roman[i]}.</span><span class="wb-cat-n">${t("wb.cat." + c)}</span>${pk ? `<span class="wb-here">${t(pi === 0 ? "wb.here" : "wb.then")}</span>` : ""}</a>
         <div class="wb-cat-b">
@@ -528,6 +535,35 @@
     return list.length ? `<a class="more small wb-own" href="#/exercises/${area}/1">${t("wb.ownEx", { n: list.length })}</a>` : "";
   }
 
+  /* ---------- notes table: the file's keys and values in the reader's language (values are data: only their wording changes) ---------- */
+  const keyName = (k) => (I[F.state.lang]["wb.k"] || {})[k] || I.en["wb.k"][k] || k;
+  const VALUE_ES = [
+    ["plays>=", "veces jugado≥"], ["popularity>=", "popularidad≥"], ["minus gr-g flagged", "sin los marcados por gr-g"],
+    ["main motif <=", "un mismo motivo ≤"], ["(attack)", "(ataque)"], ["each colour <=", "cada color ≤"], ["one position per game", "una posición por partida"],
+    ["up to ", "hasta "], [/at most (\d+) moves and (\d+)% of the legal moves keep the verdict/, "mantienen el veredicto $1 jugadas y el $2 % de las legales, como mucho"],
+    [/(\d+)% of the legal moves/, "$1 % de las legales"],
+    [/alternatives (\d+)-(\d+) worse; answer not a capture, check or forced retreat; nothing lost by passing/, "las otras, de $1 a $2 puntos peores; la buena no es captura, jaque ni retirada forzada; pasar no pierde nada"],
+    [/bestWinWindow and fineThreshold: .*/, "defensa, apertura segura y sin pista; el tope de jugadas que valen no cuenta donde no hay nada que encontrar"],
+    ["choice ", "opciones "], [/Chess\.com rapid below (\d+) has no data.*/, "por debajo de $1 en rapid de Chess.com la tabla de ChessGoals no tiene datos: la escala de Lichess está extrapolada"],
+    [/ native, (\d+) nodes \(other moves (\d+)\); answers re-checked with the repo's (Stockfish \d+ WASM) \(verify\.ts\); verify\.ts: (\d+)\/(\d+) agree at (\d+) nodes/, " nativo, $1 nodos (las demás jugadas, $2). Segunda comprobación con el motor de la app ($3, $6 nodos): $4 de $5 coinciden"],
+    [" at Lichess ", " a nivel Lichess "], ["7 pieces", "7 piezas"], [/(\d)%/g, "$1 %"], [/only (\d+) positions passed \(minimum (\d+)\)/, "solo pasaron $1 posiciones (mínimo $2)"],
+  ];
+  const VALUE_EN = [
+    [/bestWinWindow and fineThreshold: .*/, "defence, safe opening and no clue; the cap on right moves does not count where there is nothing to find"],
+    [/ native, (\d+) nodes \(other moves (\d+)\); answers re-checked with the repo's (Stockfish \d+ WASM) \(verify\.ts\); verify\.ts: (\d+)\/(\d+) agree at (\d+) nodes/, " native, $1 nodes (other moves, $2). Second check with the app’s engine ($3, $6 nodes): $4 of $5 agree"],
+  ];
+  function keyValue(k, v) {
+    if (["acceptTolerance", "fineThreshold", "lossThreshold"].includes(k)) return t("wb.points", { v });
+    if (k === "bestWinWindow") return String(v).replace("-", "–") + (es() ? " %" : "%");
+    if (k === "maiaWindow") return String(v).split("-").map((x) => Math.round(+x * 100)).join("–") + (es() ? " %" : "%");
+    if (k === "puzzles" || k === "games") return es() ? String(v).replace("(first ", "(primeros ") : String(v); // file names and dates stay as they are
+    if (k === "maiaTarget") v = String(v).replace(/\d+(\.\d+)/g, (x) => Math.round(+x * 100) + "%");
+    const big = (x) => x.replace(/\b\d{5,}\b/g, (n) => (+n).toLocaleString(F.state.lang));
+    let x = String(v);
+    for (const [a, b] of es() ? VALUE_ES : VALUE_EN) x = x.replace(a, b);
+    return big(x).replace(/<=/g, "≤").replace(/>=/g, "≥").replace(/->/g, " → ").replace(/(\d)-(\d)(?!\d*-)/g, "$1–$2");
+  }
+
   /* ---------- notes: where the positions come from (short; the method lives in REPORT.md) ---------- */
   F.route(/^\/workbook\/notes$/, () => {
     const ix = state(null);
@@ -540,15 +576,15 @@
     const src = file.sources || {}, f = file.filters || {};
     const row = (k, v) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`;
     const counts = Object.entries(file.categories).map(([c, xs]) => `${t("wb.cat." + c)} ${xs.length}`).join(" · ");
-    const omitted = Object.entries(file.omitted || {}).map(([c, why]) => `${t("wb.cat." + c)}: ${why}`).join(" · ");
+    const omitted = Object.entries(file.omitted || {}).map(([c, why]) => `${t("wb.cat." + c)}: ${keyValue(c, why)}`).join(" · ");
     const html = `${topbar()}<div class="page wb"><p class="kicker">${t("wb.name")} · ${file.band.replace("-", "–")}</p><h1 class="title">${t("wb.notes")}</h1>
       <div class="prose wb-notes">${body.map((x) => `<p>${x}</p>`).join("")}</div>
       <p class="kicker wb-notes-h">${t("wb.notesSrc")}</p>
       <table class="wb-src small"><tbody>
         ${row(t("wb.notesCounts"), counts)}
         ${omitted ? row(t("wb.notesOmitted"), omitted) : ""}
-        ${Object.entries(src).map(([k, v]) => row(k, v)).join("")}
-        ${Object.entries(f).map(([k, v]) => row(k, v)).join("")}
+        ${Object.entries(f).filter(([k]) => k !== "strategyGap" || file.categories.strategy).map(([k, v]) => row(keyName(k), keyValue(k, v))).join("")}
+        ${Object.entries(src).map(([k, v]) => row(keyName(k), keyValue(k, v))).join("")}
         ${row(t("wb.notesBuilt"), file.built)}
       </tbody></table>
       <a class="more" href="#/workbook">${t("wb.back")}</a></div>`;
@@ -828,16 +864,18 @@
     const main = it.format === "line" ? it.line : it.show || [];
     const parts = [`<p><span class="sc">${t("wb.solution")}.</span> <span class="sl">${F.line(ply, sanLine(it.fen, main), 8)}</span></p>`];
     const tags = (it.tags || []).map((x) => t("wb.tag." + x)).filter((x) => !x.startsWith("wb.tag."));
+    const nothing = (it.tags || []).includes("nothing");
     if (it.category === "mixed") {
       const kind = (it.tags || []).includes("nothing") ? "nothing" : (it.tags || []).some((x) => x === "threat" || x === "trap") ? "defense" : "attack";
-      parts.push(`<p>${t("wb.had." + kind)}</p>`);
+      const n = (it.accept || []).length + (it.fine || []).length;
+      parts.push(`<p>${t("wb.had." + kind, { n, of: it.legal, how: WBData.howMany(n, it.legal) })}</p>`);
     }
     if (it.category === "strategy") {
       // the engine does not say why a quiet move is best: say only what the move does (computed rules)
       const does = (it.tags || []).map((x) => (x === "worst_piece" && it.mobility ? t("wb.does.worst_piece", { a: it.mobility[0], b: it.mobility[1] }) : t("wb.does." + x))).filter((x) => typeof x === "string" && !x.startsWith("wb.does."));
       if (does.length) parts.push(`<p class="small"><span class="sc">${t("wb.does.head")}</span>: ${does.join(" ")}</p>`);
-    } else if (tags.length) parts.push(`<p class="small"><span class="sc">${t("wb.theme")}</span>: ${tags.join(", ")}</p>`);
-    if (it.format === "accept" && it.category !== "endgame" && it.legal) parts.push(`<p class="small">${(it.fine || []).length ? t("wb.acceptedFine", { n: it.accept.length, f: it.fine.length, of: it.legal }) : t("wb.accepted", { n: it.accept.length, of: it.legal })}</p>`);
+    } else if (tags.length && !nothing) parts.push(`<p class="small"><span class="sc">${t("wb.theme")}</span>: ${tags.join(", ")}</p>`);
+    if (it.format === "accept" && it.category !== "endgame" && it.legal && !nothing) parts.push(`<p class="small">${(it.fine || []).length ? t("wb.acceptedFine", { n: it.accept.length, f: it.fine.length, of: it.legal }) : t("wb.accepted", { n: it.accept.length, of: it.legal })}</p>`);
     if (it.category === "endgame" && it.verdict) parts.push(`<p class="small">${t("wb.tb", { verdict: t("wb.tb." + it.verdict), n: it.accept.length, of: it.legal })}</p>`);
     if (it.played && it.refutation && it.refutation.length) {
       const rt = (it.refutationTags || []).map((x) => t("wb.tag." + x));
@@ -871,12 +909,15 @@
     return "";
   }
 
+  /** How a category's positions were chosen: the file's own filters and the counts of its items. */
+  function howText(c, items, f) {
+    const dd = WBData.describe(c, items).p, cn = dd.counts || {}, dash = (x) => (x || "").replace("-", "–");
+    return t("wb.how." + c, { pw: dash(f.puzzleWindow), gw: dash(f.gamesWindowLichessRapid), tol: f.acceptTolerance, fine: f.fineThreshold, win: (f.bestWinWindow || "").split("-"), classics: dd.classics, a: cn.attack, d: cn.defense, n: cn.nothing });
+  }
   /** One line on how this category's positions were chosen, from the file's own filters. */
   function howNote(it) {
     const file = WB.bands[it.band], f = (file && file.filters) || {};
-    const dd = WBData.describe(it.category, (file && file.categories[it.category]) || []).p, cn = dd.counts || {};
-    const how = t("wb.how." + it.category, { pw: (f.puzzleWindow || "").replace("-", "–"), gw: (f.gamesWindowLichessRapid || "").replace("-", "–"), tol: f.acceptTolerance, classics: dd.classics, a: cn.attack, d: cn.defense, n: cn.nothing });
-    return `<details class="wb-how wb-how-side"><summary>${t("wb.why")}</summary><p>${how}</p></details>`;
+    return `<details class="wb-how wb-how-side"><summary>${t("wb.why")}</summary><p>${howText(it.category, (file && file.categories[it.category]) || [], f)}</p></details>`;
   }
 
   function doneCard(band, cat, items, s) {

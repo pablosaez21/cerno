@@ -111,5 +111,7 @@
     if (cat === "opening") return { key: "opening", p: { m: Math.max(...items.map((it) => fullmove(it.fen))) } };
     return { key: cat, p: {} };
   }
-  root.WBData = { createLoader, prepare, scheduleMiss, reviewResult, due, pending, passStart, passRecord, passResult, describe, MASTERY, REVIEW_DAYS, REVIEW_DONE, DAY };
+  /** A position with nothing to find: how many of its legal moves are right ("most" from two thirds, "many" from one third). */
+  const howMany = (n, of) => (n * 3 >= of * 2 ? "most" : n * 3 >= of ? "many" : "several");
+  root.WBData = { createLoader, prepare, howMany, scheduleMiss, reviewResult, due, pending, passStart, passRecord, passResult, describe, MASTERY, REVIEW_DAYS, REVIEW_DONE, DAY };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1226,7 +1226,7 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wb-notes-h { margin-top: 30px; }
 .wb-src { width: 100%; border-collapse: collapse; margin-top: 10px; }
 .wb-src th, .wb-src td { text-align: left; vertical-align: top; padding: 7px 0; border-top: 1px solid var(--rule); font-weight: 400; overflow-wrap: anywhere; }
-.wb-src th { color: var(--ink-3); width: 34%; padding-right: 14px; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
+.wb-src th { color: var(--ink-3); width: 34%; padding-right: 14px; }
 .wb-ruler .lo.ring > svg { left: -22%; top: -38%; width: 144%; height: 176%; }
 .wb-how { margin: 4px 0 0 2.05em; font-size: 14px; color: var(--ink-3); }
 .wb-how summary { cursor: pointer; list-style: none; display: inline; text-decoration: underline dotted; text-underline-offset: 3px; }

@@ -92,6 +92,7 @@ type Data = {
   passRecord: (s: Store, band: string, cat: string, k: number, id: string, ok: boolean, secs: number) => void;
   passResult: (s: Store, band: string, cat: string, k: number, ids: string[]) => { n: number; answered: number; fast: number; need: number; mastered: boolean; ever: boolean };
   MASTERY: { share: number; seconds: number };
+  howMany: (n: number, of: number) => string;
   describe: (cat: string, items: LibraryItem[]) => { key: string; p: { lo?: number; hi?: number; themes?: string[]; kinds?: string[]; n?: number; m?: number; classics?: number; counts?: Record<string, number> } };
 };
 type Store = { get: (k: string, d: unknown) => unknown; set: (k: string, v: unknown) => void };
@@ -177,6 +178,14 @@ describe("wb-data.js mastery (bands below 1200)", () => {
 });
 
 describe("wb-data.js category descriptions come from the band's items", () => {
+  it("how many moves will do where there is nothing to find", () => {
+    // counts of real positions: 21 of 29, 18 of 39, 8 of 45
+    expect(D.howMany(21, 29)).toBe("most");
+    expect(D.howMany(18, 39)).toBe("many");
+    expect(D.howMany(8, 45)).toBe("several");
+    expect(D.howMany(2, 3)).toBe("most");
+    expect(D.howMany(1, 3)).toBe("many");
+  });
   const item = (o: Record<string, unknown>) => ({ id: "x", fen: "8/8/8/8/8/8/8/8 w - - 0 7", category: "attack", format: "line", tags: [], ...o }) as unknown as LibraryItem;
   it("attack: the range of the solver's moves and the themes on a quarter or more", () => {
     const items = [item({ line: ["a", "b", "c"], tags: ["mate"] }), item({ line: ["a", "b", "c", "d", "e", "f", "g"], tags: ["fork"] }), item({ line: ["a", "b", "c"], tags: ["mate", "fork"] }), item({ line: ["a", "b", "c"], tags: ["material"] }), item({ line: ["a", "b", "c"], tags: ["mate"] })];

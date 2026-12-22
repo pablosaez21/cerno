@@ -23,7 +23,7 @@ export interface Line {
 }
 
 /** Append-only JSON-lines cache: survives crashes, loads fast. */
-class JsonlCache<T> {
+export class JsonlCache<T> {
   private map = new Map<string, T>();
   private fd: number;
   constructor(file: string) {

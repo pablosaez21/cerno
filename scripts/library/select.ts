@@ -58,18 +58,19 @@ async function deepLine(x: Q): Promise<boolean> {
   return true;
 }
 /** Accept set at depth: the same moves within tolerance (the quick set may only shrink). */
-async function deepAccept(x: Q): Promise<{ ok: boolean; accept: { uci: string; win: number }[] }> {
+async function deepAccept(x: Q): Promise<{ ok: boolean; accept: { uci: string; win: number }[]; show: string[] }> {
   const fen = x.fen as string;
   const n = legalCount(fen);
   const lines = await engine.analyse(fen, { multipv: Math.min(n, Math.max(8, (x.accept?.length ?? 0) + 4)), nodes: DEEP });
   const best = lines[0];
   const complete = lines.length >= n || lines[lines.length - 1].win < best.win - ACCEPT_TOLERANCE;
-  if (!complete) return { ok: false, accept: [] };
+  if (!complete) return { ok: false, accept: [], show: [] };
+  const show = best.pv.slice(0, 8); // the line shown is the deep search's: its first move is the best of the accepted ones
   const accept = lines.filter((l) => l.win >= best.win - ACCEPT_TOLERANCE).map((l) => ({ uci: l.uci, win: l.win }));
-  if (x.played && accept.some((a) => a.uci === x.played)) return { ok: false, accept };
+  if (x.played && accept.some((a) => a.uci === x.played)) return { ok: false, accept, show };
   // the board promotes to a queen only
-  if (!accept.some((a) => a.uci.length === 4 || a.uci[4] === "q")) return { ok: false, accept };
-  return { ok: true, accept };
+  if (!accept.some((a) => a.uci.length === 4 || a.uci[4] === "q")) return { ok: false, accept, show };
+  return { ok: true, accept, show };
 }
 async function deepChoice(x: Q): Promise<{ ok: boolean; evals: Record<string, number> }> {
   const evals: Record<string, number> = {};
@@ -144,6 +145,19 @@ async function endgameTree(fen: string): Promise<{ verdict: string; tree: Record
   }
   await grow(fen, 0);
   return { verdict: root.v, tree, ok: root.ok, legal: root.legal, decisions: deepest };
+}
+
+/** The tablebase's best line from a position (the API lists moves best first). */
+async function tbLine(fen: string, plies: number): Promise<string[]> {
+  const out: string[] = [];
+  let f = fen;
+  while (out.length < plies) {
+    const m = (await tb.probe(f)).moves[0]?.uci;
+    if (!m) break;
+    out.push(m);
+    f = fenOf(playLine(f, [m]).positions.at(-1)!);
+  }
+  return out;
 }
 
 /* ---------- Lichess puzzle -> its game, so no two positions of the band come from one game ---------- */
@@ -270,7 +284,10 @@ async function main() {
   const T = TARGET_SIZE[band.regime];
   const out: Partial<Record<LibraryCategory, LibraryItem[]>> = {};
   const omitted: Partial<Record<LibraryCategory, string>> = {};
-  const used = new Set<string>(), usedGames = new Set<string>();
+  // positions verify.ts dropped (the WASM engine disagrees): never picked again, so the next one of the pool takes the place
+  const rejectedFile = path.join(work, "rejected.json");
+  const rejected = fs.existsSync(rejectedFile) ? (JSON.parse(fs.readFileSync(rejectedFile, "utf8")) as Record<string, string>) : {};
+  const used = new Set<string>(Object.keys(rejected)), usedGames = new Set<string>();
   const E = DIFFICULTY_TARGET;
 
   const attackQ = read(path.join(work, "qualified-attack.jsonl")).filter((x: Q) => inWindow(x.maiaLine));
@@ -295,7 +312,7 @@ async function main() {
     if (hold && (best < HOLD_WINDOW[0] || best > HOLD_WINDOW[1])) return null;
     const acc = d.accept.map((a) => a.uci);
     const c = await classify(x.fen, acc, best);
-    if (!hold) return { ...x, accept: d.accept, near: c.near, refute: c.refute };
+    if (!hold) return { ...x, accept: d.accept, show: d.show, near: c.near, refute: c.refute };
     const fine = c.near.filter((u) => c.drop[u] < FINE_THRESHOLD);
     if (x.played && (acc.includes(x.played) || fine.includes(x.played))) return null;
     const legal = x.legal ?? legalCount(x.fen);
@@ -303,7 +320,7 @@ async function main() {
     const pol = await maia.policy(x.history ?? [x.fen], MAIA_ELO);
     const pRight = Math.round([...acc, ...fine].reduce((s, u) => s + (pol[u] ?? 0), 0) * 1000) / 1000;
     if (!inWindow(pRight)) return null;
-    return { ...x, accept: d.accept, fine, near: c.near.filter((u) => !fine.includes(u)), refute: c.refute, bestWin: Math.round(best * 10) / 10, maiaRight: pRight };
+    return { ...x, accept: d.accept, show: d.show, fine, near: c.near.filter((u) => !fine.includes(u)), refute: c.refute, bestWin: Math.round(best * 10) / 10, maiaRight: pRight };
   };
 
   // attack: Lichess puzzles; mates, material and forks capped so no motif runs the set
@@ -311,8 +328,10 @@ async function main() {
   // regime 1 (600-800): one-move tactics, a quarter of two-move ones; above: mostly two moves or more
   const attackPool = attackQ.filter((x: Q) => (band.regime >= 2 ? solver(x) >= 2 || hash(x.id) % 4 === 0 : solver(x) === 1 || (solver(x) === 2 && hash(x.id) % 4 === 0)));
   const attackTag = (y: Q) => (y.tags.includes("mate") ? "mate" : y.tags[0] ?? "material");
-  const attack = await pickToTargets(attackPool, T.attack, { diff: (x) => x.maiaLine, easy: E.easy, hard: E.hard, tagOf: attackTag, tagCap: 0.35, check: lineOk, used, usedGames });
-  report.attack = { qualified: attackQ.length, inPool: attackPool.length, chosen: attack.length };
+  // below 1200 the theme is shown before answering: a puzzle without a computed motif has nothing to show (5-7% of these pools)
+  const themed = band.regime <= 2 ? attackPool.filter((x: Q) => x.tags.length) : attackPool;
+  const attack = await pickToTargets(themed, T.attack, { diff: (x) => x.maiaLine, easy: E.easy, hard: E.hard, tagOf: attackTag, tagCap: 0.35, check: lineOk, used, usedGames });
+  report.attack = { qualified: attackQ.length, inPool: themed.length, chosen: attack.length };
 
   // defence: threat and trap, near and losing moves classified
   const defQ = read(path.join(work, "qualified-defense.jsonl")).filter((x: Q) => inWindow(x.maiaRight));
@@ -339,7 +358,7 @@ async function main() {
     const pRight = Math.round(t.ok.reduce((s, u) => s + (pol[u] ?? 0), 0) * 1000) / 1000;
     if (!inWindow(pRight)) { classicReport[c.id] = `Maia ${pRight} outside the difficulty window`; continue; }
     const kind = /r/i.test(c.fen.split(" ")[0].replace(/[kp\d/]/gi, "")) ? "rook_ending" : /n|b/i.test(c.fen.split(" ")[0].replace(/[kp\d/]/gi, "")) ? "minor_ending" : "pawn_ending";
-    endgame.push({ id: c.id, fen: c.fen, accept: t.ok, legal: t.legal, verdict: t.verdict, tree: t.tree, decisions: t.decisions, tags: [t.verdict === "win" ? "convert" : "hold", kind], show: [], maiaRight: pRight, source: { kind: "classic", theme: c.theme } });
+    endgame.push({ id: c.id, fen: c.fen, accept: t.ok, legal: t.legal, verdict: t.verdict, tree: t.tree, decisions: t.decisions, tags: [t.verdict === "win" ? "convert" : "hold", kind], show: await tbLine(c.fen, 8), maiaRight: pRight, source: { kind: "classic", theme: c.theme } });
     classicReport[c.id] = `kept, ${t.decisions} decisions, Maia ${pRight}`;
     themesTaken.add(c.theme);
   }
@@ -423,7 +442,11 @@ async function main() {
       quotas: `main motif <=35% (attack), each colour <=${COLOR_CAP * 100}%, one position per game`,
       endgameDecisions: `up to ${MAX_DECISIONS}`,
       endgameAccept: "at most 3 moves and 25% of the legal moves keep the verdict",
-      holdRule: `defence, safe opening, no clue: best move ${HOLD_WINDOW[0]}-${HOLD_WINDOW[1]} win %; moves losing < ${FINE_THRESHOLD} also right; right moves <= ${Math.round(FINE_SHARE_MAX * 100)}% of legal`,
+      bestWinWindow: `${HOLD_WINDOW[0]}-${HOLD_WINDOW[1]}`,
+      fineThreshold: FINE_THRESHOLD,
+      fineShareMax: `${Math.round(FINE_SHARE_MAX * 100)}% of the legal moves`,
+      holdRuleScope: "bestWinWindow and fineThreshold: defence, safe opening and no-clue positions; fineShareMax: the same except those with nothing to find",
+      verifyReplaced: Object.keys(rejected).length,
       strategyGap: `alternatives ${DIFFICULTY.choiceGap}-${STRATEGY_MAX_GAP} worse; answer not a capture, check or forced retreat; nothing lost by passing`,
       ...(band.lo < 815 ? { eloConversion: "Chess.com rapid below 815 has no data in the ChessGoals table: the Lichess window is extrapolated" } : {}),
       deepNodes: DEEP,
