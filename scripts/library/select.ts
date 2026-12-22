@@ -245,6 +245,8 @@ async function pickToTargets(pool: Q[], n: number, o: {
   check: (x: Q) => Promise<Q | null>; used: Set<string>; usedGames: Set<string>; bias?: (x: Q) => number;
   /** Positions already in the category (endgame classics): they count toward the colour quota. */
   pre?: Q[];
+  /** Second choice: picked only for the places the rest of the pool leaves empty, and the first to go when the colour cap trims. */
+  last?: (x: Q) => boolean;
 }): Promise<Q[]> {
   if (n <= 0) return [];
   const targets = n === 1 ? [(o.easy + o.hard) / 2] : Array.from({ length: n }, (_, i) => o.easy - ((o.easy - o.hard) * i) / (n - 1));
@@ -255,10 +257,11 @@ async function pickToTargets(pool: Q[], n: number, o: {
   const bump = (x: Q, d: number) => { const tg = o.tagOf?.(x); if (tg) tagN[tg] = (tagN[tg] ?? 0) + d; colorN[turn(x.fen)] = (colorN[turn(x.fen)] ?? 0) + d; };
   for (const x of o.pre ?? []) colorN[turn(x.fen)] = (colorN[turn(x.fen)] ?? 0) + 1;
   const colorCap = Math.ceil((n + (o.pre?.length ?? 0)) * COLOR_CAP);
-  const choose = (tg: number): Q | undefined => {
+  const choose = (tg: number, last: boolean): Q | undefined => {
     let bestX: Q | undefined, bestD = Infinity;
     for (const x of pool) {
       if (o.used.has(x.id) || tried.has(x.id) || o.usedGames.has(gameOf(x)) || busyGames.has(gameOf(x))) continue;
+      if (!last && o.last?.(x)) continue;
       const tag = o.tagOf?.(x);
       if (tag && o.tagCap && (tagN[tag] ?? 0) >= Math.ceil(n * (typeof o.tagCap === "function" ? o.tagCap(tag) : o.tagCap))) continue;
       if ((colorN[turn(x.fen)] ?? 0) >= colorCap) continue;
@@ -268,30 +271,34 @@ async function pickToTargets(pool: Q[], n: number, o: {
     return bestX;
   };
   const PAR = Number(process.env.PICK_PARALLEL ?? 6);
-  const queue = [...targets];
-  while (queue.length) {
-    const batch: { tg: number; x: Q }[] = [];
-    while (queue.length && batch.length < PAR) {
-      const tg = queue.shift()!;
-      const x = choose(tg);
-      if (!x) continue; // nothing left for this target
-      tried.add(x.id); busyGames.add(gameOf(x)); bump(x, 1);
-      batch.push({ tg, x });
+  const empty: number[] = [];
+  for (const last of o.last ? [false, true] : [false]) {
+    const queue = last ? empty.splice(0) : [...targets];
+    while (queue.length) {
+      const batch: { tg: number; x: Q }[] = [];
+      while (queue.length && batch.length < PAR) {
+        const tg = queue.shift()!;
+        const x = choose(tg, last);
+        if (!x) { empty.push(tg); continue; } // nothing left for this target
+        tried.add(x.id); busyGames.add(gameOf(x)); bump(x, 1);
+        batch.push({ tg, x });
+      }
+      if (!batch.length) break;
+      const res = await Promise.all(batch.map((b) => o.check(b.x)));
+      batch.forEach((b, i) => {
+        busyGames.delete(gameOf(b.x));
+        const y = res[i];
+        if (y) { out.push(y); o.used.add(b.x.id); o.usedGames.add(gameOf(b.x)); }
+        else { bump(b.x, -1); queue.push(b.tg); }
+      });
     }
-    if (!batch.length) break;
-    const res = await Promise.all(batch.map((b) => o.check(b.x)));
-    batch.forEach((b, i) => {
-      busyGames.delete(gameOf(b.x));
-      const y = res[i];
-      if (y) { out.push(y); o.used.add(b.x.id); o.usedGames.add(gameOf(b.x)); }
-      else { bump(b.x, -1); queue.push(b.tg); }
-    });
   }
   // short of the target, the colour cap is that of the positions there are, not of those wanted
   for (;;) {
     const cap = Math.ceil((out.length + (o.pre?.length ?? 0)) * COLOR_CAP);
     const over = Object.keys(colorN).find((c) => colorN[c] > cap);
-    const i = over ? out.findLastIndex((x) => turn(x.fen) === over) : -1;
+    const second = over ? out.findLastIndex((x) => turn(x.fen) === over && !!o.last?.(x)) : -1;
+    const i = second >= 0 ? second : over ? out.findLastIndex((x) => turn(x.fen) === over) : -1;
     if (i < 0) break;
     const [x] = out.splice(i, 1);
     bump(x, -1); o.used.delete(x.id); o.usedGames.delete(gameOf(x));
@@ -504,12 +511,14 @@ async function main() {
   // strategy: from 1200 only, and only if enough positions carry a computed theme and a stable gap
   if (band.fifth === "strategy") {
     const stQ = read(path.join(work, "qualified-strategy.jsonl")).filter((x: Q) => x.maiaRight >= DIFFICULTY.choiceMin && x.maiaRight <= DIFFICULTY.choiceMax && ownGame(x));
+    // nearly lost even after the best move (under the floor of HOLD_WINDOW): only when nothing else is left, and at the end
+    const lost = (x: Q) => (x.evals ? Math.max(...Object.values(x.evals as Record<string, number>)) : x.bestWin) < HOLD_WINDOW[0];
     const strategy = await pickToTargets(stQ, T.strategy, {
-      diff: (x) => x.maiaRight, easy: E.choiceEasy, hard: E.choiceHard, tagOf: (y) => y.tags[0], tagCap: 0.5, used, usedGames,
+      diff: (x) => x.maiaRight, easy: E.choiceEasy, hard: E.choiceHard, tagOf: (y) => y.tags[0], tagCap: 0.5, used, usedGames, last: lost,
       check: async (x) => { const d = await deepChoice(x); return d.ok ? { ...x, evals: d.evals } : null; },
     });
-    report.strategy = { deepChecks: choiceChecks, qualified: stQ.length, chosen: strategy.length };
-    if (strategy.length >= T.strategyMin) out.strategy = easyFirst(strategy.map((x) => toItem(x, "strategy")), true);
+    report.strategy = { deepChecks: choiceChecks, qualified: stQ.length, chosen: strategy.length, nearlyLost: strategy.filter(lost).length };
+    if (strategy.length >= T.strategyMin) out.strategy = [false, true].flatMap((l) => easyFirst(strategy.filter((x) => lost(x) === l).map((x) => toItem(x, "strategy")), true));
     else omitted.strategy = `only ${strategy.length} positions passed (minimum ${T.strategyMin})`;
   }
 
@@ -528,7 +537,7 @@ async function main() {
     built: new Date().toISOString().slice(0, 10),
     sources: {
       puzzles: process.env.PUZZLE_DUMP ?? "lichess_db_puzzle.csv.zst (2026-12-02)",
-      games: process.env.GAME_DUMP ?? "lichess_db_standard_rated_2026-11.pgn.zst (first 1.2 GB)",
+      games: process.env.GAME_DUMP ?? `lichess_db_standard_rated_2026-11.pgn.zst (first 1.2 GB${band.fifth === "strategy" && fs.existsSync(path.join(work, "cand-games-more.jsonl")) ? "; strategy, first 4 GB" : ""})`,
       tablebase: "tablebase.lichess.ovh (Syzygy, 7 pieces)",
       engine: `Stockfish 19 native, ${DEEP} nodes (other moves ${MOVE_NODES}); answers re-checked with the repo's Stockfish 19 WASM (verify.ts)`,
       maia: `Maia-3 5M at Lichess ${MAIA_ELO}`,

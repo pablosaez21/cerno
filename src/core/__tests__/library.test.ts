@@ -405,6 +405,9 @@ describe("library data", () => {
         expect(Object.keys(it2.tree!).length).toBeLessThanOrEqual(it2.mateIn ? 400 : 24);
       }
     });
+    it(`${f}: the notes say how much of the dump each part comes from`, () => {
+      expect(/first 1\.2 GB(; strategy, first 4 GB)?\)/.exec(data.sources.games ?? "")?.[1] !== undefined).toBe(!!data.categories.strategy);
+    });
     it(`${f}: the app's engine re-checked every position that is not a tablebase one, and agreed`, () => {
       const n = Object.entries(data.categories).filter(([c]) => c !== "endgame").reduce((s, [, xs]) => s + xs!.length, 0);
       const [, agree, checked] = /verify\.ts: (\d+)\/(\d+) agree/.exec(JSON.stringify(data.sources)) ?? [];
@@ -423,8 +426,12 @@ describe("library data", () => {
           for (let s = 1; s * SERIES_SIZE < q.length; s++) expect(mean(q.slice((s - 1) * SERIES_SIZE, s * SERIES_SIZE)), `${cat} series ${s}`).toBeGreaterThanOrEqual(mean(q.slice(s * SERIES_SIZE, (s + 1) * SERIES_SIZE)));
         }
         if (cat === "strategy") {
-          const q = items!.map((x) => x.maia!.pRight);
-          expect(q, "strategy runs strictly from easy to hard").toEqual([...q].sort((a, b) => b - a));
+          const lost = items!.map((x) => Math.max(...Object.values(x.evals!)) < HOLD_WINDOW[0]);
+          expect(lost, "nearly lost positions close the category").toEqual([...lost].sort((a, b) => +a - +b));
+          for (const l of [false, true]) {
+            const q = items!.filter((_, i) => lost[i] === l).map((x) => x.maia!.pRight);
+            expect(q, "strategy runs strictly from easy to hard").toEqual([...q].sort((a, b) => b - a));
+          }
         }
         if (cat === "endgame") {
           const themes = parts[0].map((x) => (x.source as { theme: string }).theme).filter((x) => !isMateTheme(x));

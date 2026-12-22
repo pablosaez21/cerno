@@ -584,7 +584,7 @@
     if (["acceptTolerance", "fineThreshold", "lossThreshold"].includes(k)) return t("wb.points", { v });
     if (k === "bestWinWindow") return String(v).replace("-", "–") + (es() ? " %" : "%");
     if (k === "maiaWindow") return String(v).split("-").map((x) => Math.round(+x * 100)).join("–") + (es() ? " %" : "%");
-    if (k === "puzzles" || k === "games") return es() ? String(v).replace("(first ", "(primeros ") : String(v); // file names and dates stay as they are
+    if (k === "puzzles" || k === "games") return es() ? String(v).replace("(first ", "(primeros ").replace("strategy, first ", "estrategia, primeros ") : String(v); // file names and dates stay as they are
     if (k === "maiaTarget") v = String(v).replace(/\d+(\.\d+)/g, (x) => Math.round(+x * 100) + "%");
     const big = (x) => x.replace(/\b\d{5,}\b/g, (n) => (+n).toLocaleString(F.state.lang));
     let x = String(v);
