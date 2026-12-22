@@ -405,6 +405,12 @@ describe("library data", () => {
         expect(Object.keys(it2.tree!).length).toBeLessThanOrEqual(it2.mateIn ? 400 : 24);
       }
     });
+    it(`${f}: the app's engine re-checked every position that is not a tablebase one, and agreed`, () => {
+      const n = Object.entries(data.categories).filter(([c]) => c !== "endgame").reduce((s, [, xs]) => s + xs!.length, 0);
+      const [, agree, checked] = /verify\.ts: (\d+)\/(\d+) agree/.exec(JSON.stringify(data.sources)) ?? [];
+      expect(+checked).toBeGreaterThanOrEqual(n);
+      expect(agree).toBe(checked);
+    });
     it(`${f}: series go from easy to hard, one position per game, no side over 60%`, () => {
       const games = new Set<string>();
       for (const [cat, items] of Object.entries(data.categories)) {
