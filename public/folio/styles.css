@@ -1284,11 +1284,11 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wbh-up .dia { pointer-events: none; }
 .wbh-up .dia-board, .wb-tr .dia-board { width: auto; }
 .wbh-cap { display: flex; justify-content: center; margin-top: 14px; }
-/* the living board: wider than its column, so the ring breathes */
+/* the living board: wider than its column, so the monument breathes */
 .wbh-sc { display: block; }
 .wbh-sc.on { margin: 0 -14px; }
 .wbh-sc.on .dia { display: none; }
-.wbh-sc canvas { display: block; width: 100%; aspect-ratio: 1 / .86; }
+.wbh-sc canvas { display: block; width: 100%; aspect-ratio: 1 / .96; }
 .wbh-cap .btn { flex: none; }
 
 /* the categories */

@@ -1,6 +1,7 @@
 /* The workbook's living board: the pieces of the player's next position orbit over the board like an
  * orrery (kings in the middle, pawns outside) and fall into place: cernere, to sift.
- * Plain WebGL2, no library: turned pieces, printed hatch for the shade, one ring with a Latin inscription.
+ * The board is the arena of a half ruined Colosseum, drawn as Piranesi would: arches, hatch and one red pencil.
+ * Plain WebGL2, no library: turned pieces, printed hatch for the shade.
  * One canvas for the whole visit: the page is redrawn on every choice, the scene is moved, not restarted.
  * Without WebGL2 F.scene.mount returns false and the page keeps its printed diagram. */
 (function () {
@@ -84,13 +85,21 @@
       q(-1, -1); q(1, -1); q(1, 1); q(-1, -1); q(1, 1); q(-1, 1);
     }
   }
+  /** Changes the vertices already in a mesh from `from` on. */
+  const reshape = (m, from, fn) => { for (let i = from; i < m.length; i += 9) { const [q, n] = fn(m.slice(i, i + 3), m.slice(i + 3, i + 6)); for (let k = 0; k < 3; k++) { m[i + k] = q[k]; m[i + 3 + k] = n[k]; m[i + 6 + k] = n[k]; } } };
   const FOOT = [[0, 0], [0.37, 0], [0.385, 0.05], [0.36, 0.11], [0.3, 0.14], [0.31, 0.18], [0.25, 0.23]];
   const smooth = (p, times) => { for (let t = 0; t < times; t++) p = p.flatMap((a, i) => { const b = p[(i + 1) % p.length]; return [[a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]]; }); return p; };
   const MAKE = {
     P(m) { lathe(m, [...FOOT, [0.17, 0.36], [0.125, 0.55], [0.12, 0.6], [0.2, 0.63], [0.2, 0.66], [0.1, 0.7]]); ball(m, 0.185, 0.84); },
     B(m) { lathe(m, [...FOOT, [0.17, 0.4], [0.12, 0.72], [0.115, 0.82], [0.22, 0.86], [0.22, 0.89], [0.12, 0.93], [0.18, 1.02], [0.195, 1.11], [0.16, 1.23], [0.09, 1.34], [0.03, 1.39], [0, 1.39]]); ball(m, 0.055, 1.43); },
     R(m) {
-      lathe(m, [...FOOT, [0.21, 0.4], [0.19, 0.68], [0.2, 0.74], [0.29, 0.8], [0.29, 0.92], [0.2, 0.92], [0.2, 0.86], [0, 0.86]]);
+      lathe(m, [...FOOT, [0.21, 0.4], [0.19, 0.68], [0.2, 0.74], [0.29, 0.8], [0.29, 0.92], [0.2, 0.92], [0.2, 0.86], [0, 0.86]], 72);
+      // the shaft is a fluted column
+      reshape(m, 0, (q, n) => {
+        if (q[1] < 0.3 || q[1] > 0.72) return [q, n];
+        const a = Math.atan2(q[2], q[0]), c = Math.cos(a * 9), k = 1.04 + 0.09 * c, t = 0.75 * Math.sin(a * 9);
+        return [[q[0] * k, q[1], q[2] * k], norm([n[0] - Math.sin(a) * t, n[1], n[2] + Math.cos(a) * t])];
+      });
       for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; box(m, [0.235 * Math.cos(a), 0.98, 0.235 * Math.sin(a)], [0.055, 0.07, 0.055]); }
     },
     Q(m) {
@@ -108,7 +117,52 @@
       carve(m, smooth(head, 2), (p) => 0.18 - 0.06 * Math.max(0, Math.min(1, (p[1] - 0.45) / 0.6)));
       for (const z of [-1, 1]) ball(m, 0.034, 0.985, 0.185, z * 0.115, 10);
     },
+    // the kings wear laurel, light on dark and dark on light: two rows of leaves
+    laurel(m) {
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * TAU, up = i % 2 ? 0.045 : -0.045, from = m.length, c = Math.cos(a), z = Math.sin(a);
+        ball(m, 0.05, 0, 0, 0, 8);
+        reshape(m, from, (q, n) => { const u = q[0] * 0.8 + 0.275, v = q[2] * 2, y = q[1] * 0.75 + up + (i % 2 ? 1 : -1) * q[2] * 0.7 + 1.42; return [[u * c - v * z, y, u * z + v * c], norm([n[0] * c - n[2] * z * 0.5, n[1], n[0] * z + n[2] * c * 0.5])]; });
+      }
+    },
+    // the crest of a Roman helmet, on every knight, in red
+    crest(m) {
+      const rim = [[0.16, 1.18], [0.02, 1.16], [-0.12, 1.12], [-0.24, 1.0], [-0.31, 0.82], [-0.33, 0.62]];
+      const top = [[-0.47, 0.56], [-0.5, 0.84], [-0.41, 1.12], [-0.24, 1.32], [-0.02, 1.42], [0.17, 1.4]];
+      carve(m, smooth([...rim, ...top].reverse(), 1), () => 0.055);
+    },
   };
+
+  /* ---------- the Colosseum: a low ring all round, and the outer wall that still stands at the back ---------- */
+  const BAYS = 32, GROUND = -3.1, STOREY = 1.37, RIM = GROUND + 2 * STOREY, R_IN = 6.3, R_OUT = 6.95;
+  /** How high the outer wall stands at half bay i (0 is right of the board, a quarter turn on is the viewer). */
+  function wallTop(i) {
+    const a = ((((i + 0.5) / (BAYS * 2)) * 360 + 90 + 180) % 360) - 180; // degrees from the back, to the right
+    const full = RIM + 2 * STOREY;
+    if (a > -78 && a < 22) return full;
+    if (a >= 22 && a < 58) return full - ((a - 22) / 36) * 2 * STOREY + (i % 2 ? 0.16 : 0);
+    if (a <= -78 && a > -101) return full - ((-78 - a) / 23) * 2 * STOREY + (i % 2 ? 0.16 : 0);
+    return RIM;
+  }
+  function colosseum(m) {
+    const n = BAYS * 2, at = (r, t, y) => { const a = (t / n) * TAU; return [r * Math.cos(a), y, r * Math.sin(a)]; };
+    const dir = (t, s) => { const a = (t / n) * TAU; return [s * Math.cos(a), 0, s * Math.sin(a)]; };
+    const quad = (a, b, c, d, na, nb) => { push(m, a, na, na); push(m, b, na, na); push(m, c, nb, nb); push(m, a, na, na); push(m, c, nb, nb); push(m, d, nb, nb); };
+    const UP = [0, 1, 0];
+    for (let i = 0; i < n; i++) {
+      const top = wallTop(i);
+      for (let k = 0; k < 3; k++) {
+        const t0 = i + k / 3, t1 = i + (k + 1) / 3;
+        quad(at(R_OUT, t0, GROUND), at(R_OUT, t0, top), at(R_OUT, t1, top), at(R_OUT, t1, GROUND), dir(t0, 1), dir(t1, 1));
+        if (top > RIM) quad(at(R_IN, t1, RIM), at(R_IN, t1, top), at(R_IN, t0, top), at(R_IN, t0, RIM), dir(t1, -1), dir(t0, -1));
+        quad(at(R_IN, t0, top), at(R_IN, t1, top), at(R_OUT, t1, top), at(R_OUT, t0, top), UP, UP);
+        quad(at(3.5, t0, RIM), at(3.5, t1, RIM), at(R_IN, t1, RIM), at(R_IN, t0, RIM), UP, UP);
+      }
+      // where the wall is broken: the cut between two heights
+      const next = wallTop((i + 1) % n), lo = Math.min(top, next), hi = Math.max(top, next);
+      if (hi - lo > 0.01) { const d = dir(i + 1 + n / 4, top > next ? 1 : -1); const c = [at(R_IN, i + 1, lo), at(R_IN, i + 1, hi), at(R_OUT, i + 1, hi), at(R_OUT, i + 1, lo)]; quad(...(top > next ? c.reverse() : c), d, d); }
+    }
+  }
 
   /* ---------- shaders ---------- */
   const VS = `#version 300 es
@@ -139,12 +193,36 @@
       float s=0.; for(int i=0;i<uNS;i++){ float r=uS[i].z, e=length(p-uS[i].xy); s=max(s,(1.-smoothstep(r*.55,r,e))*uS[i].w); }
       if(uNight>.5) k*=1.-s; else if(s>.02) k=max(k,hatch((p.x-p.y)*7.,s*.8)*.85); // on a dark page a shadow takes the ink away
       o=vec4(mix(uBase,uLine,k),1.); }`;
-  const RVS = `#version 300 es
-    layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; uniform mat4 uVP,uM; out vec2 vT;
-    void main(){ vT=aN.xy; gl_Position=uVP*uM*vec4(aP,1.); }`;
-  const RFS = `#version 300 es
-    precision highp float; in vec2 vT; out vec4 o; uniform sampler2D uTex; uniform vec3 uInk,uRed,uPaper;
-    void main(){ vec4 t=texture(uTex,vT); float a=clamp(t.r+t.g,0.,1.); vec3 c=mix(uInk,uRed,t.g/max(t.r+t.g,1e-3)); o=vec4(mix(uPaper,c,a),1.); }`;
+  // The monument is drawn on plain walls: storeys of arches, half columns, cornices; the openings of the high wall are real.
+  const STONE = `#version 300 es
+    precision highp float; in vec3 vN; in vec3 vW; out vec4 o;
+    uniform vec3 uBase,uLine; uniform vec2 uC; uniform float uDpr,uFlat,uTone; 
+    const float B=${BAYS}.; const float G=${GROUND.toFixed(3)}; const float H=${STOREY.toFixed(3)}; const float RIM=${RIM.toFixed(3)};
+    float line(float d,float w){ float a=fwidth(d); return 1.-smoothstep(w-a*.5,w+a*.5,abs(d)); }
+    float hatch(float c,float w){ float f=abs(fract(c)-.5)*2., a=fwidth(c)*1.6; return 1.-smoothstep(w-a,w+a,f); }
+    void main(){
+      float r=length(vW.xz), b=atan(vW.z,vW.x)/6.2831853*B; vec3 n=normalize(vN); vec2 p=(gl_FragCoord.xy-uC)/uDpr; float s=(p.x-p.y)/3.6, k=0.;
+      if(n.y>.5){ // seats, and the stairs between them
+        if(uFlat>.5) discard;
+        if(vW.y<RIM+.01&&r<6.3) k=max(line(fract((r+.06)*5.)-.5,.05)*.6,line((fract(b*.5)-.5)*r*.39,.03)*.8);
+        else k=line(r-6.36,.016); 
+        o=vec4(mix(uBase,uLine,k*uTone),1.); return; }
+      float wall=abs(dot(normalize(vW.xz),n.xz)), bw=6.2831853*r/B, x=(fract(b)-.5)*bw, y=vW.y-G, lv=floor(y/H+1e-4), h=y-lv*H, d;
+      if(lv<2.5) d=h<.6?abs(x)-.4:length(vec2(x,h-.6))-.4; else d=mod(floor(b),2.)<.5?max(abs(x)-.15,abs(h-.56)-.2):1.;
+      if(wall>.5&&vW.y>RIM&&d<0.) discard;
+      if(uFlat>.5){ o=vec4(uBase,1.); return; }
+      float shade=1.-(dot(n,normalize(vec3(-.55,.45,.6)))*.5+.5);
+      if(wall>.5){
+        if(d<0.) k=max(hatch(s,.62+.3*smoothstep(0.,1.,h)),line(d,.03));
+        else {
+          k=hatch(s,smoothstep(.3,.95,shade)*.7)*step(.33,shade);
+          k=max(k,line(d-.012,.018)); if(lv<2.5) k=max(k,line(d-.1,.009));
+          float c=bw*.5-abs(x); if(h<1.1){ k=max(k,line(c-.075,.011)); k=max(k,line(c-.02,.006)*.7); }
+          k=max(k,max(line(h-1.12,.012),line(h-1.19,.007))); k=max(k,line(h-1.345,.016)); k=max(k,line(y-.025,.025));
+          if(c<.13) k=max(k,max(line(h-1.02,.01),line(h-.1,.01)));
+        }
+      } else k=hatch(s,.45);
+      o=vec4(mix(uBase,uLine,k*uTone*(dot(vW.xz,n.xz)<0.?.72:1.)),1.); }`; // the inner side is fainter: the pieces fly before it
 
   /* ---------- matrices (column first) ---------- */
   const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
@@ -161,8 +239,6 @@
   }
 
   /* ---------- the scene ---------- */
-  // Three orders in Latin, and the whole exercise: sift, choose, move.
-  const MOTTO = ["CERNE", "ELIGE", "MOVE"];
   const FLOAT = 9.5, REST = 4.5, FALL = 1.5, STAGGER = 0.9; // seconds
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   let S = null, dead = false;
@@ -192,37 +268,8 @@
     const M = {};
     for (const k of Object.keys(MAKE)) { const m = []; MAKE[k](m); M[k] = mesh(m); }
     const slab = []; box(slab, [0, -0.17, 0], [4.27, 0.17, 4.27]);
-    const ring = [], R0 = 6.05, R1 = 6.72, SEG = 192;
-    for (let i = 0; i < SEG; i++) {
-      const v = (t, r) => { const a = (t / SEG) * TAU, q = r ? R1 : R0; push(ring, [q * Math.cos(a), 0, q * Math.sin(a)], [-(t / SEG) * 3, r, 0], [0, 1, 0]); };
-      v(i, 0); v(i, 1); v(i + 1, 1); v(i, 0); v(i + 1, 1); v(i + 1, 0);
-    }
-    const tex = gl.createTexture();
-    return { cv, gl, M, slab: mesh(slab), ring: mesh(ring), tex, piece: prog(VS, FS), floor: prog(VS, FLOOR), band: prog(RVS, RFS), pieces: [], t: 0, want: 0, clock: 0, hold: false, look: [0, 0], aim: [0, 0], col: null, raf: 0, io: null, on: false };
-  }
-
-  /** The inscription, once around a third of the ring: red channel is ink, green is pencil. */
-  function inscribe() {
-    const { gl, tex } = S, c = document.createElement("canvas"), W = (c.width = 2048), H = (c.height = 104), x = c.getContext("2d");
-    x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
-    x.fillStyle = "#f00"; x.fillRect(0, 2, W, 5); x.fillRect(0, H - 9, W, 5); x.fillRect(0, 13, W, 2);
-    x.font = `600 60px ${getComputedStyle(document.documentElement).getPropertyValue("--serif") || "serif"}`;
-    x.textBaseline = "middle"; x.textAlign = "center";
-    if ("letterSpacing" in x) x.letterSpacing = "13px";
-    MOTTO.forEach((w, i) => {
-      const at = ((i + 0.5) * W) / 3;
-      x.fillStyle = i ? "#f00" : "#0f0"; x.fillText(w, at, H / 2 + 8);
-      x.fillStyle = "#f00"; x.save(); x.translate((i * W) / 3 || 0, H / 2 + 4); x.rotate(Math.PI / 4);
-      x.fillRect(-7, -7, 14, 14); x.restore();
-      if (!i) { x.save(); x.translate(W, H / 2 + 4); x.rotate(Math.PI / 4); x.fillRect(-7, -7, 14, 14); x.restore(); }
-    });
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const an = gl.getExtension("EXT_texture_filter_anisotropic");
-    if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    const stone = []; colosseum(stone);
+    return { cv, gl, M, slab: mesh(slab), stone: mesh(stone), piece: prog(VS, FS), floor: prog(VS, FLOOR), rock: prog(VS, STONE), pieces: [], t: 0, want: 0, clock: 0, hold: false, look: [0, 0], aim: [0, 0], col: null, raf: 0, io: null, on: false };
   }
 
   /** The page's own colours, whatever the theme (oklch included), as 0..1 triples. */
@@ -235,14 +282,14 @@
   }
 
   function draw() {
-    const { gl, cv, col, piece: P, floor: B, band: R } = S;
+    const { gl, cv, col, piece: P, floor: B, rock: R } = S;
     const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
     if (!w || !h) return;
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
-    // the camera backs off until the ring fits the width (and the pieces the height)
-    const fov = 0.5, asp = w / h, t = Math.tan(fov / 2), dist = Math.max(7.3 / (t * asp), 5.6 / t);
-    const yaw = S.look[0] * 0.22, pitch = 0.68 + S.look[1] * 0.1, at = [0, -0.1, 0];
+    // the camera backs off until the monument fits the width (and the pieces the height)
+    const fov = 0.5, asp = w / h, t = Math.tan(fov / 2), dist = Math.max(7.85 / (t * asp), 7.6 / t);
+    const yaw = S.look[0] * 0.22, pitch = 0.6 + S.look[1] * 0.1, at = [0, -0.75, 0];
     const eye = [at[0] + dist * Math.sin(yaw) * Math.cos(pitch), at[1] + dist * Math.sin(pitch), dist * Math.cos(yaw) * Math.cos(pitch)];
     const vp = camera(eye, at, fov, asp), T = S.t;
     const live = S.pieces.map((p) => {
@@ -256,9 +303,10 @@
     });
 
     gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
-    gl.useProgram(R.p); gl.uniformMatrix4fv(R.u.uVP, false, vp); gl.uniformMatrix4fv(R.u.uM, false, model(0, -0.34, 0, -T * 0.05, 0, 0, 1));
-    gl.uniform3fv(R.u.uInk, col.ink); gl.uniform3fv(R.u.uRed, col.red); gl.uniform3fv(R.u.uPaper, col.paper);
-    gl.bindTexture(gl.TEXTURE_2D, S.tex); gl.bindVertexArray(S.ring.vao); gl.drawArrays(gl.TRIANGLES, 0, S.ring.n);
+    gl.useProgram(R.p); gl.uniformMatrix4fv(R.u.uVP, false, vp); gl.uniformMatrix4fv(R.u.uM, false, model(0, 0, 0, 0, 0, 0, 1)); gl.uniform2f(R.u.uRes, w, h); gl.uniform2f(R.u.uC, w / 2, h / 2); gl.uniform1f(R.u.uDpr, dpr);
+    gl.uniform3fv(R.u.uLine, col.ink); gl.uniform1f(R.u.uTone, col.night ? 0.62 : 0.72); gl.bindVertexArray(S.stone.vao);
+    gl.uniform1f(R.u.uFlat, 0); gl.uniform1f(R.u.uPx, 0); gl.uniform3fv(R.u.uBase, col.paper); gl.drawArrays(gl.TRIANGLES, 0, S.stone.n);
+    gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.uniform1f(R.u.uFlat, 1); gl.uniform1f(R.u.uPx, 1.1 * dpr); gl.uniform3fv(R.u.uBase, col.ink); gl.drawArrays(gl.TRIANGLES, 0, S.stone.n); gl.disable(gl.CULL_FACE);
 
     gl.useProgram(B.p); gl.uniformMatrix4fv(B.u.uVP, false, vp); gl.uniformMatrix4fv(B.u.uM, false, model(0, 0, 0, 0, 0, 0, 1));
     gl.uniform2f(B.u.uRes, w, h); gl.uniform1f(B.u.uPx, 0); gl.uniform3fv(B.u.uBase, col.paper); gl.uniform3fv(B.u.uLine, col.ink); gl.uniform1f(B.u.uTone, col.night ? 0.5 : 0.72); gl.uniform1f(B.u.uNight, col.night ? 1 : 0);
@@ -276,10 +324,14 @@
       gl.uniform1f(P.u.uFlat, 0); gl.uniform1f(P.u.uPx, 0); gl.uniform1f(P.u.uBlack, p.white ? 0 : 1);
       gl.uniform3fv(P.u.uBase, p.white ? col.bone : col.dark); gl.uniform3fv(P.u.uLine, p.white ? col.dark : col.bone);
       gl.drawArrays(gl.TRIANGLES, 0, S.M[p.type].n);
+      if (p.type === "K") { gl.uniform3fv(P.u.uBase, p.white ? col.dark : col.bone); gl.uniform3fv(P.u.uLine, p.white ? col.bone : col.dark); gl.uniform1f(P.u.uBlack, p.white ? 1 : 0); gl.bindVertexArray(S.M.laurel.vao); gl.drawArrays(gl.TRIANGLES, 0, S.M.laurel.n); gl.bindVertexArray(S.M.K.vao); }
+      if (p.type === "N") { gl.uniform3fv(P.u.uBase, col.red); gl.uniform3fv(P.u.uLine, col.dark); gl.uniform1f(P.u.uBlack, 0); gl.bindVertexArray(S.M.crest.vao); gl.drawArrays(gl.TRIANGLES, 0, S.M.crest.n); gl.bindVertexArray(S.M.N.vao); }
       // the outline: the same piece a little larger, only its far side
       gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT);
       gl.uniform1f(P.u.uFlat, 1); gl.uniform1f(P.u.uPx, 1.3 * dpr); gl.uniform3fv(P.u.uBase, p.white ? col.dark : col.night ? col.ink : col.paper);
-      gl.drawArrays(gl.TRIANGLES, 0, S.M[p.type].n); gl.disable(gl.CULL_FACE);
+      gl.drawArrays(gl.TRIANGLES, 0, S.M[p.type].n);
+      if (p.type === "N") { gl.bindVertexArray(S.M.crest.vao); gl.drawArrays(gl.TRIANGLES, 0, S.M.crest.n); }
+      gl.disable(gl.CULL_FACE);
     }
   }
 
@@ -316,8 +368,6 @@
       if (!S) {
         S = create();
         if (!S) { dead = true; return false; }
-        inscribe();
-        document.fonts && document.fonts.load("600 60px Literata").then(() => { if (!S) return; inscribe(); if (S.cv.isConnected && F.reduced()) draw(); }).catch(() => {});
         document.addEventListener("visibilitychange", wake);
         new MutationObserver(() => { S.paint = 0.8; if (F.reduced() && S.cv.isConnected) { colours(); draw(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
         S.cv.addEventListener("webglcontextlost", () => { dead = true; const box = S.cv.parentElement; S.cv.remove(); box && box.classList.remove("on"); });
