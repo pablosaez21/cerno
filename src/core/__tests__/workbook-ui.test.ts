@@ -180,20 +180,20 @@ describe("wb-data.js mastery (bands below 1200)", () => {
 
 describe("workbook.js texts", () => {
   const src = fs.readFileSync(path.join(ROOT, "public/folio/workbook.js"), "utf8");
-  const [, en, es] = src.split(/Object\.assign\(I\.(?:en|es), \{/);
-  const keys = (s: string) => new Set([...s.split("\n  });")[0].matchAll(/"(wb\.[\w.:]+)":/g)].map((m) => m[1]));
-  const EN = keys(en), ES = keys(es);
+  const keys = (lang: string) => new Set([...src.matchAll(new RegExp(`Object\\.assign\\(I\\.${lang}, \\{([\\s\\S]*?)\\n  \\}\\);`, "g"))].flatMap((b) => [...b[1].matchAll(/"(wb\.[\w.:]+)":/g)].map((m) => m[1])));
+  const EN = keys("en"), ES = keys("es");
   it("every text is in both languages", () => {
     expect(EN.size).toBeGreaterThan(150);
     expect([...EN].filter((k) => !ES.has(k))).toEqual([]);
     expect([...ES].filter((k) => !EN.has(k))).toEqual([]);
   });
-  it("every category has its name, prompt, one-line description and how it was chosen", () => {
+  it("every category has its name, prompt, and one-line description", () => {
     for (const c of ["attack", "defense", "endgame", "mixed", "strategy", "opening"])
-      for (const k of [`wb.cat.${c}`, c === "endgame" ? "wb.prompt.endgame.win" : `wb.prompt.${c}`, `wb.one.${c}`, `wb.how.${c}`]) expect(EN, k).toContain(k);
+      for (const k of [`wb.cat.${c}`, c === "endgame" ? "wb.prompt.endgame.win" : `wb.prompt.${c}`, `wb.one.${c}`]) expect(EN, k).toContain(k);
   });
   it("every text the code asks for by its full name exists", () => {
-    const asked = new Set([...src.matchAll(/\bt\("(wb\.[\w.]+)"(?=[,)])/g)].map((m) => m[1]));
+    const STORED = ["wb.band", "wb.scale"]; // what the page remembers, not texts
+    const asked = new Set([...src.matchAll(/"(wb\.[\w.]*\w)"(?!:)/g)].map((m) => m[1]).filter((k) => !STORED.includes(k)));
     expect([...asked].filter((k) => !EN.has(k))).toEqual([]);
   });
 });
@@ -245,5 +245,52 @@ describe("wb-data.js category descriptions come from the band's items", () => {
         if (d.key === "strategy") for (const it of items) expect(it.options).toHaveLength(d.p.n!);
       }
     }
+  });
+});
+
+describe("wb-art.js stamp", () => {
+  it("the word follows the count of right first moves", () => {
+    const ctx: Record<string, unknown> = { F: {} };
+    ctx.window = ctx;
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio/wb-art.js"), "utf8"), ctx);
+    const word = (ctx.F as { stampWord: (r: number, n: number) => string }).stampWord;
+    expect([10, 9, 8, 7, 5, 4, 0].map((r) => word(r, 10))).toEqual(["all", "good", "good", "half", "half", "low", "low"]);
+    expect([4, 3, 2, 1].map((r) => word(r, 4))).toEqual(["all", "half", "half", "low"]); // a short last series
+  });
+});
+
+describe("core.js page changes", () => {
+  /** core.js with the least of a page it needs: transitions run when the test says so. */
+  function page() {
+    const el = () => ({ innerHTML: "", style: {}, lang: "", classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [] });
+    const main = el(), queued: (() => void)[] = [], scrolls: number[] = [];
+    const ctx: Record<string, unknown> = {
+      FOLIO_MODEL: { empty: true }, FOLIO_I18N: { en: {}, es: {} }, CERNO_LABELS: {}, IntersectionObserver: class {},
+      location: { hash: "#/", search: "" }, navigator: { language: "en" }, localStorage: { getItem: () => null, setItem() {} }, URLSearchParams,
+      matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, scrollTo: (_: number, y: number) => scrolls.push(y), scrollY: 0,
+      document: { documentElement: el(), body: el(), addEventListener() {}, getElementById: () => main, querySelector: () => null, querySelectorAll: () => [],
+        startViewTransition: (fn: () => void) => { queued.push(fn); return { finished: Promise.resolve() }; } },
+    };
+    ctx.window = ctx;
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio/core.js"), "utf8"), ctx);
+    const F = ctx.F as Record<string, unknown> & { render: () => void; route: (re: RegExp, fn: () => { html: string }) => void };
+    for (const k of ["chrome", "mountAll", "flushAfter", "footer"]) F[k] = () => {};
+    F.motionOK = () => true;
+    return { F, main, queued, scrolls, go: (h: string) => { (ctx.location as { hash: string }).hash = h; F.render(); } };
+  }
+  it("a page rendered again before its transition swaps is not overwritten by the older one", () => {
+    const { F, main, queued, scrolls, go } = page();
+    let ready = false;
+    F.route(/^\/$/, () => ({ html: "cover" }));
+    F.route(/^\/workbook$/, () => ({ html: ready ? "workbook" : "loading" }));
+    F.render();
+    expect(main.innerHTML).toBe("cover");
+    go("#/workbook"); // queued: the browser swaps a frame later
+    ready = true;
+    scrolls.length = 0;
+    F.render(); // the data arrived first
+    queued.forEach((f) => f());
+    expect(main.innerHTML).toBe("workbook");
+    expect(scrolls).toEqual([0]); // a new page still starts at the top
   });
 });

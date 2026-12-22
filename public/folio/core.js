@@ -201,6 +201,7 @@
   F.cleanups = [];
   F.onLeave = (fn) => F.cleanups.push(fn);
   F.cur = { path: "", area: null };
+  let waiting = null;
   F.render = () => {
     const path = decodeURIComponent((location.hash || "#/").slice(1)) || "/";
     // Without a saved analysis only the cover, the wait and the settings exist.
@@ -222,11 +223,16 @@
     // a step inside one set (next exercise, appendix filter, another game) is not a new page: no entrance stagger
     const fam = (x) => { const m = /^\/(exercises|train|appendix|game|position|workbook\/[\d-]+\/\w+)\b/.exec(x || ""); return m && m[1]; };
     const step = !samePage && prev != null && fam(prev) && fam(prev) === fam(path);
-    const keep = samePage || F._keepScroll;
+    // A view transition swaps a frame later. If the page is rendered again before that (its data arrived),
+    // the older swap must not land on top of the newer one; its scroll to the top still counts.
+    const keep = (samePage || F._keepScroll) && !(waiting && waiting.top);
+    const mine = (waiting = { top: !keep });
     F._keepScroll = false;
     const vt = F._vt; F._vt = null;
     let nb = null;
     const swap = () => {
+      if (waiting !== mine) return;
+      waiting = null;
       main.innerHTML = html;
       F.cur = { path, ...meta };
       F.chrome(meta);

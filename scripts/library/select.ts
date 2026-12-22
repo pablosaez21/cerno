@@ -8,12 +8,13 @@ import { spawn } from "node:child_process";
 import readline from "node:readline";
 import { fenOf, playLine, positionFromFen, toStdUci } from "../../src/core/chess";
 import {
-  ACCEPT_TOLERANCE, attackingMove, bandById, bandForGame, bandForPuzzle, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, endgameAcceptCap, fenKey, FINE_SHARE_MAX, FINE_THRESHOLD, hitsWeakF, HOLD_WINDOW, STRATEGY_MAX_GAP, LOW_ENDGAME_BELOW, LOW_QUEEN_MAX, MATE_SLACK, mateAcceptCap, takesFreePiece, worstPieceGain, isMateAfter, LIBRARY_BANDS, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,
+  ACCEPT_TOLERANCE, attackingMove, bandById, bandForGame, bandForPuzzle, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, endgameAcceptCap, fenKey, FINE_SHARE_MAX, FINE_THRESHOLD, hitsWeakF, HOLD_WINDOW, STRATEGY_MAX_GAP, LOW_ENDGAME_BELOW, LOW_QUEEN_MAX, MATE_SLACK, mateAcceptCap, takesFreePiece, worstPieceGain, isMateAfter, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,
   type EndgameNode, type LibraryBandFile, type LibraryCategory, type LibraryItem, type LibraryTag,
 } from "../../src/core/library";
 import { CLASSIC_ENDGAMES, isMateTheme, isQuickestTheme } from "./classic-endgames";
 import { longestDefence, mateMoves } from "./mate-tables";
 import { EnginePoolNative, fitsRegime, flip, hash, Maia, practical, Tablebase } from "./tools";
+import { writeIndex } from "./write-index";
 
 const [bandId, work] = process.argv.slice(2);
 const band = bandById(bandId);
@@ -570,8 +571,7 @@ async function main() {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, JSON.stringify(file));
   // index: every band, built or not
-  const ixFile = path.join("public/folio/library", "index.json");
-  fs.writeFileSync(ixFile, JSON.stringify({ version: 1, bands: LIBRARY_BANDS.map((b) => ({ id: b.id, lo: b.lo, hi: b.hi, built: fs.existsSync(path.join("public/folio/library", `${b.id}.json`)) })) }));
+  writeIndex();
   fs.writeFileSync(path.join(work, "select-report.json"), JSON.stringify(report, null, 1));
   console.error(JSON.stringify(report.final), "->", dest, (fs.statSync(dest).size / 1024).toFixed(0), "KB");
   engine.stop();

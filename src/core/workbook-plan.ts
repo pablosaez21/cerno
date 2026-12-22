@@ -3,7 +3,7 @@
 // recommended finding to one workbook category by a fixed rule (`categoryFor`), never a model.
 // Without a mapped recommendation the band's default order stays. The band itself comes from the
 // study's latest rating through a declared conversion; the player can always change it.
-import { bandById, bandFor, categoriesFor, CHESSCOM_RAPID_TO_LICHESS_RAPID, defaultOrder, lichessWindow, type Band, type LibraryCategory } from "./library";
+import { bandById, bandFor, categoriesFor, CHESSCOM_RAPID_TO_LICHESS_RAPID, defaultOrder, LIBRARY_BANDS, lichessRapidFor, lichessWindow, type Band, type LibraryCategory } from "./library";
 import type { Profile, ProfileClass } from "./profile";
 import type { EvidenceRef, Finding, LevelSummary, Recommendation, RecommendationBasis } from "./report";
 import type { Source, TimeClass } from "./types";
@@ -148,6 +148,25 @@ export function chesscomRapidFromBlitz(chesscomBlitz: number): number {
 }
 export function chesscomRapidFromLichessBlitz(lichessBlitz: number): number {
   return interp(BLITZ_TABLE.map(([, r, l]) => [l, r] as [number, number]), lichessBlitz);
+}
+
+/** The scales a player can read the bands on: where they play and at what pace. */
+export const WORKBOOK_SCALES = ["chesscom_rapid", "chesscom_blitz", "lichess_rapid", "lichess_blitz"] as const;
+export type WorkbookScale = (typeof WORKBOOK_SCALES)[number];
+
+/** A Chess.com rapid rating on another scale: the same ChessGoals tables, read the other way. */
+export function fromChesscomRapid(chesscomRapid: number, scale: WorkbookScale): number {
+  if (scale === "chesscom_rapid") return chesscomRapid;
+  if (scale === "lichess_rapid") return lichessRapidFor(chesscomRapid);
+  return interp(BLITZ_TABLE.map(([b, r, l]) => [r, scale === "chesscom_blitz" ? b : l] as [number, number]), chesscomRapid);
+}
+
+/** Converted edges are rounded to this: the table's own spread (±70 to ±115) makes finer figures meaningless. */
+export const EDGE_STEP = 50;
+/** The eight edges of the seven bands on a scale. The bands do not move: only the numbers they are read with. */
+export function bandEdgesOn(scale: WorkbookScale): number[] {
+  const edges = [...LIBRARY_BANDS.map((b) => b.lo), LIBRARY_BANDS[LIBRARY_BANDS.length - 1].hi];
+  return edges.map((e) => (scale === "chesscom_rapid" ? e : Math.round(fromChesscomRapid(e, scale) / EDGE_STEP) * EDGE_STEP));
 }
 
 /** The band for a rating, or undefined when its time class has no declared conversion (bullet, daily, classical). */

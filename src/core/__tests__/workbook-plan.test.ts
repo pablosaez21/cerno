@@ -1,12 +1,16 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CHESSCOM_RAPID_TO_LICHESS_RAPID } from "../library";
+import { CHESSCOM_RAPID_TO_LICHESS_RAPID, LIBRARY_BANDS, type LibraryBandFile } from "../library";
 import { CLASS_TAU } from "../peer-stats";
 import type { Profile, ProfileClass } from "../profile";
 import type { Finding, Recommendation, RecommendationBasis } from "../report";
 import {
   ATTACK_TAGS,
+  bandEdgesOn,
   categoryFor,
   DEFENSE_TAGS,
+  EDGE_STEP,
   BLITZ_TABLE,
   chesscomRapidFromBlitz,
   chesscomRapidFromLichess,
@@ -16,6 +20,7 @@ import {
   planFromFolio,
   planOrder,
   WORKBOOK_EVIDENCE,
+  WORKBOOK_SCALES,
   workbookPlan,
 } from "../workbook-plan";
 
@@ -76,6 +81,29 @@ describe("band from the study", () => {
     ];
     expect(latestRating(games)).toEqual({ value: 1320, source: "chesscom", timeClass: "rapid" });
     expect(latestRating(games.slice(0, 1))).toEqual({ value: 1100, source: "chesscom", timeClass: "blitz" });
+  });
+});
+
+describe("the bands read on the player's own scale", () => {
+  it("Chess.com rapid shows the bands as they are; the rest are converted and rounded", () => {
+    expect(bandEdgesOn("chesscom_rapid")).toEqual([600, 800, 1000, 1200, 1400, 1600, 1800, 2000]);
+    expect(bandEdgesOn("chesscom_blitz")).toEqual([250, 500, 700, 950, 1200, 1450, 1700, 2000]);
+    expect(bandEdgesOn("lichess_rapid")).toEqual([1150, 1300, 1450, 1600, 1750, 1850, 2000, 2150]);
+    expect(bandEdgesOn("lichess_blitz")).toEqual([900, 1100, 1250, 1400, 1550, 1700, 1900, 2100]);
+    for (const s of WORKBOOK_SCALES) for (const e of bandEdgesOn(s)) expect(e % EDGE_STEP).toBe(0);
+  });
+  it("the middle of every band, on every scale, is the band a study with that rating would get", () => {
+    for (const s of WORKBOOK_SCALES) {
+      const [source, timeClass] = s.split("_") as ["chesscom" | "lichess", "rapid" | "blitz"], e = bandEdgesOn(s);
+      LIBRARY_BANDS.forEach((b, i) => expect(guessBand({ value: (e[i] + e[i + 1]) / 2, source, timeClass })?.id, `${s} ${b.id}`).toBe(b.id));
+    }
+  });
+  it("index.json carries the same edges and the real number of positions", () => {
+    const dir = path.join(__dirname, "../../../public/folio/library");
+    const read = (f: string) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+    const ix = read("index.json") as { bands: { id: string; built: boolean; n: number }[]; scales: Record<string, number[]> };
+    expect(ix.scales).toEqual(Object.fromEntries(WORKBOOK_SCALES.map((s) => [s, bandEdgesOn(s)])));
+    for (const b of ix.bands.filter((x) => x.built)) expect(b.n, b.id).toBe(Object.values((read(`${b.id}.json`) as LibraryBandFile).categories).flat().length);
   });
 });
 
