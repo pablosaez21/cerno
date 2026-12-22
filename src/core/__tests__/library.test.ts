@@ -91,9 +91,6 @@ describe("bands", () => {
 
 const base = { id: "t", category: "attack" as const, show: [], tags: [], source: { kind: "puzzle" as const, id: "x", rating: 1500 } };
 
-/** Band files built before the hold rule; to rebuild (scripts/library/select.ts + verify.ts). */
-const BEFORE_HOLD_RULE = ["1200-1400.json"];
-
 describe("hold rule (defence, safe opening, no clue)", () => {
   it("fine sits between Lichess's inaccuracy and blunder lines, and the window is neither lost nor won", () => {
     expect(ACCEPT_TOLERANCE).toBeLessThan(FINE_THRESHOLD);
@@ -215,17 +212,13 @@ describe("library data", () => {
   for (const f of files) {
     const data = JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")) as LibraryBandFile;
     const band = bandById(data.band);
-    // Built before the hold rule (FINE_THRESHOLD, HOLD_WINDOW): no item carries bestWin. Closed list, see REPORT.md.
-    const holdRule = Object.values(data.categories).some((items) => items!.some((x) => x.bestWin !== undefined));
     it(`${f}: declares its sources, filters and order`, () => {
       expect(data.version).toBe(1);
       expect(data.sources.engine).toMatch(/Stockfish/);
       expect(data.built).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(data.filters.acceptTolerance).toBe(ACCEPT_TOLERANCE);
-      if (holdRule) {
-        expect(data.filters.bestWinWindow).toBe(HOLD_WINDOW.join("-"));
-        expect(data.filters.fineThreshold).toBe(FINE_THRESHOLD);
-      }
+      expect(data.filters.bestWinWindow).toBe(HOLD_WINDOW.join("-"));
+      expect(data.filters.fineThreshold).toBe(FINE_THRESHOLD);
       for (const c of Object.keys(data.categories)) expect(categoriesFor(band)).toContain(c);
       expect(data.order?.every((c) => c in data.categories)).toBe(true);
     });
@@ -252,7 +245,7 @@ describe("library data", () => {
             for (const a of it2.accept!) expect(playLine(it2.fen, [a]).moves, `${it2.id} ${a}`).toHaveLength(1);
             if (it2.played) expect(it2.accept).not.toContain(it2.played);
             // the line shown as the solution starts with the move given as the solution
-            if (holdRule) expect(it2.show[0], it2.id).toBe(it2.accept![0]);
+            expect(it2.show[0], it2.id).toBe(it2.accept![0]);
             if (cat === "endgame") {
               expect(["win", "draw"]).toContain(it2.verdict);
               expect(it2.accept!.length, `${it2.id}: too many moves keep it`).toBeLessThanOrEqual(endgameAcceptCap(it2.legal!));
@@ -332,10 +325,7 @@ describe("library data", () => {
         }
       }
     });
-    it(`${f}: built with the hold rule, or listed as built before it`, () => {
-      expect(holdRule || BEFORE_HOLD_RULE.includes(f)).toBe(true);
-    });
-    it.skipIf(!holdRule)(`${f}: hold rule: best move inside the window, fine moves outside accept, right moves at most a third`, () => {
+    it(`${f}: hold rule: best move inside the window, fine moves outside accept, right moves at most a third`, () => {
       for (const cat of ["defense", "opening", "mixed"]) for (const it2 of (data.categories as Record<string, LibraryItem[]>)[cat] ?? []) {
         if (it2.format !== "accept" || it2.source.kind !== "game") continue;
         expect(it2.bestWin, it2.id).toBeDefined();
