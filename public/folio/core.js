@@ -52,12 +52,14 @@
   F.findingTitle = (f) => LBL.findingTitle(F.state.lang, f);
 
   /* ---------- notation ---------- */
+  // The move in letters of the page's language: 9…Cxb5
+  F.sanText = (san) => {
+    if (F.state.lang !== "es") return san;
+    const ES = { K: "R", Q: "D", R: "T", B: "A", N: "C" };
+    return san.replace(/^([KQRBN])/, (m, p) => ES[p]).replace(/=([QRBN])/, (m, p) => "=" + ES[p]);
+  };
   F.san = (san, { cls = "", glyph = "" } = {}) => {
-    let s = F.esc(san);
-    if (F.state.notation !== "fig" && F.state.lang === "es") {
-      const ES = { K: "R", Q: "D", R: "T", B: "A", N: "C" };
-      s = s.replace(/^([KQRBN])/, (m, p) => ES[p]).replace(/=([QRBN])/, (m, p) => "=" + ES[p]);
-    }
+    let s = F.esc(F.state.notation === "fig" ? san : F.sanText(san));
     if (F.state.notation === "fig") {
       s = s.replace(/^([KQRBN])/, (m, p) => `<i class="fg fg-${p}" role="img" aria-label="${p}"></i>`)
         .replace(/=([QRBN])/, (m, p) => `=<i class="fg fg-${p}" role="img" aria-label="${p}"></i>`);

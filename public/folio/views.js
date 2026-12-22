@@ -78,7 +78,7 @@
       </div>
       <div class="cover-r">
         <p class="defn">${es() ? "<b>cernō</b>: cribar, distinguir." : "<b>cernō</b>: to sift, to discern."}</p>
-        <figure class="fig cover-grid">${M.empty ? F.blankGrid(100) : F.gameGrid({ state: () => "q", pips: false })}</figure>
+        <figure class="fig cover-col" role="img" aria-label="${t("cover.column")}"></figure>
       </div>
       ${wbDoor()}
     </div>`;
@@ -86,6 +86,7 @@
       html, noDock: true, noRibbon: true, noHead: true, hideWm: true, coverFoot: true, title: "Cerno", where: "",
       after(root) {
         const form = root.querySelector("#coverForm");
+        F.column.mount(root.querySelector(".cover-col"), (box) => { box.className = "fig cover-grid"; box.removeAttribute("role"); box.innerHTML = M.empty ? F.blankGrid(100) : F.gameGrid({ state: () => "q", pips: false }); });
         F.wbPickerEvents && F.wbPickerEvents(root, () => F.go("#/workbook"));
         root.querySelectorAll("[data-src]").forEach((b) => b.addEventListener("click", () => { F._srcChanged = !F.reduced(); F._loadChanged = false; st.src = b.dataset.src; st.err = null; F._keepScroll = true; F.render(); }));
         // Estimates follow the game count, and appear once this device has been measured.

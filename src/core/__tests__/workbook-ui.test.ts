@@ -5,8 +5,11 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
+import { Chess } from "chessops/chess";
+import { parseSan } from "chessops/san";
 import { fenOf, playLine, positionFromFen, toStdUci } from "../chess";
 import { fenKey, isMateAfter, judgeMove, MASTERY, replyTo, type LibraryBandFile, type LibraryItem } from "../library";
+import { judge } from "../winprob";
 
 const ROOT = path.join(__dirname, "../../..");
 function load<T>(file: string, name: string): T {
@@ -279,6 +282,55 @@ describe("wb-scene.js", () => {
   });
   it("without WebGL2 it says so and leaves the page alone", () => {
     expect(scene.mount({}, { fen, orientation: "white" })).toBe(false);
+  });
+});
+
+describe("column.js, the cover's game", () => {
+  type Ply = { san: string; white: number; loss: number; tries: string[]; judge?: string; best?: string };
+  const ctx: Record<string, unknown> = { F: {}, document: { createElement: () => ({ getContext: () => null }) }, console };
+  ctx.window = ctx;
+  for (const f of ["wb-scene.js", "opera.js", "column.js"]) vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio", f), "utf8"), ctx);
+  const read = ctx.FOLIO_OPERA as Ply[];
+  type Relief = { before: Uint8Array; after: Uint8Array; from: number[]; to: number[]; piece: number; glyph: string; best: number[] | null; tries: number[][] };
+  type Moment = { carve: number; move: number; ring: number; arrow: number; over: boolean };
+  const column = (ctx.F as { column: { reliefs: (g: unknown, r: Ply[]) => Relief[]; moment: (r: Relief, t: number) => Moment; mount: (el: unknown, plain: (el: unknown) => void) => boolean } }).column;
+
+  const pos = Chess.default(), startFen = fenOf(pos), plies: { san: string; uci: string; fen: string }[] = [], moves: string[][] = [];
+  for (const { san } of read) {
+    const m = parseSan(pos, san)!;
+    moves.push(legal(fenOf(pos)));
+    const uci = toStdUci(pos, m);
+    pos.play(m);
+    plies.push({ san, uci, fen: fenOf(pos) });
+  }
+  const list = column.reliefs({ startFen, plies }, read);
+
+  it("is the whole Opera game, with the report's own thresholds and legal corrections", () => {
+    expect(pos.isCheckmate()).toBe(true);
+    expect(read).toHaveLength(33);
+    read.forEach((p, i) => {
+      expect(p.judge).toBe(judge(p.loss));
+      expect(!!p.best).toBe(!!p.judge);
+      for (const u of [...p.tries, ...(p.best ? [p.best] : [])]) expect(moves[i]).toContain(u);
+      if (i) expect(p.loss).toBeCloseTo(Math.max(0, (read[i - 1].white - p.white) * (i % 2 ? -1 : 1)), 0);
+    });
+  });
+  it("carves each move on its board and marks only the errors", () => {
+    const b5 = list[17];
+    expect([b5.glyph, b5.from, b5.to, b5.piece]).toEqual(["??", [1, 6], [1, 4], 7]); // 9…b5, a black pawn
+    expect([b5.before[6 * 8 + 1], b5.after[6 * 8 + 1], b5.after[4 * 8 + 1]]).toEqual([7, 0, 7]);
+    list.forEach((r, i) => { expect(!!r.glyph).toBe(!!read[i].judge); if (i) expect([...r.before]).toEqual([...list[i - 1].after]); });
+  });
+  it("moves first, then corrects, and never corrects a good move", () => {
+    const at = (r: Relief) => Array.from({ length: 400 }, (_, i) => column.moment(r, i / 100));
+    for (const m of at(list[17])) { if (m.ring > 0) expect(m.move).toBe(1); if (m.arrow > 0) expect(m.ring).toBe(1); if (m.over) expect(m.arrow).toBe(1); }
+    for (const m of at(list[8])) expect([m.ring, m.arrow]).toEqual([0, 0]);
+  });
+  it("without WebGL2 it prints the plain page instead", () => {
+    let printed = 0;
+    (ctx.F as { classicGame: unknown }).classicGame = () => ({ startFen, plies });
+    expect(column.mount({ classList: { add() {}, remove() {} } }, () => printed++)).toBe(false);
+    expect(printed).toBe(1);
   });
 });
 

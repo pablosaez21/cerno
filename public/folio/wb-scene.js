@@ -168,8 +168,8 @@
   const VS = `#version 300 es
     layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aO;
     uniform mat4 uVP, uM; uniform vec2 uRes; uniform float uPx;
-    out vec3 vN; out vec3 vW;
-    void main(){ vec4 w=uM*vec4(aP,1.); vW=w.xyz; vN=mat3(uM)*aN; gl_Position=uVP*w;
+    out vec3 vN; out vec3 vW; out vec3 vO;
+    void main(){ vec4 w=uM*vec4(aP,1.); vW=w.xyz; vO=aP; vN=mat3(uM)*aN; gl_Position=uVP*w;
       if(uPx>0.){ vec4 n=uVP*vec4(mat3(uM)*aO,0.); vec2 d=n.xy*uRes; gl_Position.xy+=normalize(d+vec2(1e-6))*uPx*2./uRes*gl_Position.w; } }`;
   // shade as an engraver does: parallel strokes that thicken where the light leaves
   const FS = `#version 300 es
@@ -238,38 +238,71 @@
     return new Float32Array([a[0] * s, a[1] * s, a[2] * s, 0, b[0] * s, b[1] * s, b[2] * s, 0, c[0] * s, c[1] * s, c[2] * s, 0, x, y, z, 1]);
   }
 
+  /* ---------- what every scene of the house needs ---------- */
+  function context() {
+    const cv = document.createElement("canvas");
+    const gl = cv.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: "low-power" });
+    return gl ? { cv, gl } : null;
+  }
+  function program(gl, vs, fs) {
+    const p = gl.createProgram();
+    for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {};
+    for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i).name.replace("[0]", ""); u[a] = gl.getUniformLocation(p, a); }
+    return { p, u };
+  }
+  function mesh(gl, make) {
+    const m = []; make(m);
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m), gl.STATIC_DRAW);
+    for (const i of [0, 1, 2]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 36, i * 12); }
+    return { vao, n: m.length / 9 };
+  }
+  /** Sizes the canvas to its box and clears it. Null while it has no box. */
+  function sheet({ gl, cv }) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+    if (!w || !h) return null;
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+    return { w, h, dpr };
+  }
+  /** Runs a scene only while it can be seen: `step` then `draw` each frame. Returns the call that wakes it. */
+  function stage(cv, { step, draw, paint, lost }) {
+    let raf = 0, on = false, last = 0, repaint = 0;
+    const loop = (now) => {
+      raf = 0;
+      if (!cv.isConnected || !on || document.hidden || F.reduced()) return;
+      const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+      if (repaint > 0) { repaint -= dt; paint(); }
+      step(dt); draw();
+      raf = requestAnimationFrame(loop);
+    };
+    const wake = () => { if (!raf && on && !F.reduced()) { last = performance.now(); raf = requestAnimationFrame(loop); } };
+    document.addEventListener("visibilitychange", wake);
+    new MutationObserver(() => { repaint = 0.8; if (F.reduced() && cv.isConnected) { paint(); draw(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    cv.addEventListener("webglcontextlost", () => { const box = cv.parentElement; cv.remove(); box && box.classList.remove("on"); lost(box); });
+    new ResizeObserver(() => cv.isConnected && draw()).observe(cv);
+    new IntersectionObserver((e) => { on = e[e.length - 1].isIntersecting; wake(); }).observe(cv);
+    return wake;
+  }
+
   /* ---------- the scene ---------- */
   const FLOAT = 9.5, REST = 4.5, FALL = 1.5, STAGGER = 0.9; // seconds
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   let S = null, dead = false;
 
   function create() {
-    const cv = document.createElement("canvas");
-    const gl = cv.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: "low-power" });
-    if (!gl) return null;
-    const prog = (vs, fs) => {
-      const p = gl.createProgram();
-      for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-        const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-        gl.attachShader(p, s);
-      }
-      gl.linkProgram(p);
-      const u = {};
-      for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i).name.replace("[0]", ""); u[a] = gl.getUniformLocation(p, a); }
-      return { p, u };
-    };
-    const mesh = (m) => {
-      const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m), gl.STATIC_DRAW);
-      for (const i of [0, 1, 2]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 36, i * 12); }
-      return { vao, n: m.length / 9 };
-    };
-    const M = {};
-    for (const k of Object.keys(MAKE)) { const m = []; MAKE[k](m); M[k] = mesh(m); }
-    const slab = []; box(slab, [0, -0.17, 0], [4.27, 0.17, 4.27]);
-    const stone = []; colosseum(stone);
-    return { cv, gl, M, slab: mesh(slab), stone: mesh(stone), piece: prog(VS, FS), floor: prog(VS, FLOOR), rock: prog(VS, STONE), pieces: [], t: 0, want: 0, clock: 0, hold: false, look: [0, 0], aim: [0, 0], col: null, raf: 0, io: null, on: false };
+    const g = context();
+    if (!g) return null;
+    const { cv, gl } = g, M = {};
+    for (const k of Object.keys(MAKE)) M[k] = mesh(gl, MAKE[k]);
+    return { cv, gl, M, slab: mesh(gl, (m) => box(m, [0, -0.17, 0], [4.27, 0.17, 4.27])), stone: mesh(gl, colosseum), piece: program(gl, VS, FS), floor: program(gl, VS, FLOOR), rock: program(gl, VS, STONE), pieces: [], t: 0, want: 0, clock: 0, hold: false, look: [0, 0], aim: [0, 0], col: null };
   }
 
   /** The page's own colours, whatever the theme (oklch included), as 0..1 triples. */
@@ -278,15 +311,14 @@
     const cs = getComputedStyle(document.documentElement);
     const rgb = (name) => { swatch.fillStyle = "#000"; swatch.fillStyle = cs.getPropertyValue(name).trim(); swatch.fillRect(0, 0, 1, 1); return [...swatch.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v / 255); };
     const paper = rgb("--paper"), ink = rgb("--ink"), night = paper[0] < ink[0];
-    S.col = { paper, ink, red: rgb("--red"), night, bone: night ? ink : paper.map((v) => v + (1 - v) * 0.75), dark: night ? paper : ink };
+    return { paper, ink, red: rgb("--red"), night, bone: night ? ink : paper.map((v) => v + (1 - v) * 0.75), dark: night ? paper : ink };
   }
 
   function draw() {
-    const { gl, cv, col, piece: P, floor: B, rock: R } = S;
-    const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
-    if (!w || !h) return;
-    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+    const { gl, col, piece: P, floor: B, rock: R } = S;
+    const page = col && sheet(S);
+    if (!page) return;
+    const { w, h, dpr } = page;
     // the camera backs off until the monument fits the width (and the pieces the height)
     const fov = 0.5, asp = w / h, t = Math.tan(fov / 2), dist = Math.max(7.85 / (t * asp), 7.6 / t);
     const yaw = S.look[0] * 0.22, pitch = 0.6 + S.look[1] * 0.1, at = [0, -0.75, 0];
@@ -302,7 +334,6 @@
       return { p, m, x, y: Math.max(0, y), z };
     });
 
-    gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     gl.useProgram(R.p); gl.uniformMatrix4fv(R.u.uVP, false, vp); gl.uniformMatrix4fv(R.u.uM, false, model(0, 0, 0, 0, 0, 0, 1)); gl.uniform2f(R.u.uRes, w, h); gl.uniform2f(R.u.uC, w / 2, h / 2); gl.uniform1f(R.u.uDpr, dpr);
     gl.uniform3fv(R.u.uLine, col.ink); gl.uniform1f(R.u.uTone, col.night ? 0.62 : 0.72); gl.bindVertexArray(S.stone.vao);
     gl.uniform1f(R.u.uFlat, 0); gl.uniform1f(R.u.uPx, 0); gl.uniform3fv(R.u.uBase, col.paper); gl.drawArrays(gl.TRIANGLES, 0, S.stone.n);
@@ -351,29 +382,13 @@
     S.want = want; S.clock = 0;
     S.pieces.forEach((p) => (p.wait = (p.radius / 6) * STAGGER));
   }
-  let last = 0;
-  function loop(now) {
-    S.raf = 0;
-    if (!S.cv.isConnected || !S.on || document.hidden) return;
-    const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
-    if (S.paint > 0) { S.paint -= dt; colours(); }
-    step(dt); draw();
-    S.raf = requestAnimationFrame(loop);
-  }
-  const wake = () => { if (S && !S.raf && S.on && !F.reduced()) { last = performance.now(); S.raf = requestAnimationFrame(loop); } };
-
   function mount(el, { fen, orientation }) {
     if (dead) return false;
     try {
       if (!S) {
         S = create();
         if (!S) { dead = true; return false; }
-        document.addEventListener("visibilitychange", wake);
-        new MutationObserver(() => { S.paint = 0.8; if (F.reduced() && S.cv.isConnected) { colours(); draw(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-        S.cv.addEventListener("webglcontextlost", () => { dead = true; const box = S.cv.parentElement; S.cv.remove(); box && box.classList.remove("on"); });
-        new ResizeObserver(() => S.cv.isConnected && S.col && draw()).observe(S.cv);
-        S.io = new IntersectionObserver((e) => { S.on = e[e.length - 1].isIntersecting; wake(); });
-        S.io.observe(S.cv);
+        S.wake = stage(S.cv, { step, draw, paint: () => (S.col = colours()), lost: () => (dead = true) });
       }
     } catch (e) { console.warn("scene", e); dead = true; S = null; return false; }
     const key = fen + orientation;
@@ -387,9 +402,9 @@
       if (S.want) aim(0);
     }
     if (F.reduced()) S.pieces.forEach((p) => { p.k = 1; p.s = 0; });
-    colours();
+    S.col = colours();
     el.prepend(S.cv);
-    draw(); wake();
+    draw(); S.wake();
     const link = el.closest("a") || el;
     const hold = (v) => () => { S.hold = v; aim(v ? 1 : 0); };
     if (!F.reduced()) {
@@ -400,5 +415,5 @@
     }
     return true;
   }
-  F.scene = { place, mount };
+  F.scene = { place, mount, kit: { TAU, push, lathe, ball, box, MAKE, VS, FS, camera, model, ease, norm, cross, context, program, mesh, sheet, stage, colours } };
 })();

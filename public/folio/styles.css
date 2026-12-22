@@ -784,6 +784,9 @@ details.why .why-b { display: block; margin: 6px 0 4px; padding-left: 10px; bord
 .defn { font: italic 400 22px/1.4 var(--serif); color: var(--ink-2); margin-top: 30px; }
 .defn b { font-weight: 600; color: var(--ink); }
 .cover-grid { max-width: 360px; margin-top: 20px; }
+.cover-col { margin: 8px auto 0; }
+/* wider than its column: the pedestal needs the room */
+.cover-col canvas { --bleed: min(54px, var(--gutter)); display: block; width: calc(100% + 2 * var(--bleed)); margin-inline: calc(-1 * var(--bleed)); aspect-ratio: 1 / 1.08; pointer-events: none; }
 .cover-grid figcaption { font-size: 14px; color: var(--ink-2); margin-top: 8px; }
 
 /* games index preview */
@@ -1406,6 +1409,6 @@ html.mo .stamp.hit { animation: stampHit 380ms cubic-bezier(.3, 0, .2, 1) 220ms 
 }
 @media (max-width: 380px) { .wbp-n { font-size: 13.5px; } }
 /* on a phone the exercises come before the empty grid */
-@media (max-width: 999px) { .cover { display: flex; flex-direction: column; } .cover > .cover-r { order: 2; margin-top: 34px; } }
+@media (max-width: 999px) { .cover { display: flex; flex-direction: column; } .cover > .cover-r { margin-top: 34px; } }
 @media (max-width: 420px) { .wbp-t { gap: 9px; } .wbp-t .tcico { width: 36px; height: 36px; } .wbp-t b { font-size: 21px; } .wbp-t small { font-size: 13.5px; } .wbp-n { font-size: 15px; padding: 4px 3px; } }
 @media (min-width: 421px) and (max-width: 999px) { .wbh-up .dia { max-width: 560px; } }
