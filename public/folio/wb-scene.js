@@ -1,6 +1,7 @@
 /* The workbook's living board: the pieces of the player's next position orbit over the board like an
  * orrery (kings in the middle, pawns outside) and fall into place: cernere, to sift.
- * The board is the arena of a half ruined Colosseum, drawn as Piranesi would: arches, hatch and one red pencil.
+ * The board is the lost roof of the tomb of Eurysaces, a freed slave who made his fortune baking (Rome, Porta Maggiore,
+ * first century BC): his frieze shows the flour being sifted. Drawn as an engraver would: hatch and one red pencil.
  * Plain WebGL2, no library: turned pieces, printed hatch for the shade.
  * One canvas for the whole visit: the page is redrawn on every choice, the scene is moved, not restarted.
  * Without WebGL2 F.scene.mount returns false and the page keeps its printed diagram. */
@@ -133,35 +134,53 @@
     },
   };
 
-  /* ---------- the Colosseum: a low ring all round, and the outer wall that still stands at the back ---------- */
-  const BAYS = 32, GROUND = -3.1, STOREY = 1.37, RIM = GROUND + 2 * STOREY, R_IN = 6.3, R_OUT = 6.95;
-  /** How high the outer wall stands at half bay i (0 is right of the board, a quarter turn on is the viewer). */
-  function wallTop(i) {
-    const a = ((((i + 0.5) / (BAYS * 2)) * 360 + 90 + 180) % 360) - 180; // degrees from the back, to the right
-    const full = RIM + 2 * STOREY;
-    if (a > -78 && a < 22) return full;
-    if (a >= 22 && a < 58) return full - ((a - 22) / 36) * 2 * STOREY + (i % 2 ? 0.16 : 0);
-    if (a <= -78 && a > -101) return full - ((-78 - a) / 23) * 2 * STOREY + (i % 2 ? 0.16 : 0);
-    return RIM;
-  }
-  function colosseum(m) {
-    const n = BAYS * 2, at = (r, t, y) => { const a = (t / n) * TAU; return [r * Math.cos(a), y, r * Math.sin(a)]; };
-    const dir = (t, s) => { const a = (t / n) * TAU; return [s * Math.cos(a), 0, s * Math.sin(a)]; };
-    const quad = (a, b, c, d, na, nb) => { push(m, a, na, na); push(m, b, na, na); push(m, c, nb, nb); push(m, a, na, na); push(m, c, nb, nb); push(m, d, nb, nb); };
-    const UP = [0, 1, 0];
-    for (let i = 0; i < n; i++) {
-      const top = wallTop(i);
-      for (let k = 0; k < 3; k++) {
-        const t0 = i + k / 3, t1 = i + (k + 1) / 3;
-        quad(at(R_OUT, t0, GROUND), at(R_OUT, t0, top), at(R_OUT, t1, top), at(R_OUT, t1, GROUND), dir(t0, 1), dir(t1, 1));
-        if (top > RIM) quad(at(R_IN, t1, RIM), at(R_IN, t1, top), at(R_IN, t0, top), at(R_IN, t0, RIM), dir(t1, -1), dir(t0, -1));
-        quad(at(R_IN, t0, top), at(R_IN, t1, top), at(R_OUT, t1, top), at(R_OUT, t0, top), UP, UP);
-        quad(at(3.5, t0, RIM), at(3.5, t1, RIM), at(R_IN, t1, RIM), at(R_IN, t0, RIM), UP, UP);
-      }
-      // where the wall is broken: the cut between two heights
-      const next = wallTop((i + 1) % n), lo = Math.min(top, next), hi = Math.max(top, next);
-      if (hi - lo > 0.01) { const d = dir(i + 1 + n / 4, top > next ? 1 : -1); const c = [at(R_IN, i + 1, lo), at(R_IN, i + 1, hi), at(R_OUT, i + 1, hi), at(R_OUT, i + 1, lo)]; quad(...(top > next ? c.reverse() : c), d, d); }
+  /* ---------- the tomb of Eurysaces: cornice, frieze, three rows of kneading bins, inscription, and the columns the ground has half swallowed ---------- */
+  const WALL = 4.08, FRIEZE = -0.56, UPPER = -1.7, BAND = -5.2, LOWER = -5.68, GROUND = -7.25;
+  function tomb(m) {
+    const slab = (half, top, low) => box(m, [0, (top + low) / 2, 0], [half, (top - low) / 2, half]);
+    slab(4.36, -0.34, -0.46); slab(4.24, -0.46, FRIEZE);
+    slab(WALL, FRIEZE, BAND); slab(4.17, UPPER + 0.09, UPPER); slab(4.17, BAND, LOWER); slab(3.62, LOWER, GROUND);
+    for (let q = 0; q < 4; q++) {
+      const c = [1, 0, -1, 0][q], z = [0, 1, 0, -1][q], put = (from) => reshape(m, from, (p, n) => [[p[0] * c - p[2] * z, p[1], p[0] * z + p[2] * c], [n[0] * c - n[2] * z, n[1], n[0] * z + n[2] * c]]);
+      const from = m.length, high = (LOWER - GROUND) / 2, mid = (LOWER + GROUND) / 2;
+      for (let i = 0; i < 15; i++) box(m, [(i - 7) * 0.58, FRIEZE - 0.05, WALL + 0.06], [0.09, 0.05, 0.06]); // the cornice's brackets
+      for (const x of [-1.125, 1.125]) box(m, [x, mid, 3.8], [0.225, high, 0.28]);
+      box(m, [-3.615, mid, 3.615], [0.465, high, 0.465]);
+      for (const x of [-2.7, -1.8, -0.45, 0.45, 1.8, 2.7]) lathe(m, [[0.45, GROUND], [0.45, LOWER]], 40, x, 0, 3.64);
+      put(from);
     }
+  }
+  /** What is carved on it, white on black: two friezes of bakers at work (the sifting is on the front) and what the stone says. */
+  function carving() {
+    const cv = document.createElement("canvas"); cv.width = 2048; cv.height = 640;
+    const c = cv.getContext("2d"), G = 196;
+    c.fillStyle = "#000"; c.fillRect(0, 0, 2048, 640); c.fillStyle = c.strokeStyle = "#fff"; c.lineCap = c.lineJoin = "round";
+    const path = (pts, w) => { c.beginPath(); pts.forEach((p, i) => c[i ? "lineTo" : "moveTo"](p[0], p[1])); if (w) { c.lineWidth = w; c.stroke(); } else { c.closePath(); c.fill(); } };
+    const dot = (x, y, a, b = a) => { c.beginPath(); c.ellipse(x, y, a, b, 0, 0, TAU); c.fill(); };
+    // a baker in a tunic, and where the hands go
+    const man = (x, ...hands) => { dot(x, 40, 13, 15); path([[x - 17, 62], [x + 17, 62], [x + 25, 138], [x - 25, 138]]); path([[x - 11, 138], [x - 13, G]], 11); path([[x + 11, 138], [x + 14, G]], 11); for (const [a, b] of hands) path([[x + Math.sign(a) * 13, 68], [x + a * 0.55, Math.max(b, 92)], [x + a, b]], 10); };
+    const table = (x, w) => { path([[x, 122], [x + w, 122]], 12); for (const q of [x + 10, x + w - 10]) path([[q, 122], [q, G]], 10); };
+    // the sieve is the page's one red word: cernere (green here is red on the stone)
+    const sieve = (x) => { c.fillStyle = "#0f0"; path([[x - 46, 66], [x + 46, 66], [x + 38, 90], [x - 38, 90]]); for (let i = -2; i <= 2; i++) dot(x + i * 15, 103 + (i % 2 ? 7 : 0), 4); c.fillStyle = "#fff"; };
+    const mill = (x) => { path([[x - 42, 62], [x + 42, 62], [x + 13, 108], [x + 44, 150], [x - 44, 150], [x - 13, 108]]); path([[x - 46, G - 20], [x + 46, G - 20]], 38); };
+    const donkey = (x, s) => { dot(x, 112, 44, 21); path([[x + s * 34, 104], [x + s * 60, 72]], 21); path([[x + s * 58, 72], [x + s * 82, 88]], 15); path([[x + s * 56, 66], [x + s * 52, 44]], 7); for (const q of [-34, -20, 22, 36]) path([[x + q, 118], [x + q + 3, G]], 9); path([[x - s * 42, 104], [x - s * 56, 146]], 6); };
+    const loaves = (x, n) => { for (let i = 0; i < n; i++) dot(x + i * 30, 108, 12, 8); };
+    const ground = () => path([[0, G + 5], [2048, G + 5]], 6);
+    ground(); // grain in, the mills, the flour sifted, the flour looked at
+    man(70, [30, 60], [-18, 54]); dot(88, 30, 30, 17); man(180, [28, 58], [-20, 54]); dot(200, 30, 30, 17); table(260, 200); man(300, [44, 110]); man(420, [-44, 110]);
+    donkey(570, 1); mill(720); man(830, [-46, 84]); donkey(950, 1); mill(1100); man(1210, [-46, 84], [30, 120]);
+    table(1290, 330); man(1340, [70, 78]); man(1570, [-70, 78]); sieve(1455);
+    man(1690, [70, 78]); table(1740, 250); sieve(1805); man(1920, [-70, 78]);
+    c.translate(0, 212); ground(); // the dough kneaded, the loaves shaped, the oven
+    donkey(90, 1); path([[190, 110], [290, 110], [278, G], [202, G]]); path([[240, 40], [240, 110]], 12); path([[150, 74], [240, 60]], 8); man(350, [-48, 96]);
+    for (const x of [430, 960]) { table(x, 470); loaves(x + 40, 14); for (const q of [70, 180, 290, 400]) man(x + q, [30, 104], [-30, 104]); }
+    man(1500, [70, 118], [40, 112]); path([[1530, 116], [1690, 116]], 8);
+    c.beginPath(); c.arc(1780, G, 118, Math.PI, 0); c.fill(); c.fillStyle = "#000"; c.beginPath(); c.arc(1770, 150, 40, Math.PI, 0); c.rect(1730, 150, 80, 14); c.fill(); c.fillStyle = "#fff";
+    man(1960, [40, 100], [-30, 96]);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.textAlign = "center"; c.textBaseline = "middle";
+    const serif = getComputedStyle(document.documentElement).getPropertyValue("--serif") || "serif";
+    ["EST HOC MONIMENTVM MARCEI VERGILEI EVRYSACIS", "PISTORIS REDEMPTORIS APPARET"].forEach((x, i) => { c.font = `600 ${i ? 84 : 76}px ${serif}`; if ("letterSpacing" in c) c.letterSpacing = i ? "14px" : "2px"; c.fillText(x, 1024, 424 + 54 + i * 108, 1960); });
+    return cv;
   }
 
   /* ---------- shaders ---------- */
@@ -193,36 +212,36 @@
       float s=0.; for(int i=0;i<uNS;i++){ float r=uS[i].z, e=length(p-uS[i].xy); s=max(s,(1.-smoothstep(r*.55,r,e))*uS[i].w); }
       if(uNight>.5) k*=1.-s; else if(s>.02) k=max(k,hatch((p.x-p.y)*7.,s*.8)*.85); // on a dark page a shadow takes the ink away
       o=vec4(mix(uBase,uLine,k),1.); }`;
-  // The monument is drawn on plain walls: storeys of arches, half columns, cornices; the openings of the high wall are real.
+  // The monument is drawn on plain walls: the frieze, the bins (hollow: one looks into them), the pilasters and the letters.
   const STONE = `#version 300 es
-    precision highp float; in vec3 vN; in vec3 vW; out vec4 o;
-    uniform vec3 uBase,uLine; uniform vec2 uC; uniform float uDpr,uFlat,uTone; 
-    const float B=${BAYS}.; const float G=${GROUND.toFixed(3)}; const float H=${STOREY.toFixed(3)}; const float RIM=${RIM.toFixed(3)};
+    precision highp float; in vec3 vN; in vec3 vW; in vec3 vO; out vec4 o;
+    uniform vec3 uBase,uLine,uRed,uEye; uniform vec2 uC; uniform float uDpr,uFlat,uTone; uniform sampler2D uText;
     float line(float d,float w){ float a=fwidth(d); return 1.-smoothstep(w-a*.5,w+a*.5,abs(d)); }
     float hatch(float c,float w){ float f=abs(fract(c)-.5)*2., a=fwidth(c)*1.6; return 1.-smoothstep(w-a,w+a,f); }
     void main(){
-      float r=length(vW.xz), b=atan(vW.z,vW.x)/6.2831853*B; vec3 n=normalize(vN); vec2 p=(gl_FragCoord.xy-uC)/uDpr; float s=(p.x-p.y)/3.6, k=0.;
-      if(n.y>.5){ // seats, and the stairs between them
-        if(uFlat>.5) discard;
-        if(vW.y<RIM+.01&&r<6.3) k=max(line(fract((r+.06)*5.)-.5,.05)*.6,line((fract(b*.5)-.5)*r*.39,.03)*.8);
-        else k=line(r-6.36,.016); 
-        o=vec4(mix(uBase,uLine,k*uTone),1.); return; }
-      float wall=abs(dot(normalize(vW.xz),n.xz)), bw=6.2831853*r/B, x=(fract(b)-.5)*bw, y=vW.y-G, lv=floor(y/H+1e-4), h=y-lv*H, d;
-      if(lv<2.5) d=h<.6?abs(x)-.4:length(vec2(x,h-.6))-.4; else d=mod(floor(b),2.)<.5?max(abs(x)-.15,abs(h-.56)-.2):1.;
-      if(wall>.5&&vW.y>RIM&&d<0.) discard;
+      vec3 n=normalize(vN); vec2 p=(gl_FragCoord.xy-uC)/uDpr; float s=(p.x-p.y)/3.6, k=0., red=0., y=vO.y;
+      // the foot goes into the ground: the engraving ends in strokes, not in a cut
+      if(abs(fract((p.x-p.y)/5.)-.5)*2.>smoothstep(${GROUND.toFixed(2)},${(GROUND + 1.3).toFixed(2)},y)*1.3) discard;
       if(uFlat>.5){ o=vec4(uBase,1.); return; }
-      float shade=1.-(dot(n,normalize(vec3(-.55,.45,.6)))*.5+.5);
-      if(wall>.5){
-        if(d<0.) k=max(hatch(s,.62+.3*smoothstep(0.,1.,h)),line(d,.03));
-        else {
-          k=hatch(s,smoothstep(.3,.95,shade)*.7)*step(.33,shade);
-          k=max(k,line(d-.012,.018)); if(lv<2.5) k=max(k,line(d-.1,.009));
-          float c=bw*.5-abs(x); if(h<1.1){ k=max(k,line(c-.075,.011)); k=max(k,line(c-.02,.006)*.7); }
-          k=max(k,max(line(h-1.12,.012),line(h-1.19,.007))); k=max(k,line(h-1.345,.016)); k=max(k,line(y-.025,.025));
-          if(c<.13) k=max(k,max(line(h-1.02,.01),line(h-.1,.01)));
-        }
-      } else k=hatch(s,.45);
-      o=vec4(mix(uBase,uLine,k*uTone*(dot(vW.xz,n.xz)<0.?.72:1.)),1.); }`; // the inner side is fainter: the pieces fly before it
+      float shade=1.-(dot(n,normalize(vec3(-.2,.5,.75)))*.5+.5), w=smoothstep(.3,.95,shade)*.85; if(w>.03) k=hatch(s,w);
+      if(abs(n.y)<.5){
+        bool f=abs(n.z)>.5; vec3 r=f?vec3(sign(n.z),0.,0.):vec3(0.,0.,-sign(n.x)); float x=dot(vO,r), m=max(abs(vO.x),abs(vO.z));
+        if(m>${(WALL - 0.01).toFixed(2)}&&m<${(WALL + 0.01).toFixed(2)}&&y>${BAND.toFixed(2)}){
+          if(y>${UPPER.toFixed(2)}){ vec2 q=vec2(x/8.16+.5,(${(FRIEZE - 0.12).toFixed(2)}-y)/.9); if(q.y>0.&&q.y<1.){ vec4 T=texture(uText,vec2(q.x,(q.y+(f?0.:1.))*212./640.)); red=max(T.g-T.b,0.); k=max(k,T.b)*(1.-red); } }
+          else {
+            vec2 c=vec2(clamp(floor(x/1.28+.5),-2.,2.)*1.28,clamp(floor((y+3.45)/1.13+.5),-1.,1.)*1.13-3.45), q=vec2(x,y)-c; float d=length(q);
+            if(d<.31){ // where the eye's ray meets the wall of the bin
+              vec3 v=normalize(vW-uEye); vec2 e=vec2(dot(v,r),v.y); float z=max(-dot(v,n),1e-3), a=dot(e,e), b=dot(q,e), t=(-b+sqrt(max(b*b-a*(d*d-.0961),0.)))/a, h=t*z;
+              float g=smoothstep(0.,.3,q.y+e.y*t); k=h>.75?1.:max(hatch(s,.3+.75*h+.25*g),hatch((p.x+p.y)/3.6,.7*h+.3*g)); }
+            k=max(k,max(line(d-.31,.017),line(d-.47,.014)));
+            if(d>.47){ vec2 g=q-vec2(.07,-.07); if(length(g)<.47) k=max(k,hatch(s,.6)); } // the rims stand a little proud
+            float e=abs(x)-3.42; k=max(k,line(e,.011)); // corner pilasters and their capitals
+            if(e>0.&&y>${(UPPER - 0.46).toFixed(2)}){ float u=y-(${(UPPER - 0.46).toFixed(2)}); k=max(k,max(line(u-.02,.012),line(u-.36,.012)));
+              vec2 a=vec2(min(e,.66-e)-.1,u-.24); k=max(k,max(line(length(a)-.085,.014),line(length(a)-.03,.014))); k=max(k,line(length(vec2(e-.33,(u-.08)*.8))-.14,.012)*step(.08,u)); }
+          }
+        } else if(m>4.16&&m<4.18&&y<${BAND.toFixed(2)}&&y>${LOWER.toFixed(2)}){ vec2 q=vec2(x/8.34+.5,(${(BAND - 0.02).toFixed(2)}-y)/.44); if(q.y>0.&&q.y<1.) k=max(k,texture(uText,vec2(q.x,(424.+(q.y+(f?0.:1.))*108.)/640.)).r); }
+      }
+      o=vec4(mix(mix(uBase,uLine,k*uTone),uRed,red),1.); }`;
 
   /* ---------- matrices (column first) ---------- */
   const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
@@ -302,7 +321,14 @@
     if (!g) return null;
     const { cv, gl } = g, M = {};
     for (const k of Object.keys(MAKE)) M[k] = mesh(gl, MAKE[k]);
-    return { cv, gl, M, slab: mesh(gl, (m) => box(m, [0, -0.17, 0], [4.27, 0.17, 4.27])), stone: mesh(gl, colosseum), piece: program(gl, VS, FS), floor: program(gl, VS, FLOOR), rock: program(gl, VS, STONE), pieces: [], t: 0, want: 0, clock: 0, hold: false, look: [0, 0], aim: [0, 0], col: null };
+    return { cv, gl, M, slab: mesh(gl, (m) => box(m, [0, -0.17, 0], [4.27, 0.17, 4.27])), stone: mesh(gl, tomb), text: gl.createTexture(), piece: program(gl, VS, FS), floor: program(gl, VS, FLOOR), rock: program(gl, VS, STONE), pieces: [], t: 0, want: 0, clock: 0, hold: false, look: [0, 0], aim: [0, 0], col: null };
+  }
+
+  /** The carving, printed again once the page's typeface has arrived. */
+  function inscribe() {
+    const { gl, text } = S;
+    gl.bindTexture(gl.TEXTURE_2D, text); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, carving()); gl.generateMipmap(gl.TEXTURE_2D);
+    for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   }
 
   /** The page's own colours, whatever the theme (oklch included), as 0..1 triples. */
@@ -320,8 +346,8 @@
     if (!page) return;
     const { w, h, dpr } = page;
     // the camera backs off until the monument fits the width (and the pieces the height)
-    const fov = 0.5, asp = w / h, t = Math.tan(fov / 2), dist = Math.max(7.85 / (t * asp), 7.6 / t);
-    const yaw = S.look[0] * 0.22, pitch = 0.6 + S.look[1] * 0.1, at = [0, -0.75, 0];
+    const fov = 0.3, asp = w / h, t = Math.tan(fov / 2), dist = Math.max(7 / (t * asp), 7.75 / t);
+    const yaw = 0.45 + S.look[0] * 0.2, pitch = 0.52 + S.look[1] * 0.1, at = [0, -1.95, 0]; // from a corner, as one comes to it from the road
     const eye = [at[0] + dist * Math.sin(yaw) * Math.cos(pitch), at[1] + dist * Math.sin(pitch), dist * Math.cos(yaw) * Math.cos(pitch)];
     const vp = camera(eye, at, fov, asp), T = S.t;
     const live = S.pieces.map((p) => {
@@ -335,9 +361,9 @@
     });
 
     gl.useProgram(R.p); gl.uniformMatrix4fv(R.u.uVP, false, vp); gl.uniformMatrix4fv(R.u.uM, false, model(0, 0, 0, 0, 0, 0, 1)); gl.uniform2f(R.u.uRes, w, h); gl.uniform2f(R.u.uC, w / 2, h / 2); gl.uniform1f(R.u.uDpr, dpr);
-    gl.uniform3fv(R.u.uLine, col.ink); gl.uniform1f(R.u.uTone, col.night ? 0.62 : 0.72); gl.bindVertexArray(S.stone.vao);
-    gl.uniform1f(R.u.uFlat, 0); gl.uniform1f(R.u.uPx, 0); gl.uniform3fv(R.u.uBase, col.paper); gl.drawArrays(gl.TRIANGLES, 0, S.stone.n);
-    gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.uniform1f(R.u.uFlat, 1); gl.uniform1f(R.u.uPx, 1.1 * dpr); gl.uniform3fv(R.u.uBase, col.ink); gl.drawArrays(gl.TRIANGLES, 0, S.stone.n); gl.disable(gl.CULL_FACE);
+    gl.uniform3fv(R.u.uLine, col.dark); gl.uniform1f(R.u.uTone, col.night ? 0.9 : 0.8); gl.uniform3fv(R.u.uEye, eye); gl.uniform3fv(R.u.uRed, col.red); gl.bindVertexArray(S.stone.vao);
+    gl.uniform1f(R.u.uFlat, 0); gl.uniform1f(R.u.uPx, 0); gl.uniform3fv(R.u.uBase, col.bone); gl.drawArrays(gl.TRIANGLES, 0, S.stone.n);
+    gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.uniform1f(R.u.uFlat, 1); gl.uniform1f(R.u.uPx, 1.1 * dpr); gl.uniform3fv(R.u.uBase, col.dark); gl.drawArrays(gl.TRIANGLES, 0, S.stone.n); gl.disable(gl.CULL_FACE);
 
     gl.useProgram(B.p); gl.uniformMatrix4fv(B.u.uVP, false, vp); gl.uniformMatrix4fv(B.u.uM, false, model(0, 0, 0, 0, 0, 0, 1));
     gl.uniform2f(B.u.uRes, w, h); gl.uniform1f(B.u.uPx, 0); gl.uniform3fv(B.u.uBase, col.paper); gl.uniform3fv(B.u.uLine, col.ink); gl.uniform1f(B.u.uTone, col.night ? 0.5 : 0.72); gl.uniform1f(B.u.uNight, col.night ? 1 : 0);
@@ -388,6 +414,7 @@
       if (!S) {
         S = create();
         if (!S) { dead = true; return false; }
+        inscribe(); document.fonts && document.fonts.load(`600 76px ${getComputedStyle(document.documentElement).getPropertyValue("--serif")}`, "EST").then(() => { inscribe(); S.col && draw(); }, () => {});
         S.wake = stage(S.cv, { step, draw, paint: () => (S.col = colours()), lost: () => (dead = true) });
       }
     } catch (e) { console.warn("scene", e); dead = true; S = null; return false; }
