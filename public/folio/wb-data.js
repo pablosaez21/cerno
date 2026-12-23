@@ -3,7 +3,7 @@
 (function (root) {
   /* ---------- loading: each file is "loading", "ready" or "error", never half ---------- */
   function createLoader(fetchJson) {
-    const S = { index: null, bands: {}, err: {}, pending: {} }, waiter = {};
+    const S = { index: null, bands: {}, why: {}, err: {}, pending: {} }, waiter = {}, asked = {};
     function get(key, url, onSettle) {
       if (key === "index" ? S.index : S.bands[key]) return "ready";
       if (S.err[key]) return "error";
@@ -23,6 +23,12 @@
       band: (id, onSettle) => get(id, id + ".json", onSettle),
       /** The band file in memory: resolves when it is ready or has failed. A past failure is tried again. */
       load(id) { delete S.err[id]; get(id, id + ".json"); return S.pending[id] || Promise.resolve(); },
+      /** The written explanations of a band: resolves to its texts by exercise, or to null when they cannot be had. */
+      why(id, lang) {
+        const k = id + "." + lang;
+        if (S.why[k]) return Promise.resolve(S.why[k]);
+        return (asked[k] = asked[k] || Promise.resolve().then(() => fetchJson("why/" + k + ".json")).then((j) => (S.why[k] = j.items || null)).catch(() => null).then((v) => { delete asked[k]; return v; }));
+      },
       /** Forget a failure so the next call tries again. */
       retry(id) { delete S.err[id || "index"]; },
     };

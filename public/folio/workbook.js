@@ -71,6 +71,7 @@
     "wb.tbQuick": (p) => `Tablebase: won. ${p.n === 1 ? "One first move takes" : `${p.n} of ${p.of} first moves take`} the shortest way, or one move longer.`,
     "wb.mateIn": (p) => `Mate in ${p.m}. ${p.n === 1 ? "Only one first move mates" : `${p.n} of ${p.of} first moves mate`} in ${p.m} or ${p.m + 1}.`,
     "wb.reveal": "Solution",
+    "wb.why.wrong": "And if you play something else?", "wb.why.data": "The numbers", "wb.why.line": "Move by move",
     "wb.next": "Next",
     "wb.back": "Workbook",
     "wb.solution": "Solution",
@@ -139,6 +140,7 @@
     "wb.doneBack": "Back to the workbook",
     "wb.notesBody": [
       "Every answer was checked with Stockfish before it got here. If more than one move works, all of them count, and the solution says how many.",
+      "The explanations were written by an AI from the engine’s lines, and every move and square they name was checked on the board. Their reasoning can still be wrong: if something does not add up, trust the board.",
       "The difficulty is a hypothesis, not a measurement of you: we keep positions that Maia-3 (a model of Lichess blitz players at a given rating) expects a player of this band to solve between 30% and 92% of the time. When people use the workbook it can be calibrated with real results.",
       "Bands are Chess.com rapid ratings. To find games and puzzles of a similar level on Lichess we convert with ChessGoals’ table; it is an approximation.",
       "These exercises do not promise rating points. They train what tends to cost games at this level; whether it carries over to your games is something your own report can show.",
@@ -226,6 +228,7 @@
     "wb.tbQuick": (p) => `Tablebase: ganan. ${p.n === 1 ? "Una primera jugada va" : `De ${p.of} primeras jugadas, ${p.n} van`} por el camino más corto, o con una jugada más.`,
     "wb.mateIn": (p) => `Mate en ${p.m}. ${p.n === 1 ? "Solo una primera jugada da mate" : `De ${p.of} primeras jugadas, ${p.n} dan mate`} en ${p.m} o ${p.m + 1}.`,
     "wb.reveal": "Solución",
+    "wb.why.wrong": "¿Y si juegas otra cosa?", "wb.why.data": "Los números", "wb.why.line": "Jugada a jugada",
     "wb.next": "Siguiente",
     "wb.back": "Cuaderno",
     "wb.solution": "Solución",
@@ -294,6 +297,7 @@
     "wb.doneBack": "Volver al cuaderno",
     "wb.notesBody": [
       "Cada respuesta se ha comprobado con Stockfish antes de llegar aquí. Si vale más de una jugada, valen todas, y la solución dice cuántas.",
+      "Las explicaciones las ha escrito una IA a partir de las líneas del motor, y cada jugada y casilla que nombran se ha comprobado en el tablero. El razonamiento puede fallar: si algo no te cuadra, fíate del tablero.",
       "La dificultad es una hipótesis, no una medida tuya: nos quedamos con posiciones que Maia-3 (un modelo de jugadores de blitz de Lichess de un Elo dado) espera que un jugador de este tramo resuelva entre el 30 % y el 92 % de las veces. Cuando la gente use el cuaderno se podrá calibrar con resultados reales.",
       "Los tramos son Elo rapid de Chess.com. Para buscar partidas y puzzles de nivel parecido en Lichess convertimos con la tabla de ChessGoals; es una aproximación.",
       "Estos ejercicios no prometen puntos de Elo. Entrenan lo que suele costar partidas a este nivel; si se nota en tus partidas lo puede enseñar tu propio estudio.",
@@ -867,12 +871,18 @@
         const b = F.boards[0];
         const msg = root.querySelector(".ex-msg"), sol = root.querySelector(".sol");
         const nextA = root.querySelector("[data-next]");
+        let playing = null; // the line that plays on by itself after a right answer
         let done = false, step = 0, fen = it.fen, tries = 0;
         const say = (cls, h) => { msg.className = "ex-msg " + cls; msg.innerHTML = h; F.swapIn(msg); };
         // the solution is written only once the position is answered or given up: before that
         // its figures (how many moves hold, each option's win %) would give the answer away
-        const showSol = (still) => {
-          F.solution.write(sol, solutionText(it), still);
+        const texts = L.why(band, F.state.lang);
+        const showSol = async (still) => {
+          // the words are on their way since the page opened: wait a moment for them, never for long
+          const why = (WB.why[band + "." + F.state.lang] || (await Promise.race([texts, sleep(1500)])) || {})[it.id];
+          if (!root.isConnected) return;
+          root.querySelector(".wb-tr").classList.add("solved"); // on a phone the board now stays in view
+          F.solution.write(sol, why ? whyText(it, why) : solutionText(it), still);
           const cx = root.querySelector("[data-ctx]");
           if (cx && !cx.innerHTML) cx.innerHTML = sourceNote(it);
         };
@@ -881,6 +891,17 @@
           b.pencil({ seed: it.id, ink: it.options.map((o) => ({ from: o.slice(0, 2), to: o.slice(2, 4), dashed: true })), labels: it.options.map((o, i) => ({ sq: o.slice(2, 4), text: LETTERS[i] })) }, { draw });
         };
         optArrows(!F.reduced());
+        // a move of the explanation, or of what goes wrong: on the board
+        const mark = (i) => sol.querySelectorAll("[data-ply]").forEach((x) => x.classList.toggle("cur", +x.dataset.ply === i));
+        sol.addEventListener("click", (e) => {
+          const go = e.target.closest("[data-ply]"), no = e.target.closest("[data-why]");
+          if (!go && !no) return;
+          b.stopLine(); b.input(null); b.pencil({}, {});
+          if (no) { mark(-1); b.playLine(it.fen, no.dataset.why.split(" "), { stepMs: F.reduced() ? 1100 : 950, startDelay: F.reduced() ? 0 : 350 }); return; }
+          const i = +go.dataset.ply, line = mainLine(it), before = line.slice(0, i).reduce(CernoBoard.applyUci, it.fen);
+          playing = null; mark(i);
+          b.playLine(before, [line[i]], { stepMs: 0, startDelay: F.reduced() ? 0 : 260 });
+        });
         // the game's move and its refutation, from the solution
         sol.addEventListener("click", (e) => {
           if (!e.target.closest("[data-ref-game]") || !it.played) return;
@@ -894,9 +915,11 @@
           setTimeout(showSol, 450);
           root.querySelectorAll("[data-opt]").forEach((x) => (x.disabled = true));
           // play on: the rest of the line, or the line that shows the point
-          const rest = it.format === "line" ? [] : (it.show || []).slice(uci && uci === (it.show || [])[0] ? 1 : 0, 6);
+          const known = ((await Promise.race([texts, sleep(1500)])) || {})[it.id];
+          const rest = it.format === "line" ? [] : (it.show || []).slice(uci && uci === (it.show || [])[0] ? 1 : 0, known ? known.moves.length : 6);
           if (rest.length && uci === (it.show || [])[0]) {
-            for (const u of rest) { await sleep(F.reduced() ? 900 : 720); if (!root.isConnected) return; fen = CernoBoard.applyUci(fen, u); b.setFen(fen, { uci: u }); b.highlight({ [u.slice(0, 2)]: "last", [u.slice(2, 4)]: "last" }); }
+            const me = (playing = {});
+            for (const [j, u] of rest.entries()) { await sleep(F.reduced() ? 900 : 720); if (!root.isConnected || playing !== me) return; mark(j + 1); fen = CernoBoard.applyUci(fen, u); b.setFen(fen, { uci: u }); b.highlight({ [u.slice(0, 2)]: "last", [u.slice(2, 4)]: "last" }); }
           }
         };
         // an elementary mate: a slower win is neither right nor a miss; back to the position to try again
@@ -1024,7 +1047,9 @@
           b.setFen(it.fen); b.highlight({}); b.pencil({}, {});
           await sleep(400);
           if (!root.isConnected) return;
-          b.playLine(it.fen, it.format === "line" ? it.line : (it.show || ans).slice(0, 6), { stepMs: 760, startDelay: 0 });
+          const known = ((await Promise.race([texts, sleep(1500)])) || {})[it.id];
+          if (!root.isConnected) return;
+          b.playLine(it.fen, it.format === "line" ? it.line : (it.show || ans).slice(0, known ? known.moves.length : 6), { onStep: mark, stepMs: 760, startDelay: 0 });
         };
         rv.addEventListener("pointerdown", () => { if (done) return reveal(); rv.classList.add("holding"); hold = setTimeout(reveal, 650); });
         ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => rv.addEventListener(ev, () => { clearTimeout(hold); rv.classList.remove("holding"); }));
@@ -1035,11 +1060,27 @@
     });
   }
 
-  /* What the solution says: the line, the computed theme, the evidence. No generated prose. */
-  function solutionText(it) {
+  const mainLine = (it) => (it.format === "line" ? it.line : it.show || []);
+  /** A written text: escaped, with the moves it names in brackets drawn as moves. */
+  const prose = (s) => esc(s).replace(/\[([^\]]+)\]/g, (_, m) => F.san(m));
+
+  /* The solution in words: the idea, each move with its reason, what goes wrong with other moves; the
+   * figures wait behind a click. The texts were written beforehand and checked against the board
+   * (src/core/why.ts); without them the page shows the computed solution alone. */
+  function whyText(it, w) {
+    const ply = plyOf(it.fen), sans = sanLine(it.fen, mainLine(it).slice(0, w.moves.length));
+    const li = sans.map((s, i) => `<li><button type="button" class="why-m" data-ply="${i}" title="${t("wb.showRef")}">${F.mvn(ply + i, s)}</button><span class="why-t">${prose(w.moves[i])}</span></li>`);
+    const no = w.wrong.map((x) => `<li><button type="button" class="why-m" data-why="${esc(x.line.join(" "))}" title="${t("wb.showRef")}">${F.san(x.san, { cls: "bad" })}</button><span class="why-t">${prose(x.text)}</span></li>`);
+    return `<p class="why-idea">${prose(w.idea)}</p>
+      <ol class="why" aria-label="${t("wb.why.line")}">${li.join("")}</ol>
+      ${no.length ? `<div class="why-no"><p class="kicker">${t("wb.why.wrong")}</p><ul class="why">${no.join("")}</ul></div>` : ""}
+      <details class="wb-how why-data"><summary>${t("wb.why.data")}</summary>${solutionText(it, true)}</details>`;
+  }
+
+  /* What was computed: the line, the theme, the evidence. `figures`: without the line and the game's move, which the words already tell. */
+  function solutionText(it, figures) {
     const ply = plyOf(it.fen);
-    const main = it.format === "line" ? it.line : it.show || [];
-    const parts = [`<p><span class="sl">${F.line(ply, sanLine(it.fen, main), 8)}</span></p>`];
+    const parts = figures ? [] : [`<p><span class="sl">${F.line(ply, sanLine(it.fen, mainLine(it)), 8)}</span></p>`];
     const tags = (it.tags || []).map((x) => t("wb.tag." + x)).filter((x) => !x.startsWith("wb.tag."));
     const nothing = (it.tags || []).includes("nothing");
     if (it.category === "mixed") {
@@ -1047,7 +1088,7 @@
       const n = (it.accept || []).length + (it.fine || []).length;
       parts.push(`<p>${t("wb.had." + kind, { n, of: it.legal, how: WBData.howMany(n, it.legal) })}</p>`);
     }
-    if (it.category === "strategy") {
+    if (it.category === "strategy" && !figures) {
       // the engine does not say why a quiet move is best: say only what the move does (computed rules)
       const does = (it.tags || []).map((x) => (x === "worst_piece" && it.mobility ? t("wb.does.worst_piece", { a: it.mobility[0], b: it.mobility[1] }) : t("wb.does." + x))).filter((x) => typeof x === "string" && !x.startsWith("wb.does."));
       if (does.length) parts.push(`<p class="small"><span class="sc">${t("wb.does.head")}</span>: ${does.join(" ")}</p>`);
@@ -1056,7 +1097,7 @@
     if (it.mateIn) parts.push(`<p class="small">${t("wb.mateIn", { m: it.mateIn, n: it.accept.length, of: it.legal })}</p>`);
     else if (it.quickest) parts.push(`<p class="small">${t("wb.tbQuick", { n: it.accept.length, of: it.legal })}</p>`);
     else if (it.category === "endgame" && it.verdict) parts.push(`<p class="small">${t("wb.tb", { verdict: t("wb.tb." + it.verdict), n: it.accept.length, of: it.legal })}</p>`);
-    if (it.played && it.refutation && it.refutation.length) {
+    if (!figures && it.played && it.refutation && it.refutation.length) {
       const rt = (it.refutationTags || []).map((x) => t("wb.tag." + x));
       const after = nextFen(it.fen, it.played);
       const mv = F.mvn(ply, F.uciSan(it.fen, it.played), { cls: "bad", glyph: "?" });

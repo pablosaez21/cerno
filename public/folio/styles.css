@@ -491,6 +491,18 @@ table.bk td.r { white-space: nowrap; }
 .sol > p:first-child:not(:last-child) { margin-bottom: 6px; }
 .sol .key { position: relative; }
 .sol .key::after { content: ""; position: absolute; left: 0; right: 0; bottom: 1px; height: 1.6px; border-radius: 2px; background: var(--ink); transform: rotate(-1deg); transform-origin: 0 50%; }
+/* the solution in words: each move with its reason beside it; a move is a button that puts it on the board */
+.sol .why-idea { font-size: 18px; line-height: 1.5; margin-bottom: 14px; text-wrap: pretty; }
+.why { list-style: none; margin: 0; padding: 0; }
+.why li { display: grid; grid-template-columns: 5.2em minmax(0, 1fr); gap: 0 10px; padding: 8px 0; }
+.why-m { appearance: none; border: 0; background: none; margin: -3px 0 0 -6px; padding: 3px 6px; font: inherit; font-size: 17.5px; color: inherit; text-align: left; cursor: pointer; align-self: start; border-radius: 3px; white-space: nowrap; }
+.why-m .san { display: inline-block; }
+.why-m.cur { background: color-mix(in oklch, var(--red) 13%, transparent); }
+.why-m:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
+@media (hover: hover) { .why-m:hover { background: var(--paper-2); } .why-m.cur:hover { background: color-mix(in oklch, var(--red) 18%, transparent); } }
+.why-t { text-wrap: pretty; }
+.why-no { margin-top: 14px; }
+.why-data { margin-top: 14px; }
 .sol-blank span { display: block; height: 28px; border-bottom: 1px solid var(--rule); transform-origin: 100% 50%; }
 .sol-blank span:nth-child(2) { width: 82%; }
 .sol-blank span:nth-child(3) { width: 64%; }
@@ -498,8 +510,9 @@ table.bk td.r { white-space: nowrap; }
 .sol.ink > .sol-blank { position: absolute; inset: 0 0 auto; }
 .sol.ink > .sol-blank span { animation: ruleOut 620ms var(--ease-io) both; }
 .sol.ink > .sol-blank span:nth-child(2) { animation-delay: 90ms; } .sol.ink > .sol-blank span:nth-child(3) { animation-delay: 180ms; }
-.sol.ink .sl > .san { animation: shWrite var(--w) linear both; animation-delay: var(--d); }
+.sol.ink :is(.sl > .san, .why-m .san) { animation: shWrite var(--w) linear both; animation-delay: var(--d); }
 .sol.ink .key::after { animation: keyDraw 380ms var(--ease-draw) both; animation-delay: var(--key); }
+.sol.ink > .why-idea { animation: swIn 420ms var(--ease-out) both; }
 .sol.ink > :not(.sol-blank):not(:first-child) { animation: swIn 420ms var(--ease-out) both; animation-delay: var(--d); }
 @keyframes ruleOut { to { transform: scaleX(0); } }
 @keyframes keyDraw { from { transform: rotate(-1deg) scaleX(0); } }
@@ -1529,3 +1542,14 @@ html.mo .stamp.hit { animation: stampHit 380ms cubic-bezier(.3, 0, .2, 1) 220ms 
 @media (max-width: 380px) { .wbp-l { font-size: 15px; } .wbp-src { gap: 0 6px; } .wbp-s { font-size: 18.5px; } .wbp-s > span { padding: 7px 8px; } }
 /* nothing to point with: the machine is named from the start */
 @media (hover: none) { .wbh-stage .wbh-tag { opacity: 1; } }
+/* =================== Reading the solution: the board stays in view =================== */
+@media (max-width: 999px) {
+  .wb-tr .row > .v, .wb-tr .row > .r { display: contents; }
+}
+@media (max-width: 999px) and (min-height: 560px) {
+  .wb-tr.solved .ex-board { position: sticky; top: var(--head-h); z-index: 10; background: var(--paper); margin-inline: calc(var(--gutter) * -1); padding: 6px var(--gutter) 9px; }
+  .wb-tr.solved .ex-board .dia, body:not(.no-dock) .wb-tr.solved .ex-board .dia { max-width: min(100%, max(230px, 42svh)); }
+}
+@media (min-width: 1000px) and (min-height: 620px) {
+  .wb-tr.solved .row > .v { position: sticky; top: 20px; }
+}

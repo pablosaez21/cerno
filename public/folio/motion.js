@@ -159,7 +159,7 @@
     write(sol, text, still) {
       if (sol.dataset.filled) return;
       sol.dataset.filled = "1"; sol.removeAttribute("aria-hidden"); sol.innerHTML = text;
-      const moves = [...sol.querySelectorAll(".sl > .san")], notes = [...sol.children].slice(1);
+      const moves = [...sol.querySelectorAll(".sl > .san, .why-m .san")], notes = [...sol.children].slice(1);
       moves[0] && moves[0].classList.add("key");
       if (still || !html.classList.contains("mo")) return;
       const at = inkPlan(moves.length, notes.length), delay = (el, ms) => el.style.setProperty("--d", ms + "ms");

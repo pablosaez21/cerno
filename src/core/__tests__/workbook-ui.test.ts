@@ -83,7 +83,7 @@ describe("wb-judge.js mirrors judgeMove()", () => {
   }
 });
 
-type Loader = { index: (cb?: () => void) => string; band: (id: string, cb?: () => void) => string; load: (id: string) => Promise<void>; retry: (id?: string) => void; S: { bands: Record<string, unknown> } };
+type Loader = { index: (cb?: () => void) => string; band: (id: string, cb?: () => void) => string; load: (id: string) => Promise<void>; retry: (id?: string) => void; why: (id: string, lang: string) => Promise<Record<string, unknown> | null>; S: { bands: Record<string, unknown> } };
 type Data = {
   createLoader: (f: (url: string) => Promise<unknown>) => Loader;
   scheduleMiss: (s: Store, band: string, id: string, now: number) => void;
@@ -135,6 +135,16 @@ describe("wb-data.js loading", () => {
     expect([L.band("b"), calls, told]).toEqual(["ready", 1, ["page"]]);
     await L.load("b"); // already in memory
     expect(calls).toBe(1);
+  });
+  it("the explanations load once per band and language; without them the page gets null and can ask again", async () => {
+    const urls: string[] = [];
+    let fail = true;
+    const L = D.createLoader(async (url) => { urls.push(url); if (fail) throw new Error("offline"); return { items: { a: { idea: "x" } } }; });
+    expect(await L.why("b", "es")).toBeNull();
+    fail = false;
+    expect(await Promise.all([L.why("b", "es"), L.why("b", "es")])).toEqual([{ a: { idea: "x" } }, { a: { idea: "x" } }]);
+    await L.why("b", "en");
+    expect(urls).toEqual(["why/b.es.json", "why/b.es.json", "why/b.en.json"]);
   });
   it("choosing a band whose fetch failed tries it again", async () => {
     let fail = true;
