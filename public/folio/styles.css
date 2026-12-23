@@ -1320,7 +1320,18 @@ html.mo .wbp-tcs::after, html.mo .wbp-rank:not(.still)::before { transition: tra
 .wbh-up .dia-board, .wb-tr .dia-board { width: auto; }
 .wbh-cap { display: flex; justify-content: center; margin-top: 14px; }
 /* the living board: wider than its column, so the monument breathes */
-.wbh-sc { display: block; }
+.wbh-sc { display: block; position: relative; container-type: inline-size; }
+/* what the building is, pencilled beside it while it is pointed at */
+.wbh-tag { display: none; }
+.wbh-sc.on .wbh-tag { display: block; position: absolute; right: 0; bottom: 0; width: 28%; min-width: 128px; opacity: 0; pointer-events: none; }
+.wbh-tag svg { position: absolute; right: calc(100% + 5px); top: -20px; width: 40px; height: 36px; overflow: visible; }
+.wbh-tag path { fill: none; stroke: var(--red); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+.wbh-tag b { display: block; font: 500 18px/1.15 var(--serif); text-wrap: balance; }
+.wbh-tag small { display: block; white-space: nowrap; margin-top: 4px; font: 400 15px/1.2 var(--serif); color: var(--ink-2); }
+@container (max-width: 470px) { .wbh-sc.on .wbh-tag { bottom: -12px; min-width: 118px; } .wbh-tag b { font-size: 15.5px; } .wbh-tag small { font-size: 13.5px; } .wbh-tag svg { width: 30px; height: 27px; top: -14px; } }
+html.mo .wbh-tag { transition: opacity 260ms var(--ease-out); }
+.wbh-sc:hover .wbh-tag, .wbh-up:focus-visible .wbh-tag { opacity: 1; }
+html.mo :is(.wbh-sc:hover, .wbh-up:focus-visible) .wbh-tag path { stroke-dashoffset: 1; animation: penDraw 620ms cubic-bezier(.45,.05,.3,1) 160ms forwards; }
 .wbh-sc.on { margin: 0 -14px; }
 .wbh-sc.on .dia { display: none; }
 .wbh-sc canvas { display: block; width: 100%; aspect-ratio: 1 / .96; }

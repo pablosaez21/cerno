@@ -23,6 +23,7 @@
     "wb.againTitle": "Series {k}, again",
     "wb.title": "Exercises for your rating",
     "wb.toWorkbook": "Fixed exercises for your band: the workbook",
+    "wb.tomb": "Tomb of Eurysaces, the baker", "wb.tomb.s": "Rome, 1st century BC",
     "wb.tryThis": "Try this one",
     "wb.soon": "soon",
     "wb.start": "Start", "wb.continue": "Continue", "wb.again": "Go round again",
@@ -177,6 +178,7 @@
     "wb.againTitle": "Serie {k}, otra vez",
     "wb.title": "Ejercicios para tu Elo",
     "wb.toWorkbook": "Ejercicios fijos de tu tramo: el cuaderno",
+    "wb.tomb": "Tumba de Eurísaces, el panadero", "wb.tomb.s": "Roma, siglo I a. C.",
     "wb.tryThis": "Prueba esta",
     "wb.soon": "pronto",
     "wb.start": "Empezar", "wb.continue": "Seguir", "wb.again": "Otra vuelta",
@@ -535,7 +537,8 @@
 
     const orient = up.fen.split(" ")[1] === "w" ? "white" : "black";
     const hero = `<a class="wbh-up" href="${urlOf(up)}" aria-label="${t("wb.cat." + upCat)}. ${prompt(up)}"><span class="wbh-sc">
-        ${F.diagram({ p: { fen: up.fen, orientation: orient, turn: up.fen.split(" ")[1], key: up.id }, caption: false, number: false, draw: false, pencil: {}, aria: prompt(up) })}</span>
+        ${F.diagram({ p: { fen: up.fen, orientation: orient, turn: up.fen.split(" ")[1], key: up.id }, caption: false, number: false, draw: false, pencil: {}, aria: prompt(up) })}
+        <span class="wbh-tag" aria-hidden="true"><svg viewBox="0 0 44 40"><path pathLength="1" d="M42 38C30 37 15 28 4 5M3 15L3.4 4L12.5 9.6"/></svg><b>${t("wb.tomb")}</b><small>${t("wb.tomb.s")}</small></span></span>
         <span class="wbh-cap"><span class="btn primary">${t(!mine ? "wb.tryThis" : started ? "wb.continue" : "wb.start")} <span class="arr">→</span></span></span>
       </a>`;
 

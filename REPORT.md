@@ -189,7 +189,7 @@ A fixed set of exercises per rating band that works without a report. Built offl
 
 **Changing band, site or pace** updates the front page in place: the choice is marked at once and the old rows stay until the new band's file is in memory (the neighbouring files are fetched ahead). A file that fails gives the error page with its retry.
 
-**The living board** (`public/folio/wb-scene.js`) shows the next position to solve: its pieces orbit and fall into their real squares. It is an ornament of that position: it marks no move and no square. Without WebGL2 the printed diagram stays; with reduced motion it is a still.
+**The living board** (`public/folio/wb-scene.js`) shows the next position to solve: its pieces orbit and fall into their real squares. It is an ornament of that position: it marks no move and no square. Pointing at it (or reaching it with the keyboard) names the building: the tomb of Eurysaces, the baker. Without WebGL2 the printed diagram stays; with reduced motion it is a still.
 
 **The cover's column** (`public/folio/column.js`) tells one classic game, Morphy's Opera game (Paris 1858), never the reader's. Its numbers are Stockfish's: `scripts/opera.ts` searches every position with 4 M nodes and writes `public/folio/opera.js`; the marks (?!, ?, ??) follow the same win% thresholds as the report, the red arrow is the engine's move, the grey strokes are the moves it liked most, and the dark band under the reliefs is Black's share of the win%. The red pencil comes in only for an error, never for a sound move. Without WebGL2 the empty grid stays; with reduced motion it is a still of the correction of 9…b5.
 
