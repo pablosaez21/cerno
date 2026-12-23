@@ -399,3 +399,40 @@ describe("core.js page changes", () => {
     expect(scrolls).toEqual([0]);
   });
 });
+
+describe("motion.js, the solution", () => {
+  type Plan = { step: number; moves: number[]; key: number; notes: number[] };
+  const classes = new Set(["mo"]), timers: (() => void)[] = [];
+  const ctx: Record<string, unknown> = {
+    F: { state: { lang: "en" } }, document: { documentElement: { classList: { contains: (c: string) => classes.has(c), add() {}, remove() {}, toggle() {} } }, addEventListener() {}, querySelectorAll: () => [] },
+    IntersectionObserver: class {}, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), setTimeout: (f: () => void) => timers.push(f),
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio/motion.js"), "utf8"), ctx);
+  const solution = (ctx.F as { solution: { blank: string; plan: (m: number, n: number) => Plan; write: (el: unknown, text: string, still?: boolean) => void } }).solution;
+  /** A box with one move and one note, counting what is done to it. */
+  const box = () => {
+    const node = () => ({ classList: { add: (c: string) => cls.push(c) }, style: { setProperty() {} } }), cls: string[] = [], move = node(), note = node();
+    return { cls, dataset: {} as Record<string, string>, innerHTML: solution.blank, writes: 0, style: { setProperty() {} }, children: [node(), note], classList: { add: (c: string) => cls.push(c), remove() {} }, removeAttribute() {}, querySelectorAll: () => [move], querySelector: () => null, insertAdjacentHTML() {} };
+  };
+  it("says nothing before it is given: only blank lines", () => {
+    expect(solution.blank.replace(/<[^>]*>/g, "").trim()).toBe("");
+  });
+  it("writes one move after another and is over in under two seconds, however long the line", () => {
+    for (const n of [0, 1, 4, 8, 20]) {
+      const p = solution.plan(n, 5);
+      p.moves.forEach((d, i) => { if (i) expect(d - p.moves[i - 1]).toBe(p.step); }); // the pen never writes two at once
+      if (n) expect(p.key).toBeGreaterThanOrEqual(p.moves[0] + p.step); // underlined once written
+      expect(Math.max(...p.moves.map((d) => d + p.step), ...p.notes.map((d) => d + 420))).toBeLessThan(2000);
+    }
+  });
+  it("is written once, and without acting it out when it was already known or motion is off", () => {
+    const a = box();
+    solution.write(a, "one"); solution.write(a, "two");
+    expect([a.innerHTML, a.cls.filter((c) => c === "ink").length]).toEqual(["one", 1]);
+    const b = box(); solution.write(b, "one", true);
+    expect(b.cls).toEqual(["key"]);
+    classes.delete("mo"); const c = box(); solution.write(c, "one");
+    expect(c.cls).toEqual(["key"]);
+  });
+});

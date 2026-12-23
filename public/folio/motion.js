@@ -146,6 +146,30 @@
     el.classList.remove("sw-in"); void el.offsetWidth; el.classList.add("sw-in");
   };
 
+  /* ---------- the solution: ruled lines until it is given, then written on them as on the scoresheet ---------- */
+  /** When each part starts, in ms: the moves one after another, the stroke under the first, then the notes. */
+  function inkPlan(moves, notes) {
+    const step = Math.round(Math.min(150, 960 / Math.max(1, moves))), from = Math.min(620, 220 + moves * step * 0.5);
+    return { step, moves: Array.from({ length: moves }, (_, i) => 120 + i * step), key: 160 + step, notes: Array.from({ length: notes }, (_, i) => Math.round(from + i * 90)) };
+  }
+  F.solution = {
+    plan: inkPlan,
+    blank: `<div class="sol-blank" aria-hidden="true"><span></span><span></span><span></span></div>`,
+    /** Puts the solution in its place, once. `still`: it was already known, nothing to act out. */
+    write(sol, text, still) {
+      if (sol.dataset.filled) return;
+      sol.dataset.filled = "1"; sol.removeAttribute("aria-hidden"); sol.innerHTML = text;
+      const moves = [...sol.querySelectorAll(".sl > .san")], notes = [...sol.children].slice(1);
+      moves[0] && moves[0].classList.add("key");
+      if (still || !html.classList.contains("mo")) return;
+      const at = inkPlan(moves.length, notes.length), delay = (el, ms) => el.style.setProperty("--d", ms + "ms");
+      moves.forEach((el, i) => delay(el, at.moves[i])); notes.forEach((el, i) => delay(el, at.notes[i]));
+      sol.style.setProperty("--key", at.key + "ms"); sol.style.setProperty("--w", at.step + "ms");
+      sol.insertAdjacentHTML("beforeend", F.solution.blank); sol.classList.add("ink");
+      setTimeout(() => { sol.classList.remove("ink"); const rules = sol.querySelector(".sol-blank"); rules && rules.remove(); }, Math.max(...at.moves, at.key, ...at.notes) + 700);
+    },
+  };
+
   /* figures that draw once when they scroll into view: [data-draw] gets .dr-in (curve wipes, marks fade up) */
   F.drawIn = (root) => {
     const els = root.querySelectorAll("[data-draw]");

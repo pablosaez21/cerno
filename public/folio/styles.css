@@ -481,13 +481,26 @@ table.bk td.r { white-space: nowrap; }
 .dots a.solved { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .dots a.revealed { background: repeating-linear-gradient(-45deg, var(--hatch) 0 1px, transparent 1px 4px); color: var(--ink); border-color: var(--ink-2); }
 .dots a.cur { outline: 2px solid var(--red); outline-offset: 1px; color: var(--ink); }
-.back-sol { margin-top: 28px; border-top: 1px solid var(--ink); padding-top: 12px; perspective: 900px; }
-.back-sol .bs-lab { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.sol { margin-top: 12px; padding: 14px 0; transform-origin: 50% 50%; transform: rotate(180deg); transition: transform 600ms var(--ease-io), opacity 200ms; color: var(--ink-2); font-size: 16px; line-height: 1.5; user-select: none; }
-/* the page turns: the hold already gave the anticipation, so the turn starts briskly and settles slowly */
-html.mo .sol { transition: transform 760ms cubic-bezier(.2, .8, .2, 1), opacity 200ms; }
-.sol.up { transform: rotate(0deg); color: var(--ink); user-select: auto; }
-.sol .sl { font-size: 19px; }
+.back-sol { margin-top: 28px; border-top: 1px solid var(--ink); padding-top: 12px; }
+/* the solution: ruled lines while it is unknown; then it is written on them, a move at a time, like the scoresheet */
+.sol { position: relative; margin-top: 4px; padding-bottom: 14px; min-height: 98px; font-size: 16px; line-height: 1.5; }
+.sol .sl { font-size: 19px; line-height: 28px; }
+.sol .sl > .san { display: inline-block; }
+.sol > p:first-child:not(:last-child) { margin-bottom: 6px; }
+.sol .key { position: relative; }
+.sol .key::after { content: ""; position: absolute; left: 0; right: 0; bottom: 1px; height: 1.6px; border-radius: 2px; background: var(--ink); transform: rotate(-1deg); transform-origin: 0 50%; }
+.sol-blank span { display: block; height: 28px; border-bottom: 1px solid var(--rule); transform-origin: 100% 50%; }
+.sol-blank span:nth-child(2) { width: 82%; }
+.sol-blank span:nth-child(3) { width: 64%; }
+.sol > .sol-blank { pointer-events: none; }
+.sol.ink > .sol-blank { position: absolute; inset: 0 0 auto; }
+.sol.ink > .sol-blank span { animation: ruleOut 620ms var(--ease-io) both; }
+.sol.ink > .sol-blank span:nth-child(2) { animation-delay: 90ms; } .sol.ink > .sol-blank span:nth-child(3) { animation-delay: 180ms; }
+.sol.ink .sl > .san { animation: shWrite var(--w) linear both; animation-delay: var(--d); }
+.sol.ink .key::after { animation: keyDraw 380ms var(--ease-draw) both; animation-delay: var(--key); }
+.sol.ink > :not(.sol-blank):not(:first-child) { animation: swIn 420ms var(--ease-out) both; animation-delay: var(--d); }
+@keyframes ruleOut { to { transform: scaleX(0); } }
+@keyframes keyDraw { from { transform: rotate(-1deg) scaleX(0); } }
 .holdbtn { position: relative; overflow: hidden; }
 .holdbtn .fill { position: absolute; inset: 0; background: var(--ink); transform: scaleX(0); transform-origin: left; opacity: .12; pointer-events: none; }
 .holdbtn.holding .fill { transform: scaleX(1); transition: transform 650ms linear; }
@@ -648,12 +661,11 @@ html.vt-fade::view-transition-new(root) { animation: vtIn 440ms var(--ease-out) 
   main.fade { animation: none; }
   .w { transition: none; opacity: 1; filter: none; }
   .ring.draw > svg path, .paren > button.draw > svg path { animation: none; stroke-dashoffset: 0; }
-  .sol { transition: opacity 200ms; }
   .ts-toc .new { animation: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 html.rm main.fade { animation: none; } html.rm .w { transition: none; opacity: 1; filter: none; }
-html.rm .ring.draw > svg path, .paren > button.draw > svg path { animation: none; stroke-dashoffset: 0; } html.rm .sol { transition: opacity 200ms; } html.rm .ts-toc .new { animation: none; }
+html.rm .ring.draw > svg path, .paren > button.draw > svg path { animation: none; stroke-dashoffset: 0; } html.rm .ts-toc .new { animation: none; }
 
 /* =================== Desktop: the two-page spread =================== */
 @media (min-width: 1000px) {
@@ -1225,11 +1237,7 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wb-review p { margin: 0; }
 .wb-review-later { margin-top: 18px; }
 .wb-side .back-sol { margin-top: 18px; }
-/* workbook: back of the book before answering (blank lines, nothing to read), theme line (bands below 1200), mastery */
-.sol .sol-blank { display: grid; gap: 10px; margin: 2px 0; }
-.sol .sol-blank span { display: block; height: 1px; background: var(--rule, currentColor); opacity: .35; }
-.sol .sol-blank span:nth-child(2) { width: 82%; }
-.sol .sol-blank span:nth-child(3) { width: 64%; }
+/* workbook: theme line (bands below 1200), mastery */
 .wb-theme { margin-top: 4px; }
 .wb-mast { margin-left: 10px; color: var(--red); font-style: italic; }
 .wb-mastery em { font-style: normal; color: var(--red); }

@@ -1,4 +1,4 @@
-/* Cerno-Folio exercises: "Exercises 1.1–1.25", solve on the board, solution upside down at the back of the book. */
+/* Cerno-Folio exercises: "Exercises 1.1–1.25", solve on the board, then the solution is written beside it. */
 (function () {
   const F = window.F, M = F.M, D = M.D, t = F.t, n = F.n, esc = F.esc;
   const es = () => F.state.lang === "es";
@@ -20,7 +20,7 @@
     };
     const recLabel = (f) => (f && window.FOLIO_I18N.recTitle[F.state.lang][f.key]) || (f ? F.findingTitle(f) : "");
     const html = `<div class="spread"><div class="row"><div class="v"><p class="kicker">${t("nav.exercises")}</p><h1 class="title">${t("ex.index")}</h1>
-      <p class="lede">${es() ? "Tus propios errores, primero los de por debajo de tu nivel. Soluciones al final, del revés." : "Your own mistakes, below-your-level first. Solutions at the back, upside down."}</p>
+      <p class="lede">${es() ? "Tus propios errores, primero los de por debajo de tu nivel." : "Your own mistakes, below-your-level first."}</p>
       <a class="more" href="#/workbook">${t("wb.toWorkbook")}</a></div><div class="r"></div></div>
       ${M.chapters.map((c) => setRow(`<span class="secno">${c.no}</span>${F.catName(c.area)}: <em>${t("toc.exercises", { a: c.no + ".1", b: c.no + "." + (M.exSets[c.area] || []).length })}</em>`, `#/exercises/${c.area}/1`, M.exSets[c.area], `${t("chapter")} ${c.no}`)).join("")}
       ${D.recommendations.map((r) => setRow(`<span class="secno">${["i", "ii", "iii"][r.rank - 1]}.</span>${recLabel(M.findingById[r.findingId])}`, `#/train/${r.rank}/1`, M.recSets[r.rank - 1], t("nav.preface"))).join("")}
@@ -77,9 +77,9 @@
         <a class="btn ${st ? "primary" : "ghost"}" data-next href="${o.base}${o.i + 2}">${o.single ? t("nav.back") : t("ex.next")} <span class="arr">→</span></a>
       </div>
       ${o.single ? "" : `<div class="dots grid" style="--cols:${Math.ceil(Math.sqrt(list.length))}" aria-label="${t("ex.set")}">${list.map((x, j) => `<a href="${o.base}${j + 1}" class="${status(x) || ""} ${j === o.i ? "cur" : ""}" aria-label="${x.no}${status(x) ? " · " + t("ex.status." + status(x)) : ""}">${j + 1}</a>`).join("")}</div>`}
-      <section class="back-sol" aria-label="${t("ex.back")}">
-        <div class="bs-lab"><span class="kicker">${t("ex.back")}</span><span class="small faint">${es() ? "del revés" : "upside down"}</span></div>
-        <div class="sol ${st ? "up" : ""}" ${st ? "" : 'aria-hidden="true"'}><p><span class="sc">${t("solution")} ${p.no}.</span> <span class="sl">${solLine}</span></p>${winTxt}</div>
+      <section class="back-sol" aria-label="${t("solution")}">
+        <p class="kicker">${t("solution")}</p>
+        <div class="sol" aria-hidden="true">${F.solution.blank}</div>
       </section>
     </div><div class="r">
       <div data-ctx>${ctxBefore(p)}</div>
@@ -104,7 +104,8 @@
           return `<span class="small" style="display:block;margin-top:6px;color:var(--ink-2)">${t("ex.maiaLine", { elo: me, pct: F.pct(c.pGood), played: F.pct(c.pPlayed, c.pPlayed < 0.01 ? 1 : 0), san: F.san(p.played.san, { cls: "bad" }) })}</span>`;
         };
         const showFig = () => { const h = root.querySelector("[data-maia-hint]"); h && h.remove(); if (p.curve && !figBox.innerHTML.trim()) { figBox.innerHTML = F.maiaFigure(p, { fno: "E." + (o.i + 1), dia: exId }); F.flushAfter(); } };
-        const flipUp = () => { sol.classList.add("up"); sol.removeAttribute("aria-hidden"); };
+        const showSol = (still) => F.solution.write(sol, `<p><span class="sl">${solLine}</span></p>${winTxt}`, still);
+        if (st) showSol(true);
         const finish = async (uci, best) => {
           done = true;
           b.input(null);
@@ -124,7 +125,7 @@
             b.pencil({ seed: p.key, ink: [{ from: p.solution.uci[0].slice(0, 2), to: p.solution.uci[0].slice(2, 4) }] }, { draw: !F.reduced() });
           }
           root.querySelector("[data-next]").classList.replace("ghost", "primary");
-          setTimeout(flipUp, 500);
+          setTimeout(showSol, 500);
           showFig();
           if (cont.length) {
             let fen = b.fen;
@@ -161,14 +162,14 @@
           b.pencil({ seed: p.key, ink: [{ from: p.solution.uci[0].slice(0, 2), to: p.solution.uci[0].slice(2, 4) }], pencil: [{ from: p.played.uci.slice(0, 2), to: p.played.uci.slice(2, 4) }] }, { draw: false });
           b.setFen(p.fen);
         }
-        // hold to turn the page to the solution
+        // hold to see the solution
         const rv = root.querySelector("[data-reveal]");
         let hold;
         const reveal = async () => {
           if (!done) setStatus(p, "revealed");
           done = true; b.input(null);
           rv.classList.remove("holding");
-          flipUp(); showFig();
+          showSol(); showFig();
           msg.className = "ex-msg"; msg.innerHTML = `${t("solution")}: ${F.mvn(p.ply, p.solution.san[0], { glyph: "!" })} · <span class="faint">${t("ex.line")}</span> ${F.line(p.ply + 1, p.solution.san.slice(1, 4), 3)}${maiaLine()}`;
           F.swapIn(msg);
           root.querySelector("[data-next]").classList.replace("ghost", "primary");

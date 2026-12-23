@@ -746,8 +746,8 @@
       ${ctx.mode === "first" ? sheet(ctx, it) : ""}
       <div data-ctx class="wb-ctx">${WBData.hidesSource(it, lowBand(band)) && !(st && st !== "wrong") ? "" : sourceNote(it)}</div>
       <section class="back-sol" aria-label="${t("wb.solution")}">
-        <div class="bs-lab"><span class="kicker">${t("ex.back")}</span><span class="small faint">${es() ? "del revés" : "upside down"}</span></div>
-        <div class="sol" aria-hidden="true"><p class="sol-blank" aria-hidden="true"><span></span><span></span><span></span></p></div>
+        <p class="kicker">${t("wb.solution")}</p>
+        <div class="sol" aria-hidden="true">${F.solution.blank}</div>
       </section>
     </div></div></div>`;
     return meta({
@@ -758,20 +758,19 @@
         const nextA = root.querySelector("[data-next]");
         let done = false, step = 0, fen = it.fen, tries = 0;
         const say = (cls, h) => { msg.className = "ex-msg " + cls; msg.innerHTML = h; F.swapIn(msg); };
-        // the back of the book is written only once the position is answered or given up: before that
+        // the solution is written only once the position is answered or given up: before that
         // its figures (how many moves hold, each option's win %) would give the answer away
-        const flipUp = () => {
-          if (!sol.dataset.filled) { sol.innerHTML = backOfBook(it); sol.dataset.filled = "1"; }
+        const showSol = (still) => {
+          F.solution.write(sol, solutionText(it), still);
           const cx = root.querySelector("[data-ctx]");
           if (cx && !cx.innerHTML) cx.innerHTML = sourceNote(it);
-          sol.classList.add("up"); sol.removeAttribute("aria-hidden");
         };
         const optArrows = (draw) => {
           if (!choice) return;
           b.pencil({ seed: it.id, ink: it.options.map((o) => ({ from: o.slice(0, 2), to: o.slice(2, 4), dashed: true })), labels: it.options.map((o, i) => ({ sq: o.slice(2, 4), text: LETTERS[i] })) }, { draw });
         };
         optArrows(!F.reduced());
-        // the game's move and its refutation, from the back of the book
+        // the game's move and its refutation, from the solution
         sol.addEventListener("click", (e) => {
           if (!e.target.closest("[data-ref-game]") || !it.played) return;
           b.input(null); b.pencil({}, {});
@@ -781,7 +780,7 @@
           done = true; b.input(null);
           record(ok ? "right" : "revealed");
           nextA.classList.replace("ghost", "primary");
-          setTimeout(flipUp, 450);
+          setTimeout(showSol, 450);
           root.querySelectorAll("[data-opt]").forEach((x) => (x.disabled = true));
           // play on: the rest of the line, or the line that shows the point
           const rest = it.format === "line" ? [] : (it.show || []).slice(uci && uci === (it.show || [])[0] ? 1 : 0, 6);
@@ -891,8 +890,8 @@
           });
         };
         if (st && st !== "wrong") {
-          // already answered: show the position with the answer drawn, solution up
-          done = true; flipUp();
+          // already answered: show the position with the answer drawn, the solution written
+          done = true; showSol(true);
           const ans = it.format === "line" ? it.line[0] : it.format === "choice" ? it.answer : (it.accept || [])[0];
           if (ans) b.pencil({ seed: it.id, ink: [{ from: ans.slice(0, 2), to: ans.slice(2, 4) }] }, { draw: false });
           nextA.classList.replace("ghost", "primary");
@@ -900,13 +899,13 @@
           root.querySelectorAll("[data-opt]").forEach((x) => (x.disabled = true));
         } else arm();
         root.querySelectorAll("[data-opt]").forEach((x) => x.addEventListener("click", () => { if (done) return; onMove(it.options[+x.dataset.opt]); }));
-        // hold to turn the page to the solution
+        // hold to see the solution
         const rv = root.querySelector("[data-reveal]");
         let hold;
         const reveal = async () => {
           if (!done) record("revealed");
           done = true; b.input(null); rv.classList.remove("holding");
-          flipUp();
+          showSol();
           nextA.classList.replace("ghost", "primary");
           root.querySelectorAll("[data-opt]").forEach((x) => (x.disabled = true));
           const ans = it.format === "line" ? it.line : it.format === "choice" ? [it.answer] : [(it.accept || [])[0]];
@@ -925,11 +924,11 @@
     });
   }
 
-  /* What the back of the book says: the line, the computed theme, the evidence. No generated prose. */
-  function backOfBook(it) {
+  /* What the solution says: the line, the computed theme, the evidence. No generated prose. */
+  function solutionText(it) {
     const ply = plyOf(it.fen);
     const main = it.format === "line" ? it.line : it.show || [];
-    const parts = [`<p><span class="sc">${t("wb.solution")}.</span> <span class="sl">${F.line(ply, sanLine(it.fen, main), 8)}</span></p>`];
+    const parts = [`<p><span class="sl">${F.line(ply, sanLine(it.fen, main), 8)}</span></p>`];
     const tags = (it.tags || []).map((x) => t("wb.tag." + x)).filter((x) => !x.startsWith("wb.tag."));
     const nothing = (it.tags || []).includes("nothing");
     if (it.category === "mixed") {
