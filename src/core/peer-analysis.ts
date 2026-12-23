@@ -1,9 +1,12 @@
 // Peer profile, orchestration: decision records for every move of both sides.
 //  predictPeers: Maia-3 at five Elo levels (needs only the parsed games).
-//  evaluatePeers: Stockfish on the candidate moves at the pass-1 budget (needs pass-1 evals).
-import { evalKey, type AnalysisSettings, type AnalyzedGame, type EvalCache } from "./analyze";
-import { fenOf, playLine } from "./chess";
+//  PeerStage: Stockfish on the candidate moves at the pass-1 budget, game by game as each one gets
+//  its pass-1 evals and its predictions; evaluatePeers runs it when both are already there.
+import { evalKey, PRIORITY, type AnalysisSettings, type AnalyzedGame } from "./analyze";
+import { abortError, deferred, untilAbort, type Deferred } from "./async";
+import { fenOf, parseStdUci, positionFromFen } from "./chess";
 import type { EnginePool } from "./engine";
+import { CacheWrites, EvalBoard, readEvals, type EvalCache } from "./eval-cache";
 import { eloForMaia, MAIA_MIN_CLOCK } from "./level";
 import type { MaiaPrediction } from "./maia";
 import type { MaiaQuery } from "./maia-ort";
@@ -32,16 +35,21 @@ export interface PeerSkeleton {
   preds: MaiaPrediction[];
 }
 
+/** What a skeleton is before Maia answers. */
+export type PeerMove = Omit<PeerSkeleton, "preds">;
+
 export interface PredictDeps {
   predict: (queries: MaiaQuery[]) => Promise<MaiaPrediction[]>;
   batchSize?: number;
+  /** The skeletons of each game as soon as its last batch is back, in order. */
+  onGame?: (gameId: string, skeletons: PeerSkeleton[]) => void;
   onProgress?: (p: { phase: "peers-maia"; done: number; total: number }) => void;
   signal?: AbortSignal;
 }
 
 /** Blitz games with both ratings known; every move of both sides. */
-export function peerSkeletons(games: AnalyzedGame[]): Omit<PeerSkeleton, "preds">[] {
-  const out: Omit<PeerSkeleton, "preds">[] = [];
+export function peerMoves(games: Pick<AnalyzedGame, "game" | "parsed">[]): PeerMove[] {
+  const out: PeerMove[] = [];
   for (const { game, parsed } of games) {
     if (game.timeClass !== "blitz") continue;
     const eloW = eloForMaia(game.white.rating, game.source);
@@ -75,129 +83,263 @@ export function peerSkeletons(games: AnalyzedGame[]): Omit<PeerSkeleton, "preds"
   return out;
 }
 
-export async function predictPeers(games: AnalyzedGame[], deps: PredictDeps): Promise<PeerSkeleton[]> {
-  const base = peerSkeletons(games);
+/**
+ * Maia's predictions for `moves`, five Elo levels each. Batches are cut from the whole list, across
+ * games: on WebGPU the batch a query travels in changes its probabilities slightly (MAIA_BATCH in
+ * src/folio/run.ts), so the same moves must always make the same batches.
+ */
+export async function predictMoves(moves: PeerMove[], deps: PredictDeps): Promise<PeerSkeleton[]> {
   const batch = deps.batchSize ?? 256;
-  const queries: MaiaQuery[] = [];
-  for (const s of base) for (const d of PEER_ELO_DELTAS) queries.push({ fens: s.fens, eloSelf: s.elo + d, eloOppo: s.eloOpp });
+  const L = PEER_ELO_DELTAS.length;
+  const queries: MaiaQuery[] = moves.flatMap((s) => PEER_ELO_DELTAS.map((d) => ({ fens: s.fens, eloSelf: s.elo + d, eloOppo: s.eloOpp })));
   const preds: MaiaPrediction[] = [];
+  const out: PeerSkeleton[] = [];
+  let game: PeerSkeleton[] = [];
   for (let i = 0; i < queries.length; i += batch) {
-    if (deps.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    if (deps.signal?.aborted) throw abortError();
     preds.push(...(await deps.predict(queries.slice(i, i + batch))));
     deps.onProgress?.({ phase: "peers-maia", done: Math.min(i + batch, queries.length), total: queries.length });
+    while (out.length < moves.length && preds.length >= (out.length + 1) * L) {
+      const k = out.length;
+      const s: PeerSkeleton = { ...moves[k], preds: preds.slice(k * L, (k + 1) * L) };
+      out.push(s);
+      game.push(s);
+      if (moves[k + 1]?.gameId !== s.gameId) {
+        deps.onGame?.(s.gameId, game);
+        game = [];
+      }
+    }
   }
-  const L = PEER_ELO_DELTAS.length;
-  return base.map((s, i) => ({ ...s, preds: preds.slice(i * L, (i + 1) * L) }));
+  return out;
 }
 
-export interface EvaluateDeps {
+export const predictPeers = (games: AnalyzedGame[], deps: PredictDeps): Promise<PeerSkeleton[]> => predictMoves(peerMoves(games), deps);
+
+export interface PeerStageDeps {
   pool: EnginePool;
   cache?: EvalCache;
   settings: AnalysisSettings;
-  onProgress?: (p: { phase: "peers-candidates"; done: number; total: number }) => void;
+  /** Pass-1 evaluations of the run (analyzeGames fills it). A position there is never searched again. */
+  board: EvalBoard;
+  onProgress?: (p: { phase: "peers-candidates"; done: number; total: number; complete: boolean }) => void;
+  /** The decisions of each game once its searches are in. */
+  onDecisions?: (gameId: string, decisions: Decision[]) => void;
   signal?: AbortSignal;
-  /** Called with the full predictions before they are dropped (style expectations). */
-  onPolicies?: (d: Decision, preds: MaiaPrediction[]) => void;
 }
 
-/** Decision records from the skeletons and the pass-1 evals of each game. */
-export async function evaluatePeers(skeletons: PeerSkeleton[], games: AnalyzedGame[], deps: EvaluateDeps): Promise<Decision[]> {
-  const s = deps.settings;
-  const key = (fen: string) => evalKey(s, s.pass1Nodes, 1, fen);
-  const byGame = new Map(games.map((g) => [g.game.id, g]));
-  const evals = new Map<string, PositionEval>();
-  type Plan = { sk: PeerSkeleton; best: string; winPos: number; moves: string[]; inSet: boolean[]; afterFen: (string | undefined)[]; win: (number | undefined)[] };
-  const plans: Plan[] = [];
-  // Missing positions grouped by game: one engine keeps its hash across a game.
-  const missingByGame = new Map<string, Set<string>>();
-  for (const sk of skeletons) {
-    const g = byGame.get(sk.gameId)!;
-    const before = g.evals[sk.ply - 1];
-    const best = before?.lines[0]?.pv[0];
-    if (!best) continue; // No engine line: nothing to compare against.
-    const winPos = winPercentFor(before.score, sk.color);
-    const set = candidateSet(sk.preds, best);
-    const moves = set.includes(sk.played) ? set : [...set, sk.played];
-    const inSet = moves.map((m) => set.includes(m));
-    const win: (number | undefined)[] = [];
-    const afterFen: (string | undefined)[] = [];
-    for (const m of moves) {
-      if (m === best) {
-        // The best move's value is the position's own eval: no extra search.
-        win.push(winPos);
-        afterFen.push(undefined);
-      } else if (m === sk.played && g.evals[sk.ply]) {
-        win.push(winPercentFor(g.evals[sk.ply].score, sk.color));
-        afterFen.push(undefined);
-      } else {
-        const f = fenOf(playLine(sk.fen, [m]).positions[1]);
-        win.push(undefined);
-        afterFen.push(f);
-      }
-    }
-    plans.push({ sk, best, winPos, moves, inSet, afterFen, win });
-  }
-  for (const p of plans) {
-    for (const f of p.afterFen) {
-      if (!f || evals.has(f)) continue;
-      const c = await deps.cache?.getEval(key(f));
-      if (c) evals.set(f, c);
-      else {
-        const set = missingByGame.get(p.sk.gameId) ?? new Set<string>();
-        set.add(f);
-        missingByGame.set(p.sk.gameId, set);
-      }
-    }
-  }
-  // Positions shared across games are searched once.
-  const seen = new Set<string>();
-  const tasks: string[][] = [];
-  for (const set of missingByGame.values()) {
-    const t = [...set].filter((f) => !seen.has(f));
-    t.forEach((f) => seen.add(f));
-    if (t.length) tasks.push(t);
-  }
-  let done = 0;
-  await deps.pool.run(
-    tasks,
-    (fs) => fs.map((fen) => ({ fen, nodes: s.pass1Nodes, multiPv: 1 })),
-    async (_t, req, ev) => {
-      evals.set(req.fen, ev);
-      await deps.cache?.setEval(key(req.fen), ev);
-      deps.onProgress?.({ phase: "peers-candidates", done: ++done, total: seen.size });
-    },
-    deps.signal,
-  );
-  if (deps.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+/** One decision waiting for the evals of its candidate moves. */
+interface Plan {
+  sk: PeerSkeleton;
+  best: string;
+  winPos: number;
+  moves: string[];
+  inSet: boolean[];
+  /** Win % after each move, or the position (FEN) whose eval gives it. */
+  win: (number | string)[];
+}
 
-  return plans.map((p) => {
-    const { sk } = p;
-    const win = p.win.map((w, i) => w ?? winPercentFor(evals.get(p.afterFen[i]!)!.score, sk.color));
-    const mass = sk.preds.map((pred) => p.moves.reduce((a, m, i) => a + (p.inSet[i] ? (pred.policy[m] ?? 0) : 0), 0));
-    const d = finishDecision({
-      gameId: sk.gameId,
-      ply: sk.ply,
-      mover: sk.mover,
-      color: sk.color,
-      moveNumber: sk.moveNumber,
-      phase: sk.phase,
-      clockBefore: sk.clockBefore,
-      timeSpent: sk.timeSpent,
-      inScope: sk.inScope,
-      elo: sk.elo,
-      eloOpp: sk.eloOpp,
-      fen: sk.fen,
-      played: sk.played,
-      engineBest: p.best,
-      moves: p.moves,
-      inSet: p.inSet,
-      p: sk.preds.map((pred) => p.moves.map((m) => pred.policy[m] ?? 0)),
-      mass,
-      win,
-      winPosition: p.winPos,
-    });
-    d.attr = styleAttr(sk.fen, sk.played, sk.moveNumber, sk.preds);
-    deps.onPolicies?.(d, sk.preds);
-    return d;
+interface StageGame {
+  id: string;
+  evals?: PositionEval[];
+  skeletons?: PeerSkeleton[];
+  decisions?: Decision[];
+}
+
+/**
+ * Candidate searches of the peer profile. A position several games need is searched once, by the
+ * first of them in `gameIds` order: games are planned strictly in that order, each as soon as it
+ * and the ones before it have their pass-1 evals and predictions. So the searches of each game are
+ * always the same ones, whatever finishes first.
+ *
+ * Positions count as the same with their whole FEN here, and without the move counters in pass 1
+ * and the cache (evalKey). It repeats about one search in a thousand, and gives the figures the
+ * reports have always had: which searches a task makes is part of their result (EnginePool).
+ */
+export class PeerStage {
+  private readonly games: StageGame[];
+  private readonly byId: Map<string, StageGame>;
+  /** Next game to plan. */
+  private cursor = 0;
+  /** Planning reads the cache, so one game's plan waits for the previous one's. */
+  private planning: Promise<void> = Promise.resolve();
+  /** Candidate evaluations found or being searched, by FEN. */
+  private readonly candidates = new Map<string, Deferred<PositionEval>>();
+  /** Keys this run searches for its candidates: from then on the cache's entry may be from this run. */
+  private readonly searched = new Set<string>();
+  private readonly writes = new CacheWrites();
+  private readonly finished = deferred<Decision[]>();
+  /** Games planned, and the searches they need. */
+  private plannedGames = 0;
+  private planned = 0;
+  private done = 0;
+  private open: number;
+
+  /** @param gameIds The games that will get both `addEvals` and `addSkeletons`. */
+  constructor(
+    gameIds: string[],
+    private readonly deps: PeerStageDeps,
+  ) {
+    this.games = gameIds.map((id) => ({ id }));
+    this.byId = new Map(this.games.map((g) => [g.id, g]));
+    this.open = this.games.length;
+    if (!this.open) this.finished.resolve([]);
+  }
+
+  /** The decisions of every game, in `gameIds` order. */
+  decisions(): Promise<Decision[]> {
+    return untilAbort(this.finished.promise, this.deps.signal);
+  }
+
+  /** The pass-1 evals of a game. Games outside `gameIds` are ignored. */
+  addEvals(id: string, evals: PositionEval[]): void {
+    const g = this.byId.get(id);
+    if (!g) return;
+    g.evals = evals;
+    this.advance();
+  }
+
+  addSkeletons(id: string, skeletons: PeerSkeleton[]): void {
+    const g = this.byId.get(id);
+    if (!g) return;
+    g.skeletons = skeletons;
+    this.advance();
+  }
+
+  private advance(): void {
+    for (let g = this.games[this.cursor]; g?.evals && g.skeletons; g = this.games[++this.cursor]) {
+      const ready = g as Required<StageGame>;
+      this.planning = this.planning.then(() => this.start(ready));
+      this.planning.catch((e: Error) => this.finished.reject(e));
+    }
+  }
+
+  private async start(g: Required<StageGame>): Promise<void> {
+    const { deps } = this;
+    const s = deps.settings;
+    const keyOf = (fen: string) => evalKey(s, s.pass1Nodes, 1, fen);
+    const plans = g.skeletons.map((sk) => plan(sk, g.evals)).filter((p) => p !== undefined);
+    // The first game that needs a position owns it.
+    const mine = [...new Set(plans.flatMap(pendingFens))].filter((fen) => !this.candidates.has(fen) && !deps.board.has(keyOf(fen)));
+    for (const fen of mine) this.candidates.set(fen, deferred());
+    // Only what was stored before this run: what the run itself stores depends on timing.
+    const cached = await readEvals(deps.cache, mine.map(keyOf).filter((k) => !this.searched.has(k)));
+    if (deps.signal?.aborted) return;
+    const search: string[] = [];
+    for (const fen of mine) {
+      const hit = cached.get(keyOf(fen));
+      if (hit) this.candidates.get(fen)!.resolve(hit);
+      else search.push(fen);
+    }
+    // Two FENs can share a key (they differ in the move counters): the first one is stored, not the last to end.
+    const store = new Map<string, string>();
+    for (const fen of search) {
+      const key = keyOf(fen);
+      if (!this.searched.has(key)) store.set(fen, key);
+      this.searched.add(key);
+    }
+    this.plannedGames++;
+    this.planned += search.length;
+    if (search.length) {
+      deps.pool
+        .submit({
+          requests: search.map((fen) => ({ fen, nodes: s.pass1Nodes, multiPv: 1 })),
+          priority: PRIORITY.candidates,
+          weight: search.length,
+          signal: deps.signal,
+          onResult: ({ fen }, ev) => {
+            const key = store.get(fen);
+            if (key) this.writes.add(deps.cache?.setEval(key, ev));
+            this.candidates.get(fen)!.resolve(ev);
+            this.done++;
+            this.report();
+          },
+        })
+        .catch((e: Error) => this.finished.reject(e));
+    }
+    this.report();
+    // Not awaited: the next game is planned meanwhile, and a pool slot is never held waiting.
+    this.finish(g, plans).catch((e: Error) => this.finished.reject(e));
+  }
+
+  private async finish(g: Required<StageGame>, plans: Plan[]): Promise<void> {
+    const { board, settings: s } = this.deps;
+    const fens = [...new Set(plans.flatMap(pendingFens))];
+    const evals = await Promise.all(fens.map((fen) => this.candidates.get(fen)?.promise ?? board.wait(evalKey(s, s.pass1Nodes, 1, fen))));
+    const evalOf = new Map(fens.map((fen, i) => [fen, evals[i]]));
+    g.decisions = plans.map((p) => decide(p, (fen) => winPercentFor(evalOf.get(fen)!.score, p.sk.color)));
+    this.deps.onDecisions?.(g.id, g.decisions);
+    if (--this.open > 0) return;
+    await this.writes.settled();
+    this.finished.resolve(this.games.flatMap((x) => x.decisions!));
+  }
+
+  private report(): void {
+    const all = this.plannedGames === this.games.length;
+    const total = all ? this.planned : Math.max(this.done + 1, Math.round((this.planned * this.games.length) / this.plannedGames));
+    this.deps.onProgress?.({ phase: "peers-candidates", done: this.done, total, complete: all && this.done === this.planned });
+  }
+}
+
+/** The candidate moves of a decision and where the value of each one comes from. */
+function plan(sk: PeerSkeleton, evals: PositionEval[]): Plan | undefined {
+  const before = evals[sk.ply - 1];
+  const best = before?.lines[0]?.pv[0];
+  if (!best) return undefined; // No engine line: nothing to compare against.
+  const winPos = winPercentFor(before.score, sk.color);
+  const set = candidateSet(sk.preds, best);
+  const moves = set.includes(sk.played) ? set : [...set, sk.played];
+  const pos = positionFromFen(sk.fen);
+  const win = moves.map((m) => {
+    // The best move's value is the position's own eval, and the played move's the next position's: no extra search.
+    if (m === best) return winPos;
+    if (m === sk.played && evals[sk.ply]) return winPercentFor(evals[sk.ply].score, sk.color);
+    const after = pos.clone();
+    after.play(parseStdUci(pos, m)!);
+    return fenOf(after);
   });
+  return { sk, best, winPos, moves, inSet: moves.map((m) => set.includes(m)), win };
+}
+
+/** The positions a plan waits for. */
+const pendingFens = (p: Plan): string[] => p.win.filter((w) => typeof w === "string");
+
+function decide(p: Plan, winOf: (fen: string) => number): Decision {
+  const { sk } = p;
+  const d = finishDecision({
+    gameId: sk.gameId,
+    ply: sk.ply,
+    mover: sk.mover,
+    color: sk.color,
+    moveNumber: sk.moveNumber,
+    phase: sk.phase,
+    clockBefore: sk.clockBefore,
+    timeSpent: sk.timeSpent,
+    inScope: sk.inScope,
+    elo: sk.elo,
+    eloOpp: sk.eloOpp,
+    fen: sk.fen,
+    played: sk.played,
+    engineBest: p.best,
+    moves: p.moves,
+    inSet: p.inSet,
+    p: sk.preds.map((pred) => p.moves.map((m) => pred.policy[m] ?? 0)),
+    mass: sk.preds.map((pred) => p.moves.reduce((a, m, i) => a + (p.inSet[i] ? (pred.policy[m] ?? 0) : 0), 0)),
+    win: p.win.map((w) => (typeof w === "number" ? w : winOf(w))),
+    winPosition: p.winPos,
+  });
+  d.attr = styleAttr(sk.fen, sk.played, sk.moveNumber, sk.preds);
+  return d;
+}
+
+/** Decision records from the skeletons and the pass-1 evals of each game, both already complete. */
+export async function evaluatePeers(skeletons: PeerSkeleton[], games: AnalyzedGame[], deps: Omit<PeerStageDeps, "board"> & { board?: EvalBoard }): Promise<Decision[]> {
+  const s = deps.settings;
+  const board = deps.board ?? new EvalBoard();
+  if (!deps.board) for (const g of games) [g.parsed.startFen, ...g.parsed.plies.map((p) => p.fenAfter)].forEach((f, i) => g.evals[i] && board.set(evalKey(s, s.pass1Nodes, 1, f), g.evals[i]));
+  const byGame = new Map<string, PeerSkeleton[]>();
+  for (const sk of skeletons) byGame.set(sk.gameId, [...(byGame.get(sk.gameId) ?? []), sk]);
+  const stage = new PeerStage([...byGame.keys()], { ...deps, board });
+  for (const g of games) stage.addEvals(g.game.id, g.evals);
+  for (const [id, sks] of byGame) stage.addSkeletons(id, sks);
+  return stage.decisions();
 }

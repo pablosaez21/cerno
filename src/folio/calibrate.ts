@@ -25,7 +25,11 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i);
  */
 export async function calibrateRamp(max: number, signal?: AbortSignal): Promise<Record<number, number> | undefined> {
   const pool = new EnginePool(() => workerTransport(), Math.max(1, max));
+  const stop = () => pool.stop();
   try {
+    if (signal?.aborted) return undefined;
+    // At once, engines still starting included: an analysis is waiting for the processor.
+    signal?.addEventListener("abort", stop, { once: true });
     await pool.start();
     const out: Record<number, number> = {};
     for (let n = 1; n <= pool.size; n++) {
@@ -43,6 +47,7 @@ export async function calibrateRamp(max: number, signal?: AbortSignal): Promise<
     }
     return out;
   } finally {
+    signal?.removeEventListener("abort", stop);
     pool.stop();
   }
 }

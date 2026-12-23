@@ -1,0 +1,116 @@
+diff --git a/src/emscripten/extern-post.js b/src/emscripten/extern-post.js
+index bcdc5d3c..7dc76128 100644
+--- a/src/emscripten/extern-post.js
++++ b/src/emscripten/extern-post.js
+@@ -117,7 +117,7 @@ if (isPthreadWorker) {
+             ///engine pushes commands onto the glue queue (uci() in glue.cpp),
+             ///which uciP->loop() on the (proxy) main thread consumes.
+             var fn = IS_ASYNCIFY ? "command" : "uci";
+-            engine.ccall(fn, null, ["string"], [cmd], {async: IS_ASYNCIFY && /^go\b/.test(cmd)});
++            engine.ccall(fn, null, ["string"], [cmd]);
+             ///NOTE: The engine must be fully initialized before we can close the Pthreads. so we have to check this here, not in onmessage.sendCommand
+             if (cmd === "quit") {
+                 /// Close the Pthreads.
+@@ -179,11 +179,8 @@ if (isPthreadWorker) {
+             if (!IS_ASYNCIFY) {
+                 engine.onDoneSearching = processQueue;
+             } else {
+-                engine.onDoneSearching = function ()
+-                {
+-                    /// The delay is only necessary for the single-threaded engine.
+-                    setTimeout(processQueue, 1);
+-                };
++                /// Without ASYNCIFY a search is synchronous: processQueue goes on by itself after it.
++                engine.onDoneSearching = function () {};
+             }
+             engine.processCommand = processCommand;
+             if (startUpQueue.length) {
+diff --git a/src/emscripten/wasm-makefile.mk b/src/emscripten/wasm-makefile.mk
+index cd9103f5..0ba3a3c5 100644
+--- a/src/emscripten/wasm-makefile.mk
++++ b/src/emscripten/wasm-makefile.mk
+@@ -15,7 +15,8 @@ ifeq ($(ASMJS),yes)
+ 	ssse3 = no
+ 	sse41 = no
+ else
+-	EM_CXXFLAGS += -msimd128
++	# No contraction: a relaxed multiply-add rounds differently on each CPU.
++	EM_CXXFLAGS += -msimd128 -mrelaxed-simd -ffp-contract=off
+ 	# CPU settings
+ 	popcnt = yes
+ 	sse = yes
+@@ -110,8 +111,6 @@ ifeq ($(WASM_SINGLE_THREADED),yes)
+ 	#EM_LDFLAGS += -s EXPORTED_FUNCTIONS="['_stop', '_ponderhit', '_main']"
+ 	# Add a second pre-js file.
+ 	#EM_LDFLAGS  += --pre-js emscripten/pre-single-threaded.js
+-	EM_LDFLAGS  += -s ASYNCIFY=1
+-	EM_LDFLAGS  += -s ASYNCIFY_STACK_SIZE=10485760
+ 	#NOTE: Single-threaded uses the on-demand command() ccall (process_command),
+ 	#NOT the glue queue / loop() design (there is no (proxy) main thread). So
+ 	#glue.cpp is not needed and _command (not _uci) is exported.
+diff --git a/src/nnue/layers/affine_transform_sparse_input.h b/src/nnue/layers/affine_transform_sparse_input.h
+index 6b44700a..57c33ef1 100644
+--- a/src/nnue/layers/affine_transform_sparse_input.h
++++ b/src/nnue/layers/affine_transform_sparse_input.h
+@@ -138,6 +138,7 @@ class AffineTransformSparseInput {
+     #elif defined(USE_SSSE3)
+         using invec_t  = __m128i;
+         using outvec_t = __m128i;
++        #define vec_add_32 _mm_add_epi32
+         #define vec_set_32 _mm_set1_epi32
+         #define vec_add_dpbusd_32 SIMD::m128_add_dpbusd_epi32
+     #elif defined(USE_NEON_DOTPROD)
+@@ -177,7 +178,7 @@ class AffineTransformSparseInput {
+         constexpr IndexType NumRegs =
+     #if (defined(USE_VNNI) && defined(USE_AVX512)) || defined(USE_NEON_DOTPROD)
+           3 * NumAccums;
+-    #elif defined(USE_AVXVNNI)
++    #elif defined(USE_AVXVNNI) || defined(__wasm_relaxed_simd__)
+           2 * NumAccums;
+     #else
+           NumAccums;
+@@ -188,7 +189,7 @@ class AffineTransformSparseInput {
+         for (IndexType k = 0; k < NumAccums; ++k)
+             acc[k] = biasvec[k];
+ 
+-    #if defined(USE_AVXVNNI)
++    #if defined(USE_AVXVNNI) || defined(__wasm_relaxed_simd__)
+         for (IndexType k = NumAccums; k < NumRegs; ++k)
+             acc[k] = vec_set_32(0);
+     #elif defined(USE_NEON_DOTPROD)
+@@ -266,7 +267,7 @@ class AffineTransformSparseInput {
+             asm("" : "+r"(base_addr), "+r"(weights_base));  // opt barrier
+         #endif
+ 
+-        #if defined(USE_AVXVNNI)
++        #if defined(USE_AVXVNNI) || defined(__wasm_relaxed_simd__)
+             while (bits)
+             {
+                 const isize   i0   = pop_lsb(bits);
+@@ -360,7 +361,7 @@ class AffineTransformSparseInput {
+         #endif
+         }
+ 
+-        #if defined(USE_AVXVNNI)
++        #if defined(USE_AVXVNNI) || defined(__wasm_relaxed_simd__)
+         for (IndexType l = 0; l < NumAccums; ++l)
+             acc[l] = vec_add_32(acc[l], acc[l + NumAccums]);
+         #elif defined(USE_NEON_DOTPROD)
+diff --git a/src/search.cpp b/src/search.cpp
+index b91d90b9..3fc13abe 100644
+--- a/src/search.cpp
++++ b/src/search.cpp
+@@ -2129,13 +2129,6 @@ void SearchManager::check_time(Search::Worker& worker) {
+     TimePoint elapsed = tm.elapsed([&worker]() { return worker.threads.nodes_searched(); });
+     TimePoint tick    = worker.limits.startTime + elapsed;
+ 
+-#ifdef __EMSCRIPTEN_SINGLE_THREADED__
+-    if (elapsed - lastElapsed >= 45) {
+-        lastElapsed = elapsed;
+-        emscripten_sleep(0);
+-    }
+-#endif
+-
+     if (tick - lastInfoTime >= 1000)
+     {
+         lastInfoTime = tick;

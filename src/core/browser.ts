@@ -1,18 +1,20 @@
 // Browser adapters: Stockfish in a Web Worker and an IndexedDB cache.
-import type { AnalyzedGame, EvalCache } from "./analyze";
+import type { AnalyzedGame } from "./analyze";
 import type { UciTransport } from "./engine";
-import type { MaiaPrediction } from "./maia";
+import { engineBuild } from "./engine-build";
+import type { EvalCache } from "./eval-cache";
 import type { Decision } from "./peers";
 import type { PositionEval } from "./types";
 
-export const ENGINE_URL = "/engine/stockfish-19-lite-single.js";
-
-export function workerTransport(url = ENGINE_URL): UciTransport {
+export function workerTransport(url = `/engine/stockfish-19-${engineBuild()}.js`): UciTransport {
   const worker = new Worker(url);
   return {
     send: (cmd) => worker.postMessage(cmd),
     onLine: (cb) => {
       worker.onmessage = (e: MessageEvent) => cb(String(e.data));
+    },
+    onError: (cb) => {
+      worker.onerror = (e) => cb(new Error(e.message || "Stockfish no ha podido arrancar"));
     },
     terminate: () => worker.terminate(),
   };
@@ -29,13 +31,14 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains("evals")) db.createObjectStore("evals");
       if (!db.objectStoreNames.contains("games")) db.createObjectStore("games");
       if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta");
-      // Maia-3 predictions, by model, Elo and position history. Separate store:
-      // adding it does not touch the Stockfish evaluations already saved.
-      if (!db.objectStoreNames.contains("maia")) db.createObjectStore("maia");
       // Peer decision records, one entry per game (new store: other caches stay valid).
       if (!db.objectStoreNames.contains("peers")) db.createObjectStore("peers");
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      // Another tab deletes or upgrades the database: it waits for every open connection to close.
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   });
 }
@@ -47,13 +50,21 @@ function request<T>(r: IDBRequest<T>): Promise<T> {
   });
 }
 
+/** Evaluations per write: one transaction per position would dominate the run time. */
+const EVAL_BATCH = 200;
+
 /**
- * Evals are written in batches: one transaction per position would dominate
- * the run time. Call `flush()` when the analysis ends.
+ * The browser's cache. Evaluations are written in batches of EVAL_BATCH, and with each finished
+ * game; call `flush()` when the analysis ends and `close()` when done with the cache.
  */
 export class IdbCache implements EvalCache {
+  /** Not written yet. */
   private pending = new Map<string, PositionEval>();
+  /** Every batch on its way, one after another. Never rejects: a batch that fails (storage full) is dropped. */
   private flushing: Promise<void> = Promise.resolve();
+
+  /** Writes started and not finished: closing waits for them. */
+  private readonly writing = new Set<Promise<void>>();
 
   private constructor(private readonly db: IDBDatabase) {}
 
@@ -66,14 +77,20 @@ export class IdbCache implements EvalCache {
   }
 
   async getEval(key: string): Promise<PositionEval | undefined> {
-    const p = this.pending.get(key);
-    if (p) return p;
-    return request(this.db.transaction("evals").objectStore("evals").get(key));
+    return (await this.getEvals([key]))[0];
   }
 
+  /** Sees every evaluation set before the call. */
+  async getEvals(keys: string[]): Promise<(PositionEval | undefined)[]> {
+    await this.flush();
+    const store = this.db.transaction("evals").objectStore("evals");
+    return Promise.all(keys.map((k) => request<PositionEval | undefined>(store.get(k))));
+  }
+
+  /** Keeps the evaluation for the next batch: the search that made it does not wait for the disk. */
   async setEval(key: string, ev: PositionEval): Promise<void> {
     this.pending.set(key, ev);
-    if (this.pending.size >= 200) await this.flush();
+    if (this.pending.size >= EVAL_BATCH) void this.flush();
   }
 
   async getGame(key: string): Promise<AnalyzedGame | undefined> {
@@ -81,34 +98,39 @@ export class IdbCache implements EvalCache {
   }
 
   async setGame(key: string, game: AnalyzedGame): Promise<void> {
-    await this.flush();
-    const tx = this.db.transaction("games", "readwrite");
-    tx.objectStore("games").put(game, key);
-    await done(tx);
+    // Its evaluations go to the disk around the same time: a page killed half way keeps most of what it searched.
+    void this.flush();
+    await this.put("games", [[key, game]]);
   }
 
   flush(): Promise<void> {
     if (!this.pending.size) return this.flushing;
     const batch = this.pending;
     this.pending = new Map();
-    this.flushing = this.flushing.then(async () => {
-      const tx = this.db.transaction("evals", "readwrite");
-      const store = tx.objectStore("evals");
-      for (const [k, v] of batch) store.put(v, k);
-      await done(tx);
-    });
+    this.flushing = this.flushing.then(() => this.put("evals", batch)).catch(() => {});
     return this.flushing;
   }
 
-  async getMaia(key: string): Promise<MaiaPrediction | undefined> {
-    return request(this.db.transaction("maia").objectStore("maia").get(key));
+  /** Ends the writes under way, saves what is pending and lets go of the database. */
+  async close(): Promise<void> {
+    // At least once: a batch can be waiting its turn, neither pending nor being written.
+    do {
+      await this.flush();
+      await Promise.allSettled(this.writing);
+    } while (this.pending.size || this.writing.size);
+    this.db.close();
   }
 
-  async setMaiaMany(entries: [string, MaiaPrediction][]): Promise<void> {
-    if (!entries.length) return;
-    const tx = this.db.transaction("maia", "readwrite");
-    for (const [k, v] of entries) tx.objectStore("maia").put(v, k);
-    await done(tx);
+  private put(store: string, entries: Iterable<[string, unknown]>): Promise<void> {
+    const write = (async () => {
+      const tx = this.db.transaction(store, "readwrite");
+      for (const [k, v] of entries) tx.objectStore(store).put(v, k);
+      await done(tx);
+    })();
+    this.writing.add(write);
+    const ended = () => void this.writing.delete(write);
+    write.then(ended, ended);
+    return write;
   }
 
   async getPeers(key: string): Promise<Decision[] | undefined> {
@@ -116,9 +138,7 @@ export class IdbCache implements EvalCache {
   }
 
   async setPeers(key: string, decisions: Decision[]): Promise<void> {
-    const tx = this.db.transaction("peers", "readwrite");
-    tx.objectStore("peers").put(decisions, key);
-    await done(tx);
+    await this.put("peers", [[key, decisions]]);
   }
 
   /** Small key-value store for the interface (last report, review answers). */
@@ -127,16 +147,7 @@ export class IdbCache implements EvalCache {
   }
 
   async setMeta(key: string, value: unknown): Promise<void> {
-    const tx = this.db.transaction("meta", "readwrite");
-    tx.objectStore("meta").put(value, key);
-    await done(tx);
-  }
-
-  async clear(): Promise<void> {
-    const tx = this.db.transaction(["evals", "games"], "readwrite");
-    tx.objectStore("evals").clear();
-    tx.objectStore("games").clear();
-    await done(tx);
+    await this.put("meta", [[key, value]]);
   }
 }
 

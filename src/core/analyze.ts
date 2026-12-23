@@ -3,11 +3,17 @@
 //           after a move is the eval before the next one.
 //   Pass 2: only the player's moves that lose win probability in pass 1, with
 //           a larger budget and MultiPV, before and after the move.
+// The passes overlap: a game goes to pass 2 as soon as its own pass 1 ends, so no engine waits
+// for the slowest game. What each task searches, and in which order, never depends on timing.
 import { positionKey } from "./chess";
+import { abortError, deferred, untilAbort } from "./async";
 import type { AnalyseRequest, EnginePool } from "./engine";
+import { CacheWrites, EvalBoard, readEvals, type EvalCache } from "./eval-cache";
 import { parseGameMoves, type ParsedGame } from "./game";
-import type { GameRecord, PositionEval } from "./types";
+import type { GameRecord, PlyRecord, PositionEval } from "./types";
 import { winPercentFor } from "./winprob";
+
+export type { EvalCache } from "./eval-cache";
 
 export interface AnalysisSettings {
   pass1Nodes: number;
@@ -36,13 +42,6 @@ export const DEFAULT_SETTINGS: AnalysisSettings = {
 /** Bump when the stored shape of AnalyzedGame changes. */
 export const ANALYSIS_VERSION = 1;
 
-export interface EvalCache {
-  getEval(key: string): Promise<PositionEval | undefined>;
-  setEval(key: string, ev: PositionEval): Promise<void>;
-  getGame(key: string): Promise<AnalyzedGame | undefined>;
-  setGame(key: string, game: AnalyzedGame): Promise<void>;
-}
-
 export interface DeepEval {
   before: PositionEval;
   after: PositionEval;
@@ -60,7 +59,10 @@ export interface AnalyzedGame {
 export interface Progress {
   phase: "pass1" | "pass2" | "done";
   done: number;
+  /** In pass 2, an estimate until every game has gone through pass 1 (the passes overlap). */
   total: number;
+  /** The phase has ended (`done >= total` alone does not say it while `total` is an estimate). */
+  complete: boolean;
   /** Games served from cache without engine work. */
   cachedGames: number;
 }
@@ -81,19 +83,46 @@ export const evalKey = (s: AnalysisSettings, nodes: number, multiPv: number, fen
 export const gameKey = (s: AnalysisSettings, id: string) =>
   `${ANALYSIS_VERSION}|${s.engineId}|${s.pass1Nodes}|${s.pass2Nodes}|${s.multiPv}|${s.candidateLoss}|${id}`;
 
-export async function analyzeGames(
-  games: GameRecord[],
-  deps: {
-    pool: EnginePool;
-    cache?: EvalCache;
-    settings?: AnalysisSettings;
-    onProgress?: (p: Progress) => void;
-    onGame?: (e: GameDone) => void;
-    signal?: AbortSignal;
-  },
-): Promise<AnalyzedGame[]> {
-  const s = deps.settings ?? DEFAULT_SETTINGS;
-  const cache = deps.cache;
+/** Order of the engine queue: what other work waits for goes first. */
+export const PRIORITY = { pass1: 2, pass2: 1, candidates: 0 } as const;
+
+export interface AnalyzeDeps {
+  pool: EnginePool;
+  cache?: EvalCache;
+  settings?: AnalysisSettings;
+  onProgress?: (p: Progress) => void;
+  onGame?: (e: GameDone) => void;
+  /** Each game when every position has its pass-1 eval, cached games included: the candidate stage starts from here. */
+  onEvals?: (game: AnalyzedGame) => void;
+  /** Filled with the pass-1 evaluations of the run, for the stages that run alongside. */
+  board?: EvalBoard;
+  /** Games already parsed, by id. */
+  parsed?: Map<string, ParsedGame>;
+  signal?: AbortSignal;
+}
+
+/** A game without a cached analysis, on its way through the passes. */
+interface Pending {
+  game: GameRecord;
+  parsed: ParsedGame;
+  /** Position i = after ply i, as in AnalyzedGame.evals. */
+  fens: string[];
+  keys: string[];
+  /** Positions without an eval yet. */
+  missing: number;
+}
+
+const isPlayers = (game: GameRecord) => (p: PlyRecord) => p.color === game.playerColor;
+
+/** The two pass-2 searches of a player move: the position before it (MultiPV) and after it. */
+function deepRequests(s: AnalysisSettings, p: PlyRecord): { before: AnalyseRequest; after: AnalyseRequest } {
+  return { before: { fen: p.fenBefore, nodes: s.pass2Nodes, multiPv: s.multiPv }, after: { fen: p.fenAfter, nodes: s.pass2Nodes, multiPv: 1 } };
+}
+
+export async function analyzeGames(games: GameRecord[], deps: AnalyzeDeps): Promise<AnalyzedGame[]> {
+  const { pool, cache, signal, settings: s = DEFAULT_SETTINGS, board = new EvalBoard() } = deps;
+  const writes = new CacheWrites();
+  const reqKey = (r: AnalyseRequest) => evalKey(s, r.nodes, r.multiPv, r.fen);
   const tell = (pass: 1 | 2, game: AnalyzedGame) => {
     try {
       deps.onGame?.({ pass, game });
@@ -101,154 +130,143 @@ export async function analyzeGames(
       // A live view must not stop the analysis.
     }
   };
-  const results = new Map<string, AnalyzedGame>();
-  const pending: { game: GameRecord; parsed: ParsedGame; evals: (PositionEval | undefined)[] }[] = [];
 
-  for (const game of games) {
-    const cached = await cache?.getGame(gameKey(s, game.id));
-    if (cached) {
-      results.set(game.id, { ...cached, game });
-      continue;
+  // ---- What is already known
+  const results = new Map<string, AnalyzedGame>();
+  const pending: Pending[] = [];
+  const stored = await Promise.all(games.map((g) => cache?.getGame(gameKey(s, g.id)).catch(() => undefined)));
+  games.forEach((game, i) => {
+    const hit = stored[i];
+    // The deep evals are the moves of one side: the same game seen from the other player is another analysis.
+    if (hit && hit.game.playerColor === game.playerColor) {
+      results.set(game.id, { ...hit, game });
+      return;
     }
     let parsed: ParsedGame;
     try {
-      parsed = parseGameMoves(game);
+      parsed = deps.parsed?.get(game.id) ?? parseGameMoves(game);
     } catch {
-      continue; // Unreadable PGN: skipped, reported by the caller as missing.
+      return; // Unreadable PGN: skipped, reported by the caller as missing.
     }
-    if (!parsed.plies.length) continue;
-    pending.push({ game, parsed, evals: [] });
-  }
+    if (!parsed.plies.length) return;
+    const fens = [parsed.startFen, ...parsed.plies.map((x) => x.fenAfter)];
+    pending.push({ game, parsed, fens, keys: fens.map((f) => evalKey(s, s.pass1Nodes, 1, f)), missing: 0 });
+  });
   const cachedGames = results.size;
-  for (const g of results.values()) tell(2, g);
-
-  // ---- Pass 1. Each distinct position is searched once, by the first game that
-  // has it (9% of the positions of 100 games repeat across games); the result is
-  // then given to every game with that position.
-  const fensOf = (p: (typeof pending)[number]) => [p.parsed.startFen, ...p.parsed.plies.map((x) => x.fenAfter)];
-  const owner = new Map<string, number>();
-  const found = new Map<string, PositionEval>();
-  for (let pi = 0; pi < pending.length; pi++) {
-    const p = pending[pi];
-    const fens = fensOf(p);
-    for (let i = 0; i < fens.length; i++) {
-      p.evals[i] = await cache?.getEval(evalKey(s, s.pass1Nodes, 1, fens[i]));
-      const k = positionKey(fens[i]);
-      if (!p.evals[i] && !owner.has(k)) owner.set(k, pi);
-    }
+  // Every eval this run could reuse is read now, before it writes any: what a task searches must
+  // not depend on which other task finished first.
+  const known = await readEvals(
+    cache,
+    pending.flatMap((p) => [...p.keys, ...p.parsed.plies.filter(isPlayers(p.game)).flatMap((x) => Object.values(deepRequests(s, x)).map(reqKey))]),
+  );
+  if (signal?.aborted) throw abortError();
+  for (const g of results.values()) {
+    [g.parsed.startFen, ...g.parsed.plies.map((x) => x.fenAfter)].forEach((f, i) => board.set(evalKey(s, s.pass1Nodes, 1, f), g.evals[i]));
   }
-  const total1 = owner.size;
+
+  // ---- Pass 1. Each distinct position is searched once, by the first game that has it (9% of the
+  // positions of 100 games repeat across games), and given to every game with that position.
+  const waiting = new Map<string, Pending[]>();
+  const tasks1: AnalyseRequest[][] = pending.map((p) => {
+    const mine: AnalyseRequest[] = [];
+    p.keys.forEach((k, i) => {
+      const hit = known.get(k);
+      if (hit) return board.set(k, hit);
+      if (board.get(k)) return;
+      p.missing++;
+      const others = waiting.get(k);
+      if (others) return void others.push(p);
+      waiting.set(k, [p]);
+      board.expect(k);
+      mine.push({ fen: p.fens[i], nodes: s.pass1Nodes, multiPv: 1 });
+    });
+    return mine;
+  });
+  const total1 = waiting.size;
   let done1 = 0;
-  // Per game, the positions still without an eval; a game is told as soon as it has them all.
-  const missing = pending.map(() => 0);
-  const waiting = new Map<string, number[]>();
-  pending.forEach((p, pi) =>
-    fensOf(p).forEach((fen, i) => {
-      if (p.evals[i]) return;
-      missing[pi]++;
-      const k = positionKey(fen);
-      waiting.set(k, [...(waiting.get(k) ?? []), pi]);
-    }),
-  );
-  const pass1Done = (pi: number) => {
-    const p = pending[pi];
-    fensOf(p).forEach((fen, i) => (p.evals[i] ??= found.get(positionKey(fen))));
-    tell(1, { game: p.game, parsed: p.parsed, evals: [...p.evals] as PositionEval[], deep: {} });
-  };
-  missing.forEach((m, pi) => m === 0 && pass1Done(pi));
-  deps.onProgress?.({ phase: "pass1", done: 0, total: total1, cachedGames });
-  await deps.pool.run(
-    pending.map((p, pi) => ({ p, pi })),
-    ({ p, pi }) => {
-      const seen = new Set<string>();
-      return fensOf(p)
-        .filter((fen, i) => {
-          const k = positionKey(fen);
-          if (p.evals[i] || owner.get(k) !== pi || seen.has(k)) return false;
-          seen.add(k);
-          return true;
-        })
-        .map((fen) => ({ fen, nodes: s.pass1Nodes, multiPv: 1 }));
-    },
-    async (_t, req, ev) => {
-      const k = positionKey(req.fen);
-      found.set(k, ev);
-      for (const pi of waiting.get(k) ?? []) if (--missing[pi] === 0) pass1Done(pi);
-      waiting.delete(k);
-      await cache?.setEval(evalKey(s, s.pass1Nodes, 1, req.fen), ev);
-      done1++;
-      deps.onProgress?.({ phase: "pass1", done: done1, total: total1, cachedGames });
-    },
-    deps.signal,
-  );
-  if (deps.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-  for (const p of pending) fensOf(p).forEach((fen, i) => (p.evals[i] ??= found.get(positionKey(fen))));
+  const report1 = () => deps.onProgress?.({ phase: "pass1", done: done1, total: total1, complete: done1 === total1, cachedGames });
 
-  // ---- Pass 2
-  type Job = { p: (typeof pending)[number]; requests: AnalyseRequest[]; deep: Record<number, Partial<DeepEval>> };
-  const jobs: Job[] = [];
-  let total2 = 0;
-  for (const p of pending) {
-    const job: Job = { p, requests: [], deep: {} };
-    for (const ply of p.parsed.plies) {
-      if (ply.color !== p.game.playerColor) continue;
-      const before = p.evals[ply.ply - 1]!;
-      const after = p.evals[ply.ply]!;
-      const loss = winPercentFor(before.score, ply.color) - winPercentFor(after.score, ply.color);
-      if (loss < s.candidateLoss) continue;
-      const reqBefore = { fen: ply.fenBefore, nodes: s.pass2Nodes, multiPv: s.multiPv };
-      const reqAfter = { fen: ply.fenAfter, nodes: s.pass2Nodes, multiPv: 1 };
-      const d: Partial<DeepEval> = {};
-      d.before = await cache?.getEval(evalKey(s, reqBefore.nodes, reqBefore.multiPv, reqBefore.fen));
-      d.after = await cache?.getEval(evalKey(s, reqAfter.nodes, reqAfter.multiPv, reqAfter.fen));
-      if (!d.before) job.requests.push(reqBefore);
-      if (!d.after) job.requests.push(reqAfter);
-      job.deep[ply.ply] = d;
-    }
-    total2 += job.requests.length;
-    jobs.push(job);
-  }
+  // ---- Pass 2, per game.
+  let planned2 = 0;
+  let plannedGames = 0;
   let done2 = 0;
-  const finished = new Map<Job, AnalyzedGame>();
-  const left = new Map<Job, number>();
-  const pass2Done = (j: Job) => {
-    const g: AnalyzedGame = { game: j.p.game, parsed: j.p.parsed, evals: j.p.evals as PositionEval[], deep: j.deep as Record<number, DeepEval> };
-    finished.set(j, g);
-    tell(2, g);
+  const report2 = () => {
+    const all = plannedGames === pending.length;
+    const total = all || !plannedGames ? planned2 : Math.max(done2 + 1, Math.round((planned2 * pending.length) / plannedGames));
+    deps.onProgress?.({ phase: "pass2", done: done2, total, complete: all && done2 === planned2, cachedGames });
   };
-  for (const j of jobs) if (j.requests.length) left.set(j, j.requests.length);
-  deps.onProgress?.({ phase: "pass2", done: 0, total: total2, cachedGames });
-  for (const j of jobs) if (!j.requests.length) pass2Done(j);
-  await deps.pool.run(
-    jobs.filter((j) => j.requests.length),
-    (j) => j.requests,
-    async (j, req, ev) => {
-      for (const [plyStr, d] of Object.entries(j.deep)) {
-        const ply = j.p.parsed.plies[Number(plyStr) - 1];
-        if (req.multiPv === s.multiPv && ply.fenBefore === req.fen && !d.before) d.before = ev;
-        else if (req.multiPv === 1 && ply.fenAfter === req.fen && !d.after) d.after = ev;
-      }
-      await cache?.setEval(evalKey(s, req.nodes, req.multiPv, req.fen), ev);
-      const l = left.get(j)! - 1;
-      left.set(j, l);
-      if (l === 0) pass2Done(j);
-      done2++;
-      deps.onProgress?.({ phase: "pass2", done: done2, total: total2, cachedGames });
-    },
-    deps.signal,
-  );
-  if (deps.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  const failed = deferred<never>();
+  const submit = (requests: AnalyseRequest[], priority: number, weight: number, onResult: (req: AnalyseRequest, ev: PositionEval) => void) =>
+    pool.submit({ requests, priority, weight, signal, onResult }).catch((e: Error) => failed.reject(e));
 
-  for (const j of jobs) {
-    const analyzed: AnalyzedGame = finished.get(j) ?? {
-      game: j.p.game,
-      parsed: j.p.parsed,
-      evals: j.p.evals as PositionEval[],
-      deep: j.deep as Record<number, DeepEval>,
+  const complete = pending.map((p) => ({ p, ...deferred<void>() }));
+  const startPass2 = ({ p, resolve }: (typeof complete)[number]) => {
+    const evals = p.keys.map((k) => board.get(k)!);
+    const partial: AnalyzedGame = { game: p.game, parsed: p.parsed, evals, deep: {} };
+    tell(1, { ...partial, evals: [...evals] });
+    deps.onEvals?.(partial);
+    const deep: Record<number, Partial<DeepEval>> = {};
+    const requests: AnalyseRequest[] = [];
+    const place = new Map<AnalyseRequest, (ev: PositionEval) => void>();
+    for (const ply of p.parsed.plies.filter(isPlayers(p.game))) {
+      const loss = winPercentFor(evals[ply.ply - 1].score, ply.color) - winPercentFor(evals[ply.ply].score, ply.color);
+      if (loss < s.candidateLoss) continue;
+      const d: Partial<DeepEval> = (deep[ply.ply] = {});
+      for (const [side, req] of Object.entries(deepRequests(s, ply)) as ["before" | "after", AnalyseRequest][]) {
+        d[side] = known.get(reqKey(req));
+        if (d[side]) continue;
+        requests.push(req);
+        place.set(req, (ev) => (d[side] = ev));
+      }
+    }
+    plannedGames++;
+    planned2 += requests.length;
+    let left = requests.length;
+    const finish = () => {
+      const g: AnalyzedGame = { game: p.game, parsed: p.parsed, evals, deep: deep as Record<number, DeepEval> };
+      results.set(p.game.id, g);
+      writes.add(cache?.setGame(gameKey(s, p.game.id), g));
+      tell(2, g);
+      resolve();
     };
-    results.set(j.p.game.id, analyzed);
-    await cache?.setGame(gameKey(s, j.p.game.id), analyzed);
-  }
-  deps.onProgress?.({ phase: "done", done: 1, total: 1, cachedGames });
+    if (!left) finish();
+    else {
+      void submit(requests, PRIORITY.pass2, left, (req, ev) => {
+        place.get(req)!(ev);
+        writes.add(cache?.setEval(reqKey(req), ev));
+        done2++;
+        if (--left === 0) finish();
+        report2();
+      });
+    }
+    report2();
+  };
+
+  const run = async () => {
+    report1();
+    // Only now, with the board knowing every position pass 1 will search: the next stage asks it.
+    for (const g of [...results.values()]) {
+      tell(2, g);
+      deps.onEvals?.(g);
+    }
+    const byGame = new Map(complete.map((c) => [c.p, c]));
+    for (const c of complete) if (!c.p.missing) startPass2(c);
+    for (const requests of tasks1) {
+      if (!requests.length) continue;
+      void submit(requests, PRIORITY.pass1, 0, (req, ev) => {
+        const k = reqKey(req);
+        board.set(k, ev);
+        writes.add(cache?.setEval(k, ev));
+        done1++;
+        report1();
+        for (const p of waiting.get(k)!) if (--p.missing === 0) startPass2(byGame.get(p)!);
+      });
+    }
+    if (!pending.length) report2();
+    await Promise.race([Promise.all(complete.map((c) => c.promise)), failed.promise]);
+  };
+  await untilAbort(run(), signal);
+  await writes.settled();
+  deps.onProgress?.({ phase: "done", done: 1, total: 1, complete: true, cachedGames });
   return games.map((g) => results.get(g.id)).filter((g): g is AnalyzedGame => !!g);
 }
