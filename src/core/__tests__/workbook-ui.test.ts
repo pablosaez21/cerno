@@ -325,7 +325,7 @@ describe("wb-scene.js", () => {
 
 describe("turk.js, the machine under the board", () => {
   type Moment = { door: number; fright: number; hop: number };
-  type Turk = { moment: (c: number) => Moment; tick: (c: number, dt: number, held: boolean) => number; pose: (T: number, m: Moment, look?: number[]) => [string, Float32Array, number][]; PARTS: Record<string, (m: number[]) => void>; TRAIN: { teeth: number; by: number }[]; CAUGHT: number; LENGTH: number };
+  type Turk = { moment: (c: number) => Moment; tick: (c: number, dt: number, held: boolean) => number; pose: (T: number, m: Moment, look?: number[]) => [string, Float32Array, number][]; PARTS: Record<string, (m: number[]) => void>; TRAIN: { teeth: number; by: number }[]; CAUGHT: number; START_AT: number; LENGTH: number };
   const ctx: Record<string, unknown> = { F: {}, document: { createElement: () => ({ getContext: () => null }) } };
   ctx.window = ctx;
   for (const f of ["wb-scene.js", "turk.js"]) vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio", f), "utf8"), ctx);
@@ -340,8 +340,14 @@ describe("turk.js, the machine under the board", () => {
     expect(run.slice(first - 40, first).every((m) => m.door === 1)).toBe(true); // a moment at his game first
     expect(turk.moment(turk.CAUGHT)).toMatchObject({ door: 1, fright: 1 });
   });
+  it("he shows up now and then, not all the time, and the first time soon", () => {
+    expect(run.filter((m) => m.door > 0).length / run.length).toBeLessThan(0.25);
+    let c = turk.START_AT, t = 0;
+    while (!turk.moment(c).door) { c = turk.tick(c, 1 / 60, false); t += 1 / 60; }
+    expect(Math.round(t)).toBe(8);
+  });
   it("pointed at, the door opens at once and he stays caught until left alone", () => {
-    let c = 0;
+    let c = turk.START_AT;
     for (let i = 0; i < 1200; i++) { const was = turk.moment(c).door; c = turk.tick(c, 1 / 60, true); expect(turk.moment(c).door).toBeGreaterThanOrEqual(was); }
     expect(turk.moment(c)).toMatchObject({ door: 1, fright: 1 });
     for (let i = 0; i < 60; i++) c = turk.tick(c, 1 / 60, false);

@@ -256,7 +256,7 @@
     if (!g) return null;
     const { cv, gl } = g, M = {};
     for (const k of Object.keys(MAKE)) M[k] = mesh(gl, MAKE[k]);
-    return { cv, gl, M, slab: mesh(gl, (m) => box(m, [0, -0.17, 0], [4.27, 0.17, 4.27])), piece: program(gl, VS, FS), floor: program(gl, VS, FLOOR), turk: Object.fromEntries(Object.entries(F.turk.PARTS).map(([k, make]) => [k, mesh(gl, make)])), wood: program(gl, VS, F.turk.FS), pieces: [], t: 0, play: 0, want: 0, clock: 0, hold: false, look: [0, 0], aim: [0, 0], col: null };
+    return { cv, gl, M, slab: mesh(gl, (m) => box(m, [0, -0.17, 0], [4.27, 0.17, 4.27])), piece: program(gl, VS, FS), floor: program(gl, VS, FLOOR), turk: Object.fromEntries(Object.entries(F.turk.PARTS).map(([k, make]) => [k, mesh(gl, make)])), wood: program(gl, VS, F.turk.FS), pieces: [], t: 0, play: F.turk.START_AT, want: 0, clock: 0, hold: false, look: [0, 0], aim: [0, 0], col: null };
   }
 
   /** The page's own colours, whatever the theme (oklch included), as 0..1 triples. */

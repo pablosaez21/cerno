@@ -6,7 +6,7 @@
   const F = window.F, TAU = Math.PI * 2;
 
   /* ---------- what happens, and when (pure, tested) ---------- */
-  const SHUT = 2.6, OPEN = 1.5, BUSY = 0.9, START = 0.32, STARE = 2.1, SLAM = 0.6; // seconds, in order
+  const SHUT = 20, OPEN = 1.5, BUSY = 0.9, START = 0.32, STARE = 2.1, SLAM = 0.6; // seconds, in order
   const AT = { open: SHUT, busy: SHUT + OPEN, caught: SHUT + OPEN + BUSY, slam: SHUT + OPEN + BUSY + START + STARE };
   const LENGTH = AT.slam + SLAM;
   const clamp = (t) => Math.max(0, Math.min(1, t));
@@ -24,6 +24,7 @@
     return (c + dt) % LENGTH;
   }
   const CAUGHT = AT.slam; // the still for reduced motion
+  const START_AT = AT.open - 8; // the first visit comes sooner, so that it is not missed
 
   /* ---------- tools ---------- */
   const { push, lathe, ball, box, norm, cross, mul } = F.scene.kit;
@@ -295,5 +296,5 @@
       if(what==7){ float a=atan(vO.x,vO.z+${(-BACK - 0.02).toFixed(2)}); k=max(k,hatch((vO.y-4.5)*2.4+a*.9,.15)); }
       o=vec4(mix(what==3?uRed:uBase,uLine,k*uTone),1.); }`;
 
-  F.turk = { moment, tick, pose, CAUGHT, LENGTH, PARTS, FS, TRAIN };
+  F.turk = { moment, tick, pose, CAUGHT, START_AT, LENGTH, PARTS, FS, TRAIN };
 })();
