@@ -364,7 +364,7 @@ describe("turk.js, the machine under the board", () => {
   });
   it("the note links to an article in each language, on https", () => {
     const js = fs.readFileSync(path.join(ROOT, "public/folio/workbook.js"), "utf8");
-    expect([...js.matchAll(/"wb\.turk\.url": "([^"]+)"/g)].map((m) => new URL(m[1]).origin)).toEqual(["https://www.britannica.com", "https://historia.nationalgeographic.com.es"]);
+    expect([...js.matchAll(/"wb\.turk\.url": "([^"]+)"/g)].map((m) => new URL(m[1]).origin)).toEqual(["https://www.eapoe.org", "https://culturacientifica.com"]);
   });
 });
 
