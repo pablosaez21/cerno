@@ -292,7 +292,7 @@ describe("column.js, the cover's game", () => {
   for (const f of ["wb-scene.js", "opera.js", "column.js"]) vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio", f), "utf8"), ctx);
   const read = ctx.FOLIO_OPERA as Ply[];
   type Relief = { before: Uint8Array; after: Uint8Array; from: number[]; to: number[]; piece: number; glyph: string; best: number[] | null; tries: number[][] };
-  type Moment = { carve: number; move: number; ring: number; arrow: number; over: boolean };
+  type Moment = { carve: number; move: number; hand: number; ring: number; arrow: number; over: boolean };
   const column = (ctx.F as { column: { reliefs: (g: unknown, r: Ply[]) => Relief[]; moment: (r: Relief, t: number) => Moment; mount: (el: unknown, plain: (el: unknown) => void) => boolean } }).column;
 
   const pos = Chess.default(), startFen = fenOf(pos), plies: { san: string; uci: string; fen: string }[] = [], moves: string[][] = [];
@@ -322,9 +322,20 @@ describe("column.js, the cover's game", () => {
     list.forEach((r, i) => { expect(!!r.glyph).toBe(!!read[i].judge); if (i) expect([...r.before]).toEqual([...list[i - 1].after]); });
   });
   it("moves first, then corrects, and never corrects a good move", () => {
-    const at = (r: Relief) => Array.from({ length: 400 }, (_, i) => column.moment(r, i / 100));
+    const at = (r: Relief) => Array.from({ length: 900 }, (_, i) => column.moment(r, i / 100));
     for (const m of at(list[17])) { if (m.ring > 0) expect(m.move).toBe(1); if (m.arrow > 0) expect(m.ring).toBe(1); if (m.over) expect(m.arrow).toBe(1); }
     for (const m of at(list[8])) expect([m.ring, m.arrow]).toEqual([0, 0]);
+  });
+  it("brings the pencil only to correct, and never in a hurry", () => {
+    const run = (r: Relief) => Array.from({ length: 900 }, (_, i) => column.moment(r, i / 100));
+    for (const m of run(list[8])) expect(m.hand).toBe(0);
+    const b5 = run(list[17]);
+    for (const k of ["ring", "arrow"] as const) {
+      const drawing = b5.filter((m) => m[k] > 0 && m[k] < 1);
+      expect(drawing.length).toBeGreaterThan(100); // over a second a stroke
+      for (const m of drawing) expect(m.hand).toBe(1); // on the board from the first point to the last
+    }
+    b5.forEach((m, i) => { if (i) expect(Math.abs(m.hand - b5[i - 1].hand)).toBeLessThan(0.02); if (m.over) expect(m.hand).toBe(0); });
   });
   it("without WebGL2 it prints the plain page instead", () => {
     let printed = 0;
@@ -338,12 +349,13 @@ describe("core.js page changes", () => {
   /** core.js with the least of a page it needs: transitions run when the test says so. */
   function page() {
     const el = () => ({ innerHTML: "", style: {}, lang: "", classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [] });
-    const main = el(), queued: (() => void)[] = [], scrolls: number[] = [];
+    const main = el(), queued: (() => void)[] = [], scrolls: number[] = [], on: Record<string, ((e: unknown) => void)[]> = {}, found: Record<string, unknown> = {};
+    const listen = (k: string, f: (e: unknown) => void) => void (on[k] ||= []).push(f);
     const ctx: Record<string, unknown> = {
       FOLIO_MODEL: { empty: true }, FOLIO_I18N: { en: {}, es: {} }, CERNO_LABELS: {}, IntersectionObserver: class {},
       location: { hash: "#/", search: "" }, navigator: { language: "en" }, localStorage: { getItem: () => null, setItem() {} }, URLSearchParams,
-      matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, scrollTo: (_: number, y: number) => scrolls.push(y), scrollY: 0,
-      document: { documentElement: el(), body: el(), addEventListener() {}, getElementById: () => main, querySelector: () => null, querySelectorAll: () => [],
+      matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener: listen, scrollTo: (x: number | { top: number }, y: number) => scrolls.push(typeof x === "number" ? y : x.top), scrollY: 0, innerHeight: 900,
+      document: { documentElement: el(), body: el(), addEventListener: listen, getElementById: () => main, querySelector: (q: string) => found[q] ?? null, querySelectorAll: () => [],
         startViewTransition: (fn: () => void) => { queued.push(fn); return { finished: Promise.resolve() }; } },
     };
     ctx.window = ctx;
@@ -351,7 +363,7 @@ describe("core.js page changes", () => {
     const F = ctx.F as Record<string, unknown> & { render: () => void; route: (re: RegExp, fn: () => { html: string }) => void };
     for (const k of ["chrome", "mountAll", "flushAfter", "footer"]) F[k] = () => {};
     F.motionOK = () => true;
-    return { F, main, queued, scrolls, go: (h: string) => { (ctx.location as { hash: string }).hash = h; F.render(); } };
+    return { F, main, queued, scrolls, on, found, go: (h: string) => { (ctx.location as { hash: string }).hash = h; F.render(); } };
   }
   it("a page rendered again before its transition swaps is not overwritten by the older one", () => {
     const { F, main, queued, scrolls, go } = page();
@@ -367,5 +379,23 @@ describe("core.js page changes", () => {
     queued.forEach((f) => f());
     expect(main.innerHTML).toBe("workbook");
     expect(scrolls).toEqual([0]); // a new page still starts at the top
+  });
+  it("the cover's head takes you to the exercises and back, and says where you are", () => {
+    const { F, scrolls, on, found } = page();
+    F.t = (k: string) => k;
+    const doors = F.doors as () => string;
+    const current = () => /aria-current="true">([^<]*)/.exec(doors())![1];
+    let top = 800, focused = 0;
+    const went: unknown[] = [], press = (door: string) => on.click.forEach((f) => f({ target: { closest: (q: string) => (q === "[data-door]" ? { dataset: { door } } : null) } }));
+    expect(current()).toBe("cover.door.a"); // no exercises on the page yet
+    press("wb"); // and nothing to go to: nothing breaks
+    found[".cover .wb-door"] = { getBoundingClientRect: () => ({ top }), scrollIntoView: (o: unknown) => went.push(o), querySelector: () => ({ focus: () => focused++ }) };
+    expect(current()).toBe("cover.door.a");
+    press("wb");
+    expect([went.length, focused]).toEqual([1, 1]);
+    top = 60;
+    expect(current()).toBe("cover.door.b");
+    press("top");
+    expect(scrolls).toEqual([0]);
   });
 });

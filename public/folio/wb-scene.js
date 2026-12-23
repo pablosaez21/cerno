@@ -311,7 +311,7 @@
     const cs = getComputedStyle(document.documentElement);
     const rgb = (name) => { swatch.fillStyle = "#000"; swatch.fillStyle = cs.getPropertyValue(name).trim(); swatch.fillRect(0, 0, 1, 1); return [...swatch.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v / 255); };
     const paper = rgb("--paper"), ink = rgb("--ink"), night = paper[0] < ink[0];
-    return { paper, ink, red: rgb("--red"), night, bone: night ? ink : paper.map((v) => v + (1 - v) * 0.75), dark: night ? paper : ink };
+    return { paper, ink, red: rgb("--red"), night, bone: rgb("--bone"), dark: night ? paper : ink };
   }
 
   function draw() {

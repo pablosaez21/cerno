@@ -36,7 +36,7 @@
   // Across the whole cover, under the form: analysing still comes first.
   function wbDoor() {
     if (!F.wbPicker || F.wbState(null) !== "ready") return `<section class="wb-door" aria-busy="true"></section>`;
-    return `<section class="wb-door" aria-labelledby="wbdoor"><div class="wb-door-l"><h2 class="wb-door-t" id="wbdoor">${t("wb.door.t")}</h2><p class="wb-door-s">${t("wb.door.s")}</p><div class="wb-door-v">${["attack", "mixed", "defense"].map(F.vignette).join("")}</div></div>${F.wbPicker(F.wbBand(), { compact: true })}</section>`;
+    return `<section class="wb-door" aria-labelledby="wbdoor"><div class="wb-door-l"><h2 class="wb-door-t" id="wbdoor" tabindex="-1">${t("wb.door.t")}</h2><p class="wb-door-s">${t("wb.door.s")}</p><div class="wb-door-v">${["attack", "mixed", "defense"].map(F.vignette).join("")}</div></div>${F.wbPicker(F.wbBand(), { compact: true })}</section>`;
   }
   function cover(err) {
     const last = F.store.get("lastInput", null);
@@ -58,7 +58,6 @@
         ? `<div class="formerr" role="alert"><p class="et">${t("err.down.t")}</p><p>${t("err.down.b")}</p><div class="btnrow" style="margin-top:10px"><button class="btn sm" data-retry>${t("err.retry")}</button><button class="btn sm ghost" data-src="pgn">${t("err.usePgn")}</button></div></div>`
         : "";
     const html = `<div class="cover">
-      <div class="cover-tools">${F.langSwitch()}${F.themeBtn()}</div>
       <div>
         <h1 class="wm-big">${F.mark("big")}Cerno</h1>
         <hr class="rule2">
@@ -83,7 +82,7 @@
       ${wbDoor()}
     </div>`;
     return {
-      html, noDock: true, noRibbon: true, noHead: true, hideWm: true, coverFoot: true, title: "Cerno", where: "",
+      html, noDock: true, noRibbon: true, noHead: true, hideWm: true, coverFoot: true, doors: F.doors(), title: "Cerno", where: "",
       after(root) {
         const form = root.querySelector("#coverForm");
         F.column.mount(root.querySelector(".cover-col"), (box) => { box.className = "fig cover-grid"; box.removeAttribute("role"); box.innerHTML = M.empty ? F.blankGrid(100) : F.gameGrid({ state: () => "q", pips: false }); });

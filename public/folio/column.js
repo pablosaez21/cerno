@@ -24,11 +24,14 @@
     });
   }
   const span = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
-  /** Where a relief is, `t` seconds after its turn came: errors take their time, the rest go by. */
+  const soft = (t) => 0.5 - 0.5 * Math.cos(Math.PI * t); // a hand, not a machine: no whip in the middle
+  const LEAVE = 6.7; // when the correction has been read and the column may turn on
+  /** Where a relief is, `t` seconds after its turn came. One thing at a time: weigh, play, and only for an error
+   *  the pencil comes in (`hand`), rings, draws, lets you look and goes. */
   function moment(r, t) {
-    const s = { carve: span(t, 0, 0.3), tries: r.tries.map((_, i) => span(t, 0.12 + i * 0.14, 0.4 + i * 0.14)), move: K.ease(span(t, 0.65, 0.98)), ring: 0, arrow: 0, over: t >= 1.1 };
-    s.fade = 1 - span(t, 0.8, 1);
-    if (r.best) Object.assign(s, { ring: K.ease(span(t, 1.1, 1.6)), arrow: K.ease(span(t, 1.8, 2.3)), over: t >= 3.1 });
+    const s = { carve: span(t, 0, 0.4), tries: r.tries.map((_, i) => soft(span(t, 0.2 + i * 0.12, 0.85 + i * 0.12))), move: soft(span(t, 1.1, 1.8)), hand: 0, ring: 0, arrow: 0, over: t >= 2.3 };
+    s.fade = 1 - span(t, 1.4, 1.9);
+    if (r.best) Object.assign(s, { hand: soft(span(t, 1.8, 2.9)) - soft(span(t, LEAVE, LEAVE + 1)), ring: soft(span(t, 2.9, 4.2)), arrow: soft(span(t, 4.7, 5.9)), over: t >= LEAVE + 1 });
     return s;
   }
 
@@ -177,24 +180,31 @@
     texture(gl, 0, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, 64, plies + 1, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, boards), false);
     const flat = { best: new Float32Array(list.flatMap((r) => r.best || [-1, -1, -1, -1])), to: new Float32Array(list.flatMap((r) => r.to.map((v) => v + 0.5))), share: new Float32Array([0.5, ...list.map((r) => r.white)]) };
     return { cv, gl, M, list, flat, relief: K.program(gl, K.VS, RELIEF), plinth: K.program(gl, K.VS, PLINTH), rock: K.program(gl, K.VS, K.FS), edge: K.program(gl, PAGE, EDGE), col: null, ready: false,
-      t: 0, act: "whole", clock: 0, now: OPENING, head: OPENING, q: OPENING, far: 1, near: 0, spin: 0, look: [0, 0], aim: [0, 0], tip: null, lift: 1, seen: 0 };
+      t: 0, act: "whole", clock: 0, now: OPENING, head: OPENING, q: OPENING, far: 1, near: 0, spin: 0, look: [0, 0], aim: [0, 0], speed: {}, seen: 0 };
   }
-  const WHOLE = 2.6, HOLD = 7, REWIND = 2.4; // seconds
-  const toward = (k, to, dt, speed) => { S[k] += (to - S[k]) * (1 - Math.exp(-dt * speed)); };
+  const WHOLE = 2.6, HOLD = 7, REWIND = 4; // seconds
+  /** S[k] goes to `to` in about `time` seconds, starting and stopping gently (a critically damped spring). */
+  function glide(k, to, dt, time) {
+    const w = 2 / time, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), d = S[k] - to, v = S.speed[k] || 0, n = (v + w * d) * dt;
+    S.speed[k] = (v - w * n) * e; S[k] = to + (d + n) * e;
+  }
   function step(dt) {
     S.t += dt; S.clock += dt; S.seen = Math.min(1, S.seen + dt / 0.6);
     const read = S.act === "read";
     if (S.act === "whole" && S.clock > WHOLE) Object.assign(S, { act: "read", clock: 0, now: OPENING });
     else if (read && moment(S.list[S.now], S.clock).over) { S.clock = 0; if (++S.now >= plies) Object.assign(S, { act: "end", head: plies }); }
     else if (S.act === "end" && S.clock > HOLD) Object.assign(S, { act: "rewind", clock: 0 });
-    else if (S.act === "rewind") { S.head = plies + (OPENING - plies) * K.ease(span(S.clock, 0, REWIND)); if (S.clock > REWIND) Object.assign(S, { act: "read", clock: 0, now: OPENING }); }
-    const close = S.act === "read", r = S.list[Math.min(S.now, plies - 1)];
-    toward("q", S.act === "rewind" ? S.head : Math.min(S.now, plies - 1), dt, S.act === "rewind" ? 6 : 3.4);
-    toward("far", close ? 0 : 1, dt, close ? 1.7 : 1.3);
-    toward("near", close && r.best && S.clock > 0.9 ? 1 : 0, dt, 2.2);
-    if (close) toward("spin", 0, dt, 2.4); else S.spin += dt * 0.22;
+    else if (S.act === "rewind") {
+      S.head = plies + (OPENING - plies) * soft(span(S.clock, 0, REWIND));
+      // back at the start without unwinding the turns: the same angle, counted from the first relief
+      if (S.clock > REWIND) { const a = S.spin - turn(S.q - OPENING); Object.assign(S, { act: "read", clock: 0, now: OPENING, q: OPENING, spin: a - TAU * Math.round(a / TAU) }); S.speed.q = 0; }
+    }
+    const close = S.act === "read", r = S.list[Math.min(S.now, plies - 1)], fix = close && r.best, done = fix && S.clock > LEAVE;
+    glide("q", Math.min(S.now + (done ? 1 : 0), plies - 1), dt, 0.55);
+    glide("far", close ? 0 : 1, dt, 0.9);
+    glide("near", fix && !done && S.clock > 1.5 ? 1 : 0, dt, 0.9);
+    if (close) glide("spin", 0, dt, 0.9); else { S.spin += dt * 0.22; S.speed.spin = 0.22; }
     for (const i of [0, 1]) S.look[i] += (S.aim[i] - S.look[i]) * Math.min(1, dt * 3);
-    S.dt = dt;
   }
 
   /** A point of relief i (board units, `out` off the stone) in the world, with the column turned by yaw. */
@@ -202,24 +212,20 @@
     const u = i + ((W - B) / 2 + (bx / 8) * B) / W, a = turn(u) + yaw, r = R + out;
     return { p: [r * Math.sin(a), FOOT + (P * u) / N + LOW + (by / 8) * B, r * Math.cos(a)], n: [Math.sin(a), 0, Math.cos(a)], x: [Math.cos(a), 0, -Math.sin(a)] };
   }
-  /** Where the red pencil is: on its stroke, waiting beside the board, or resting by the column. */
-  function pencil(m, yaw, dt) {
-    let to, axis = [0.42, -0.52, 0.74], lift = 0.3;
-    if (S.act === "read") {
-      const r = S.list[S.now];
-      if (r.best && m.ring > 0) {
-        if (m.ring < 1) { const a = (m.ring + 0.12) * TAU, f = 0.78; to = at(S.now, r.to[0] + 0.5 + f * Math.cos(a), r.to[1] + 0.5 + f * Math.sin(a), yaw, 0); lift = 0; }
-        else { const [x, y, z, w] = r.best, L = Math.hypot(z - x, w - y), k = (0.12 + (L - 0.3) * m.arrow) / L; to = at(S.now, x + (z - x) * k, y + (w - y) * k, yaw, 0); lift = m.arrow > 0 && m.arrow < 1 ? 0 : 0.16; }
-      } else to = at(S.now, 8.4, 2.2 + 0.3 * Math.sin(S.t * 1.3), yaw, 0);
-    } else { to = { p: [3.05, 6.2 + 0.12 * Math.sin(S.t), 0.4] }; axis = [0.18, 0.98, 0]; lift = 0; }
-    axis = K.norm(axis);
-    const goal = to.p.map((v, i) => v + axis[i] * lift);
-    const drawing = m && ((m.ring > 0 && m.ring < 1) || (m.arrow > 0 && m.arrow < 1)), s = S.tip ? 1 - Math.exp(-dt * (drawing ? 26 : 5)) : 1;
-    S.tip = goal.map((v, i) => (S.tip ? S.tip[i] + (v - S.tip[i]) * s : v));
-    S.axis = K.norm(axis.map((v, i) => (S.axis ? S.axis[i] + (v - S.axis[i]) * (S.tip ? 1 - Math.exp(-dt * 4) : 1) : v)));
-    const y = S.axis, x = K.norm(K.cross(y, [0, 0, 1])), z = K.cross(x, y);
-    const k = 0.6 + 0.4 * S.far; // a thinner pencil when the board is near
-    return new Float32Array([...x.map((v) => v * k), 0, ...y.map((v) => v * k), 0, ...z.map((v) => v * k), 0, ...S.tip, 1]);
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  /** Where the red pencil is: standing by the column when it is seen whole (far = 1), out of sight below while it is
+   *  read, and on the board only to correct. A function of the moment alone, so it never chases anything. */
+  function pencil(m, yaw, far, y) {
+    let tip = mix([1.7, y - 3.7, R + 0.6], [3.05, 6.2 + 0.08 * Math.sin(S.t * 0.7), 0.4], far), axis = mix([0.42, -0.52, 0.74], [0.18, 0.98, 0], far);
+    if (m && m.hand > 0) {
+      const r = S.list[S.now], [x, z, x2, z2] = r.best, L = Math.hypot(x2 - x, z2 - z), f = (m.ring + 0.12) * TAU, k = (0.12 + (L - 0.3) * m.arrow) / L;
+      const go = soft(span(S.clock, 4.2, 4.7)), at2 = mix([r.to[0] + 0.5 + 0.78 * Math.cos(f), r.to[1] + 0.5 + 0.78 * Math.sin(f)], [x + (x2 - x) * k, z + (z2 - z) * k], go);
+      // it lifts off the stone between strokes and while you look
+      const lift = 0.14 * Math.sin(Math.PI * go) + 0.16 * soft(span(S.clock, 5.9, 6.4)), work = at(S.now, at2[0], at2[1], yaw, 0).p, a = K.norm(axis);
+      tip = mix(tip, work.map((v, i) => v + a[i] * lift), m.hand);
+    }
+    const Y = K.norm(axis), X = K.norm(K.cross(Y, [0, 0, 1])), Z = K.cross(X, Y), k = 0.6 + 0.4 * far; // thinner when the board is near
+    return new Float32Array([...X.map((v) => v * k), 0, ...Y.map((v) => v * k), 0, ...Z.map((v) => v * k), 0, ...tip, 1]);
   }
 
   function draw() {
@@ -230,7 +236,8 @@
     const m = S.act === "read" ? moment(list[S.now], S.clock) : null, r = list[S.now];
     const far = S.far, yaw = -turn(S.q + 0.5) + S.spin;
     // close: the relief in hand. Far: from the pedestal to the king
-    const half = 2.2 - 0.42 * S.near, dClose = Math.max(half / (tan * asp), 1.9 / tan), dFar = Math.max((TOP * 0.6) / tan, 2.9 / (tan * asp));
+    const half = 2.2 - 0.25 * S.near + 0.35 * span(S.q, plies - 8, plies - 2), // room for the cornice, wider than the shaft
+       dClose = Math.max(half / (tan * asp), 1.9 / tan), dFar = Math.max((TOP * 0.6) / tan, 2.9 / (tan * asp));
     const yClose = FOOT + (P * (S.q + 0.5)) / N + 0.78, k = K.ease(far), y = yClose + (TOP * 0.485 - yClose) * k, dist = dClose + (dFar - dClose) * k, front = R * (1 - k);
     const ly = S.look[0] * 0.16, lp = 0.1 * (1 - k) + 0.05 * k + S.look[1] * 0.08;
     const look = [0, y, front], eye = [dist * Math.sin(ly) * Math.cos(lp), y + dist * Math.sin(lp), front + dist * Math.cos(ly) * Math.cos(lp)], vp = K.camera(eye, look, fov, asp);
@@ -256,19 +263,19 @@
     const king = K.model(0, CAP + 1.05, 0, S.t * 0.12, 0, 0, 1.4), ka = spot(0, CAP + 1.8, 0);
     solid(M.king, king, col.bone, col.dark, 0, ka); solid(M.laurel, king, col.dark, col.bone, 1, ka);
     for (const [mesh, mat] of [[M.base, still], [M.die, still], [M.shaft, K.model(0, FOOT, 0, yaw, 0, 0, 1)], [M.top, still], [M.king, king]]) outline(mesh, mat, col.dark, 1.2);
-    const pen = pencil(m, yaw, S.dt || 0), pa = spot(...S.tip);
+    const pen = pencil(m, yaw, k, y), pa = spot(pen[12], pen[13], pen[14]);
     solid(M.pencil, pen, col.red, col.dark, 0, pa); solid(M.wood, pen, col.bone, col.dark, 0, pa); outline(M.pencil, pen, col.dark, 1.1); outline(M.wood, pen, col.dark, 1.1);
     if (k < 1) {
       const E = S.edge; gl.useProgram(E.p); gl.uniform2f(E.u.uRes, w, h); gl.uniform1f(E.u.uDpr, dpr); gl.uniform1f(E.u.uK, 1 - k);
       gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_ALPHA); gl.bindVertexArray(M.shaft.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND);
     }
-    S.dt = 0; S.cv.style.opacity = F.reduced() ? 1 : S.seen;
+    S.cv.style.opacity = F.reduced() ? 1 : S.seen;
   }
 
   /** What a still shows: the moment the red pencil has just corrected 9…b5. */
   function freeze() {
     const now = S.list.findIndex((r) => r.glyph === "??");
-    Object.assign(S, { act: "read", now, clock: 3, q: now, far: 0, near: 0.6, spin: 0, tip: null, axis: null, seen: 1 });
+    Object.assign(S, { act: "read", now, clock: LEAVE, q: now, far: 0, near: 0.6, spin: 0, seen: 1 });
   }
   async function dress() {
     const { gl } = S, path = F.piecePath(), lang = F.state.lang, key = path + lang;

@@ -281,10 +281,11 @@
   F.chrome = (meta) => {
     document.body.classList.toggle("no-dock", !!meta.noDock);
     document.body.classList.toggle("no-ribbon", !!meta.noRibbon);
+    document.body.classList.toggle("has-doors", !!meta.doors);
     document.title = (meta.title ? meta.title.replace(/<[^>]+>/g, "") + " · " : "") + "Cerno";
     // running head (mobile)
     const rh = document.getElementById("runhead");
-    rh.innerHTML = `${meta.hideWm ? "<span></span>" : `<a class="wm" href="${M.empty ? "#/" : "#/contents"}">${F.mark()}Cerno</a>`}<div class="where">${meta.where ? `<span class="sep">/</span>${meta.where}` : ""}</div>${F.exportBtn ? F.exportBtn("xbtn") : ""}${F.langSwitch()}${F.themeBtn()}`;
+    rh.innerHTML = `${meta.doors ? meta.doors : meta.hideWm ? "<span></span>" : `<a class="wm" href="${M.empty ? "#/" : "#/contents"}">${F.mark()}Cerno</a>`}<div class="where">${meta.where ? `<span class="sep">/</span>${meta.where}` : ""}</div>${F.exportBtn ? F.exportBtn("xbtn") : ""}${F.langSwitch()}${F.themeBtn()}`;
     // dock
     const dock = document.getElementById("dock");
     const di = DOCK.findIndex(([k]) => k === meta.nav), dFrom = F._dockIdx != null && F._dockIdx >= 0 ? F._dockIdx : di;
@@ -330,6 +331,18 @@
     const b = e.target.closest("[data-lang]");
     if (b) F.crossfade(() => { F.set("lang", b.dataset.lang); F._keepScroll = true; F.render(); });
   });
+  /* The head of the cover: its two halves, one press away. */
+  const atWb = () => { const d = document.querySelector(".cover .wb-door"); return !!d && d.getBoundingClientRect().top < innerHeight * 0.4; };
+  F.doors = () => { const on = atWb(); return `<nav class="doors" aria-label="Cerno"><button type="button" data-door="top" aria-current="${!on}">${F.t("cover.door.a")}</button><button type="button" data-door="wb" aria-current="${on}">${F.t("cover.door.b")}</button></nav>`; };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-door]"), wb = b && b.dataset.door === "wb", d = document.querySelector(".cover .wb-door");
+    if (!b || !d) return;
+    const behavior = F.reduced() ? "auto" : "smooth";
+    if (wb) d.scrollIntoView({ behavior, block: "start" }); else scrollTo({ top: 0, behavior });
+    const to = wb && d.querySelector("#wbdoor");
+    if (to) to.focus({ preventScroll: true });
+  });
+  window.addEventListener("scroll", () => { const on = atWb(); document.querySelectorAll("[data-door]").forEach((b) => b.setAttribute("aria-current", (b.dataset.door === "wb") === on)); }, { passive: true });
   window.addEventListener("scroll", () => { const rh = document.getElementById("runhead"); rh && rh.classList.toggle("scrolled", scrollY > 4); }, { passive: true });
 
   /* ---------- the captioned diagram ---------- */

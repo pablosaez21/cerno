@@ -540,7 +540,7 @@
   /* ===== D · Criba × Folio: shorter copy (owner: "too much text") + the sieve pieces ===== */
   Object.assign(en, {
     "cover.kicker": "Your last games, annotated in your browser",
-    "cover.go": "Sift and typeset",
+    "cover.go": "Sift and typeset", "cover.door.a": "Analyse", "cover.door.b": "Exercises",
     "cover.column": "Morphy's Opera game, Paris 1858, carved on a column: Stockfish reads each move and the red pencil corrects the errors",
     "cover.time": "4–5 minutes the first time, then only new games.",
     "cover.local": "Runs on this device. Nothing leaves it. AGPL.",
@@ -630,7 +630,7 @@
   });
   Object.assign(es, {
     "cover.kicker": "Tus últimas partidas, anotadas en tu navegador",
-    "cover.go": "Cribar y componer",
+    "cover.go": "Cribar y componer", "cover.door.a": "Analizar", "cover.door.b": "Ejercicios",
     "cover.column": "La partida de la Ópera de Morphy, París 1858, tallada en una columna: Stockfish lee cada jugada y el lápiz rojo corrige los errores",
     "cover.time": "4–5 minutos la primera vez; luego, solo las nuevas.",
     "cover.local": "Funciona en este dispositivo. Nada sale de él. AGPL.",

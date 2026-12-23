@@ -21,6 +21,7 @@
 :root, #pv-book {
   /* hueso B: warm bone paper (#f5efe3 / #efe7da / #e6ded0) */
   --paper: #f5efe3;
+  --bone: #f5efe3; /* the stone and the white pieces of the 3D scenes: bone by day and by night */
   --paper-2: #efe7da;
   --paper-3: #e6ded0;
   --rule: oklch(0.82 0.016 80);
@@ -115,6 +116,16 @@ em, i { font-style: italic; }
 }
 .runhead.scrolled { border-bottom-color: var(--rule); }
 .runhead .wm { font: italic 500 22px/1 var(--serif); text-decoration: none; letter-spacing: -.01em; padding: 10px 0; }
+/* the cover's two doors; the red stroke says which one you are at */
+.doors { display: flex; margin-left: -10px; }
+.doors button { appearance: none; border: 0; background: none; min-height: 44px; padding: 0 10px; font: 400 18px/1 var(--serif); color: var(--ink-2); cursor: pointer; position: relative; }
+.doors button[aria-current="true"] { color: var(--ink); }
+.doors button::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 7px; height: 2px; background: var(--red); border-radius: 2px; transform: rotate(-1deg) scaleX(0); transform-origin: 0 50%; }
+.doors button[aria-current="true"]::after { transform: rotate(-1deg) scaleX(1); }
+.has-doors .runhead .xbtn { display: none; }
+@media (max-width: 380px) { .has-doors .runhead { gap: 2px; } .doors { margin-left: -7px; } .doors button { padding: 0 7px; font-size: 16.5px; } .doors button::after { left: 7px; right: 7px; } .has-doors .lang button { min-width: 32px; padding: 0 4px; } }
+html.mo .doors button::after { transition: transform var(--dur-slow) var(--ease-out); }
+@media (hover: hover) { .doors button:hover { color: var(--ink); } }
 .runhead .where { flex: 1; min-width: 0; font-size: 15px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .runhead .where .sep { color: var(--rule); margin: 0 6px; }
 .lang { display: flex; align-items: center; }
@@ -648,7 +659,12 @@ html.rm .ring.draw > svg path, .paren > button.draw > svg path { animation: none
 @media (min-width: 1000px) {
   :root { --gutter: 48px; }
   body { padding-bottom: 0; font-size: 18px; }
-  .dock, .runhead { display: none; }
+  .dock, body:not(.has-doors) .runhead { display: none; }
+  .has-doors .runhead { padding-inline: max(var(--gutter), calc((100% - 1180px) / 2 + var(--gutter))); --head-h: 60px; }
+  .has-doors .runhead .themebtn { margin-right: -13px; }
+  .has-doors .cover { padding-top: 12px; }
+  .doors { gap: 6px; }
+  .doors button { font-size: 20px; }
   .ribbon {
     display: flex; flex-direction: column; position: fixed; left: 0; top: 0; bottom: 0; width: 256px; z-index: 30;
     padding: 30px 26px 22px 30px; border-right: 1px solid var(--rule); background: var(--paper); overflow-y: auto;
@@ -1337,10 +1353,11 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 @keyframes vgDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 
 /* the door on the cover */
-.wb-door { margin-top: 38px; padding-top: 26px; border-top: 3px double var(--ink); }
+.wb-door { scroll-margin-top: 0; margin-top: 38px; padding-top: 26px; border-top: 3px double var(--ink); }
 .wb-door-s { margin-top: 6px; font-size: 18px; color: var(--ink-2); }
 .wb-door-v { display: none; }
 .wb-door[aria-busy] { min-height: 340px; }
+.wb-door-t:focus { outline: none; }
 .wb-door-t { margin: 0; font: 400 32px/1.1 var(--serif); letter-spacing: -.015em; }
 .wbp.compact { margin-top: 14px; padding: 12px 14px 10px; }
 .wbp.compact .wbp-t { min-height: 64px; padding: 8px !important; }
