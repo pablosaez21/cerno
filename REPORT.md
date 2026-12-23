@@ -87,7 +87,7 @@ Per category, up to 25 of the player's mistakes and blunders, worst first. `fen`
 
 Maia-3 (CSSLab, AGPL-3.0) predicts the move a **Lichess blitz player of a given Elo** would play. It describes that population, never the player: every field and text says so. Model: Maia-3 5M, exported to ONNX from the official weights (`scripts/maia/export.py`), run in the browser with onnxruntime-web.
 
-**Modes.** `full` (WebGPU): Maia at five Elo levels (the mover's Elo -400, -200, 0, +200, +400) for every move of both sides, in parallel with Stockfish. `reduced` (WASM, about 15 times slower): the player's judged moves only; no `profile`.
+**Modes.** `full` (WebGPU): Maia at five Elo levels (the mover's Elo -400, -200, 0, +200, +400) for every move of both sides, in parallel with Stockfish. `reduced` (WASM, about 15 times slower): the player's judged moves only, each game in its own batches; no `profile`. If Maia fails half way, the report is the one without Maia: no partial figures.
 
 **Scope.** Per-move Maia fields need a blitz game and both ratings (`errors[].outOfScope`: `time_class`, `no_rating`). Moves under 30 s are included: Maia-3 was trained without them, but on 1,654 opponent moves under 30 s normalised `pGood` predicts 0.836 against 0.810 observed, with every bin within its standard error, as well calibrated as with more time. The graded primary classes and the style traits keep the 30 s minimum, because that is the scope they were validated on (V1, V4, holdout).
 

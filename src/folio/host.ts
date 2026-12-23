@@ -6,16 +6,16 @@ import { IdbCache } from "@/core/browser";
 import { CARD_VERSION, cardFromFolio } from "@/core/card";
 import { buildFolioData, FOLIO_DATA_VERSION, ladderTargets, type FolioData, type FolioElo } from "@/core/folio-data";
 import { buildReport, type Report } from "@/core/report";
-import type { AnalyzedGame } from "@/core/analyze";
 import type { TimeClass } from "@/core/types";
 import { defaultPoolSize, type EnginePool, type LoadMode } from "@/core/engine";
 import { calibrateRamp } from "./calibrate";
 import { Diag } from "./diag";
-import type { FindingsIn, FindingsOut } from "./findings-worker";
 import { liveCurve, liveDone, type LiveGame } from "./live";
+import { LiveFindings } from "./live-findings";
 import { blockMaia, clearRun, isSmallDevice, maiaBlocked, markRun, markStage, takeCrash, unblockMaia, type RunStage } from "./mobile";
-import { calibrated, DEFAULT_LOAD, estimates, formatSecs, learn, workersFor, type Pace } from "./pace";
+import { calibrated, current, DEFAULT_LOAD, estimates, formatSecs, learn, workersFor, type Pace } from "./pace";
 import { hasPressure, watchPressure } from "./pressure";
+import { StageBoard, type Stage } from "./progress";
 import { runAnalysis, type RunProgress, type SourceInput } from "./run";
 
 export const FOLIO_KEY = "folio";
@@ -28,7 +28,6 @@ export interface SavedStudy {
   elo: FolioElo;
 }
 
-type StageState = "wait" | "run" | "done" | "skip";
 export interface LiveState {
   /** "crashed": the page died mid-run (the browser killed it, on a phone for lack of memory) and was reloaded. */
   status: "idle" | "running" | "done" | "error" | "crashed";
@@ -40,9 +39,9 @@ export interface LiveState {
   backend?: "webgpu" | "wasm";
   startedAt: number;
   endedAt?: number;
-  /** 0..1, weighted by where the time goes. */
+  /** 0..1, weighted by where the time goes (StageBoard). */
   progress: number;
-  stages: Record<string, { state: StageState; done: number; total: number }>;
+  stages: Record<string, Stage>;
   error?: string;
   /** Stockfish workers in use, and the load mode that chose them. */
   workers?: number;
@@ -98,12 +97,6 @@ const storage = (k: "sessionStorage" | "localStorage"): Storage | undefined => {
 };
 
 const EMPTY_ELO: FolioElo = { meta: { model: "", population: "", maiaElos: [], note: "" }, positions: {} };
-/** Share of a first run's time per stage, WebGPU (measured: pass 1 ~55 %, pass 2 ~5 %, candidates ~35 %; Maia runs alongside pass 1). */
-const WEIGHTS: Record<string, number> = { pass1: 0.55, pass2: 0.06, cand: 0.34, ladder: 0.03, book: 0.02 };
-/** Without WebGPU Maia runs on the processor after Stockfish and takes most of the time
- *  (measured once, 25 games, Chromium: Stockfish ~45 s, Maia ~105 s, candidates ~15 s). */
-const WEIGHTS_WASM: Record<string, number> = { pass1: 0.22, pass2: 0.03, maia: 0.58, cand: 0.1, ladder: 0.04, book: 0.03 };
-
 function loadScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const s = document.createElement("script");
@@ -117,7 +110,7 @@ function loadScript(src: string): Promise<void> {
 
 export async function readStudy(): Promise<SavedStudy | undefined> {
   const cache = await IdbCache.open();
-  const saved = await cache?.getMeta<SavedStudy>(FOLIO_KEY);
+  const saved = await cache?.getMeta<SavedStudy>(FOLIO_KEY).finally(() => cache.close());
   if (!saved || saved.version !== FOLIO_DATA_VERSION) return undefined;
   if (saved.data && (!saved.data.card || saved.data.card.version !== CARD_VERSION)) {
     saved.data.card = cardFromFolio(saved.data);
@@ -143,6 +136,9 @@ export async function bootFolio(base = "folio/"): Promise<void> {
 function createApp() {
   const listeners = new Set<() => void>();
   let abort: AbortController | undefined;
+  /** The run the page shows. One that was replaced keeps ending in the background and must not touch it. */
+  let shown = 0;
+  let board = new StageBoard();
   let calibrating: { abort: AbortController; done: Promise<boolean> } | undefined;
   let diag: Diag | undefined;
   const cores = () => navigator.hardwareConcurrency || 0;
@@ -158,65 +154,28 @@ function createApp() {
   // A reload or a navigation the person chose is not a crash; a killed page never fires this.
   window.addEventListener("pagehide", () => clearRun(storage("sessionStorage")));
   const emit = () => listeners.forEach((fn) => fn());
-  const set = (k: string, state: StageState, done = 0, total = 0) => (live.stages[k] = { state, done, total });
-  const frac = (k: string) => {
-    const s = live.stages[k];
-    if (!s) return 0;
-    if (s.state === "done" || s.state === "skip") return 1;
-    return s.total ? s.done / s.total : 0;
-  };
-  const recompute = () => {
-    live.progress = Object.entries(live.backend === "wasm" ? WEIGHTS_WASM : WEIGHTS).reduce((a, [k, wgt]) => a + wgt * frac(k), 0);
-  };
-  const finishBefore = (k: string) => {
-    const order = ["fetch", "pass1", "pass2", "cand", "ladder", "book"];
-    for (const o of order.slice(0, order.indexOf(k))) if (live.stages[o]?.state === "run" || live.stages[o]?.state === "wait") live.stages[o] = { ...(live.stages[o] ?? { done: 0, total: 0 }), state: "done" };
-  };
-
-  const onProgress = (p: RunProgress) => {
-    switch (p.phase) {
-      case "fetch":
-        if (p.done && p.done === p.total) {
-          live.games = p.done;
-          set("fetch", "done", p.done, 0);
-        } else set("fetch", "run");
-        break;
-      case "maia-download":
-        // Only when Maia comes after Stockfish is a death here Maia's (alongside, it could be either).
-        if (small) markStage(storage("sessionStorage"), "maia");
-        if (p.backend) live.backend = p.backend;
-        set("model", p.done >= p.total ? "done" : "run", p.done, p.total);
-        break;
-      case "pass1":
-        finishBefore("pass1");
-        set("pass1", p.done >= p.total ? "done" : "run", p.done, p.total);
-        break;
-      case "pass2":
-        finishBefore("pass2");
-        set("pass2", p.done >= p.total ? "done" : "run", p.done, p.total);
-        break;
-      case "done":
-        finishBefore("cand");
-        break;
-      case "peers-maia":
-        set("maia", p.done >= p.total ? "done" : "run", p.done, p.total);
-        break;
-      case "peers-candidates":
-        finishBefore("cand");
-        set("cand", p.done >= p.total ? "done" : "run", p.done, p.total);
-        break;
-      case "ladder":
-        finishBefore("ladder");
-        set("ladder", p.done >= p.total ? "done" : "run", p.done, p.total);
-        break;
-    }
-    recompute();
+  const refresh = () => {
+    live.stages = board.stages;
+    live.progress = board.fraction(live.backend);
     emit();
   };
 
-  async function run(input: StartInput) {
+  const onProgress = (p: RunProgress) => {
+    if (p.phase === "fetch" && p.done && p.done === p.total) live.games = p.done;
+    if (p.phase === "maia-download") {
+      // Only when Maia comes after Stockfish is a death here Maia's (alongside, it could be either).
+      if (small) markStage(storage("sessionStorage"), "maia");
+      if (p.backend) live.backend = p.backend;
+    }
+    board.apply(p);
+    refresh();
+  };
+
+  async function run(input: StartInput): Promise<void> {
     abort?.abort();
-    abort = new AbortController();
+    const ctl = (abort = new AbortController());
+    const id = ++shown;
+    const isShown = () => id === shown;
     // A calibration still running would share the processor with the analysis: drop it.
     calibrating?.abort.abort();
     const load = input.load ?? DEFAULT_LOAD;
@@ -236,61 +195,21 @@ function createApp() {
       max: load === "soft" && input.brake !== false ? workers : undefined,
       onState: (s) => runDiag.pressureState(s),
       onLimit: (n) => {
+        if (!isShown()) return;
         pool?.setLimit(n);
         runDiag.limit(n);
         live.limit = n < workers ? n : undefined;
         emit();
       },
     });
-    // Findings of the finished games, rebuilt now and then in a worker (findings-worker.ts): on the
-    // page's thread the rebuild took up to ~210 ms at 100 games, a stall every few seconds of pass 2.
-    // Without the worker, the same rebuild runs here, spaced by 25 times what it took.
-    const complete: AnalyzedGame[] = [];
-    let rebuild: ReturnType<typeof setTimeout> | undefined;
-    let rebuildEvery = 2000;
-    let fw: Worker | undefined;
-    try {
-      fw = new Worker("/findings-worker.js", { type: "module" });
-    } catch {
-      fw = undefined;
-    }
-    let fwBusy = false;
-    let fwId = 0;
-    if (fw) {
-      fw.onmessage = (e: MessageEvent<FindingsOut>) => {
-        fwBusy = false;
-        if (e.data.id !== fwId || live.status !== "running") return;
-        if (e.data.findings) live.findings = e.data.findings;
-        emit();
-      };
-      fw.onerror = () => {
-        fw?.terminate();
-        fw = undefined;
-        fwBusy = false;
-      };
-    }
-    const rebuildFindings = () => {
-      rebuild = undefined;
-      if (live.status !== "running" || !complete.length) return;
-      if (fw) {
-        if (!fwBusy) {
-          fwBusy = true;
-          fw.postMessage({ type: "build", id: ++fwId, user: input.user } satisfies FindingsIn);
-        }
-        return;
-      }
-      const t0 = performance.now();
-      try {
-        live.findings = buildFolioData(buildReport(complete, input.user, DEFAULT_SETTINGS), complete, []).findings;
-        emit();
-      } catch {
-        // A partial sample the report cannot take yet: wait for more games.
-      }
-      rebuildEvery = Math.max(2000, 25 * (performance.now() - t0));
-    };
-    for (const k of ["fetch", "model", "pass1", "pass2", "maia", "cand", "ladder", "book"]) set(k, "wait");
-    set("fetch", "run");
-    emit();
+    const findings = new LiveFindings(input.user, (f) => {
+      if (!isShown()) return;
+      live.findings = f;
+      emit();
+    });
+    board = new StageBoard();
+    board.set("fetch", "run");
+    refresh();
     const source: SourceInput = input.src === "pgn" ? { kind: "pgn", text: input.pgn ?? "", player: input.user } : { kind: input.src, username: input.user };
     let report: Report | undefined;
     let data: FolioData | undefined;
@@ -305,6 +224,7 @@ function createApp() {
           maiaAfterStockfish: small,
           onPool: (p) => (pool = p),
           onGames: (games, workers) => {
+            if (!isShown()) return;
             live.workers = workers;
             runDiag.info.games = games.length;
             // fetched newest first, numbered in the order played
@@ -313,14 +233,13 @@ function createApp() {
             emit();
           },
           onGame: ({ pass, game }) => {
+            if (!isShown()) return;
             const lg = live.byId[game.game.id];
             if (!lg) return;
             if (pass === 1) Object.assign(lg, { state: "c", curve: liveCurve(game) });
             else {
               Object.assign(lg, liveDone(game), { state: "d" });
-              complete.push(game);
-              fw?.postMessage({ type: "game", game } satisfies FindingsIn);
-              rebuild ??= setTimeout(rebuildFindings, rebuildEvery);
+              findings.add(game);
             }
             emit();
           },
@@ -332,53 +251,62 @@ function createApp() {
           },
         },
         (p) => {
+          if (!isShown()) return;
           if (p.phase === "maia-download" && p.backend) runDiag.info.backend = p.backend;
           onProgress(p);
         },
-        abort.signal,
+        ctl.signal,
       );
+      if (!isShown()) return;
       lastTimings = res.timings;
       if (!res.analyzed.length) throw new Error(input.src === "pgn" ? "No hay partidas legibles en ese PGN." : "No hay partidas con esos filtros.");
-      // Without Maia its stages did not run: mark them before finishBefore would call them done.
-      if (!res.peers) for (const k of ["maia", "cand", "ladder"]) set(k, "skip");
-      finishBefore("book");
-      set("book", "run");
-      emit();
+      // Without Maia its stages did not run, or not to the end.
+      if (!res.peers) for (const k of ["maia", "cand", "ladder"] as const) board.set(k, "skip");
+      board.skipWaiting("model", "pass1", "pass2", "maia", "cand", "ladder");
+      board.set("book", "run");
+      refresh();
       if (!report || !data) {
         report = buildReport(res.analyzed, input.user, DEFAULT_SETTINGS, res.peers);
         data = buildFolioData(report, res.analyzed, res.peers?.decisions ?? []);
       }
-      for (const k of ["maia", "cand", "ladder"]) if (live.stages[k]?.state === "wait") set(k, "skip");
-      if (rebuild) clearTimeout(rebuild);
+      findings.stop();
       live.findings = data.findings;
       live.final = { findings: data.findings, recommendations: data.recommendations, errors: data.errors, exercises: Object.values(data.exercises).flat().length };
       const study: SavedStudy = { version: FOLIO_DATA_VERSION, data, elo: res.ladder ?? EMPTY_ELO };
       const cache = await IdbCache.open();
-      await cache?.setMeta(FOLIO_KEY, study);
-      set("book", "done");
+      try {
+        // Cancelled or replaced at the last moment: the saved study stays as it was.
+        ctl.signal.throwIfAborted();
+        await cache?.setMeta(FOLIO_KEY, study);
+      } finally {
+        void cache?.close();
+      }
+      if (!isShown()) return;
+      board.set("book", "done");
       live.status = "done";
       live.endedAt = Date.now();
       (window as unknown as { __cernoRun: unknown }).__cernoRun = { timings: res.timings };
       const t = res.timings;
-      savePace(learn(readPace(), cores(), { workers: t.workers, nodes: t.nodes, stockfishMs: t.analysisMs + (t.candidatesMs ?? 0), freshGames: t.games - t.cachedGames }));
+      savePace(learn(readPace(), cores(), { workers: t.workers, nodes: t.nodes, stockfishMs: t.searchMs, freshGames: t.games - t.cachedGames }));
     } catch (e) {
+      if (!isShown()) return;
       live.status = "error";
       live.endedAt = Date.now();
       live.error = e instanceof DOMException && e.name === "AbortError" ? "Cancelado." : e instanceof Error ? e.message : String(e);
+    } finally {
+      findings.stop();
+      unwatch();
+      runDiag.stop();
     }
     clearRun(storage("sessionStorage"));
-    fw?.terminate();
-    unwatch();
-    runDiag.stop();
-    recompute();
-    emit();
+    refresh();
   }
   let lastTimings: object | undefined;
   let lastInput: StartInput | undefined = crashed?.input;
   // What is running now, for the diagnostic: the stages in "run", joined ("pass1+maia").
   const phaseNow = () => {
     if (live.status !== "running") return live.status;
-    return ["fetch", "model", "pass1", "pass2", "maia", "cand", "ladder", "book"].filter((k) => live.stages[k]?.state === "run").join("+") || "start";
+    return board.running() || "start";
   };
 
   return {
@@ -412,7 +340,7 @@ function createApp() {
      *  Resolves true when new figures were stored. */
     calibrate(): Promise<boolean> {
       const pace = readPace();
-      if (pace && pace.cores === cores() && pace.ramp) return Promise.resolve(false);
+      if (current(pace, cores())?.ramp) return Promise.resolve(false);
       if (live.status === "running") return Promise.resolve(false);
       if (calibrating) return calibrating.done;
       const ctl = new AbortController();
@@ -438,9 +366,14 @@ function createApp() {
       location.reload();
     },
     async forget() {
+      abort?.abort();
+      calibrating?.abort.abort();
       await new Promise<void>((resolve) => {
         const req = indexedDB.deleteDatabase("cerno");
-        req.onsuccess = req.onerror = req.onblocked = () => resolve();
+        req.onsuccess = req.onerror = () => resolve();
+        // Blocked by a connection that is still writing or by an old tab: it is deleted once that
+        // one closes, but the page does not wait for it forever.
+        req.onblocked = () => setTimeout(resolve, 3000);
       });
       try {
         Object.keys(localStorage).filter((k) => k.startsWith("cernod.ex.") || k === "cernod.lastInput").forEach((k) => localStorage.removeItem(k));

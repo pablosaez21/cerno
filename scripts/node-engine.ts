@@ -5,17 +5,21 @@ import path from "node:path";
 import { Worker } from "node:worker_threads";
 import type { AnalyzedGame, EvalCache } from "../src/core/analyze";
 import type { UciTransport } from "../src/core/engine";
+import { engineBuild, FAST_BUILD } from "../src/core/engine-build";
 import type { PositionEval } from "../src/core/types";
 
 const require = createRequire(import.meta.url);
-const stockfishEntry = require.resolve("stockfish");
 
-export function nodeTransport(flavor = "lite-single"): UciTransport {
+/** @param build "lite-relaxed" (ours, engine/), or a build of the npm package: "lite-single", "single"… */
+export function nodeTransport(build = engineBuild()): UciTransport {
+  const file = `stockfish-19-${build}.js`;
+  const entry = build === FAST_BUILD ? path.resolve(import.meta.dirname, "../engine", file) : path.join(path.dirname(require.resolve("stockfish")), "bin", file);
   const worker = new Worker(
     `const { parentPort, workerData } = require("node:worker_threads");
-     const sf = require(workerData.entry)(workerData.flavor, (line) => parentPort.postMessage(line));
+     const sf = require(workerData.entry)();
+     sf.listener = (line) => parentPort.postMessage(line);
      parentPort.on("message", (cmd) => sf.processCommand(cmd));`,
-    { eval: true, workerData: { flavor, entry: stockfishEntry } },
+    { eval: true, workerData: { entry } },
   );
   let cb: ((line: string) => void) | undefined;
   worker.on("message", (line: string) => cb?.(line));
@@ -24,6 +28,7 @@ export function nodeTransport(flavor = "lite-single"): UciTransport {
     onLine: (f) => {
       cb = f;
     },
+    onError: (f) => void worker.on("error", f),
     terminate: () => void worker.terminate(),
   };
 }

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, type AnalyzedGame, type EvalCache } from "../analyze";
+import { DEFAULT_SETTINGS, evalKey, type AnalyzedGame, type EvalCache } from "../analyze";
 import { EnginePool, type UciTransport } from "../engine";
 import { parseGameMoves } from "../game";
 import { maiaLegalMoves, type MaiaPrediction } from "../maia";
-import { evaluatePeers, predictPeers } from "../peer-analysis";
+import { EvalBoard } from "../eval-cache";
+import { evaluatePeers, PeerStage, predictPeers } from "../peer-analysis";
 import type { GameRecord, PositionEval } from "../types";
 
 /** Engine that answers every search with +0.20 for the side to move. */
@@ -74,5 +75,66 @@ describe("peer analysis", () => {
     await evaluatePeers(sk, games, { pool, cache, settings: DEFAULT_SETTINGS });
     expect(log.filter((c) => c.startsWith("go")).length).toBe(searches);
     pool.stop();
+  });
+
+  it("searches the same positions for each game in whatever order the games arrive", async () => {
+    // The same moves in both: everything the second game needs belongs to the first.
+    const a = analyzedGame();
+    const b: AnalyzedGame = { ...analyzedGame(), game: { ...a.game, id: "g002" } };
+    const sk = await predictPeers([a, b], { predict: uniform });
+    const run = async (order: AnalyzedGame[]) => {
+      const log: string[] = [];
+      const pool = new EnginePool(() => fakeTransport(log), 1);
+      await pool.start();
+      const board = new EvalBoard();
+      a.evals.forEach((ev, i) => board.set(evalKey(DEFAULT_SETTINGS, DEFAULT_SETTINGS.pass1Nodes, 1, i ? a.parsed.plies[i - 1].fenAfter : a.parsed.startFen), ev));
+      const finished: string[] = [];
+      const stage = new PeerStage(["g001", "g002"], { pool, cache: new MemCache(), board, settings: DEFAULT_SETTINGS, onDecisions: (id) => finished.push(id) });
+      for (const g of order) {
+        stage.addSkeletons(g.game.id, sk.filter((s) => s.gameId === g.game.id));
+        await new Promise((r) => setTimeout(r, 5));
+        stage.addEvals(g.game.id, g.evals);
+      }
+      const decisions = await stage.decisions();
+      pool.stop();
+      return { decisions, finished, searches: log.filter((c) => c.startsWith("position")) };
+    };
+    const forward = await run([a, b]);
+    const backward = await run([b, a]);
+    expect(forward.searches.length).toBeGreaterThan(0);
+    expect(new Set(forward.searches).size).toBe(forward.searches.length);
+    expect(backward).toEqual(forward);
+    expect(forward.decisions.map((d) => d.gameId)).toEqual([...Array(4).fill("g001"), ...Array(4).fill("g002")]);
+  });
+
+  it("does not say it has ended while a game is still to be planned", async () => {
+    const a = analyzedGame();
+    const b: AnalyzedGame = { ...analyzedGame(), game: { ...a.game, id: "g002" } };
+    const pool = new EnginePool(() => fakeTransport([]), 1);
+    await pool.start();
+    const seen: boolean[] = [];
+    // Both games at once, and the first one has nothing to search.
+    const stage = new PeerStage(["g001", "g002"], { pool, board: new EvalBoard(), settings: DEFAULT_SETTINGS, onProgress: (p) => seen.push(p.complete) });
+    stage.addEvals("g001", a.evals);
+    stage.addEvals("g002", b.evals);
+    stage.addSkeletons("g001", []);
+    stage.addSkeletons("g002", await predictPeers([b], { predict: uniform }));
+    expect(await stage.decisions()).toHaveLength(4);
+    pool.stop();
+    expect(seen.filter(Boolean)).toHaveLength(1);
+    expect(seen.at(-1)).toBe(true);
+  });
+
+  it("gives each game's predictions as soon as its last batch is back", async () => {
+    const games = [analyzedGame(), { ...analyzedGame(), game: { ...analyzedGame().game, id: "g002" } }];
+    const events: string[] = [];
+    // 8 moves x 5 levels in batches of 15: the first game (20 queries) ends in the second batch.
+    const all = await predictPeers(games, {
+      predict: async (q) => (events.push("batch"), uniform(q)),
+      batchSize: 15,
+      onGame: (id, sk) => events.push(`${id}:${sk.length}`),
+    });
+    expect(events).toEqual(["batch", "batch", "g001:4", "batch", "g002:4"]);
+    expect(all.map((s) => s.ply)).toEqual([1, 2, 3, 4, 1, 2, 3, 4]);
   });
 });

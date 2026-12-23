@@ -8,22 +8,31 @@ import { poolSizeFor, type LoadMode } from "@/core/engine";
 /** Load mode selected on the cover until the user picks one. */
 export const DEFAULT_LOAD: LoadMode = "soft";
 
-/** Stockfish nodes per new game, all stages (passes 1 and 2, peer candidates). Measured on
- *  pablosae's 100 blitz games: ~1,550 M nodes. A finished analysis replaces it with the user's own. */
-export const NODES_PER_GAME = 15_500_000;
-/** Download, engine start and the last stages, which barely depend on the game count (same run: 264 s
- *  in total against 253 s of searching at the calibrated speed). */
-export const FIXED_S = 11;
-/** Without WebGPU, Maia runs on the processor after Stockfish: ~4.2 s per game on an Apple M5 whose
- *  engine searches ~680 k nodes/s per worker (25 games, Chromium), scaled by this device's speed. */
-export const MAIA_CPU_S_PER_GAME = 4.2;
-const REF_NPS_PER_WORKER = 680_000;
-/** A whole analysis runs slower than the short calibration (stage tails with idle workers, Maia
- *  alongside, the page drawing): 0.69 and 0.67 of it with 9 and 5 workers, 30 games, Apple M5,
- *  Chromium. Used until this device has finished an analysis of its own. */
+/** Stockfish nodes per new game, all stages (passes 1 and 2, peer candidates): 1,403 M in 100 blitz
+ *  games. A finished analysis replaces it with the user's own. */
+export const NODES_PER_GAME = 14_000_000;
+/** The same without WebGPU, where only the judged moves get candidates: 280 M in 30 games. */
+export const NODES_PER_GAME_NO_GPU = 9_300_000;
+/** What is left of a run without Stockfish searching (engine start, ladder, report): 6.3 s with 3
+ *  workers and 7 s with 9, 100 games, Apple M5, Chromium. */
+export const FIXED_S = 7;
+/** Without WebGPU, Maia overlaps Stockfish except for the Elo ladder, on the processor: 27 s for 30
+ *  games (1,827 queries, 9 engines, Apple M5). 100 games ask for 2,940 queries, not three times as
+ *  many, hence the cap. Scaled by this device's speed. */
+export const LADDER_CPU_S_PER_GAME = 0.9;
+export const LADDER_CPU_MAX_S = 43;
+/** Nodes per second and worker in that run. */
+const REF_NPS_PER_WORKER = 470_000;
+/** A whole analysis runs slower than the short calibration (engines sharing power with Maia's GPU
+ *  work, heat, idle workers at the end): 0.62 and 0.70 of it in two runs with 3 workers, 100 games,
+ *  Apple M5, Chromium. Used until this device has finished an analysis of its own. */
 export const CALIB_EFFICIENCY = 0.68;
 
+/** Bump when the engine or the pipeline changes speed: figures from before it are measured again. */
+export const PACE_VERSION = 2;
+
 export interface Pace {
+  version: number;
   /** navigator.hardwareConcurrency when measured: a different count means another machine or setting. */
   cores: number;
   /** Nodes per second with N workers (keyed by N) in the short calibration. */
@@ -42,9 +51,10 @@ export interface ModeEstimate {
   secs?: number;
 }
 
-export function estimateSecs(games: number, nps: number, nodesPerGame = NODES_PER_GAME, maiaOnCpu = false, workers = 1): number {
-  const maia = maiaOnCpu ? games * MAIA_CPU_S_PER_GAME * (REF_NPS_PER_WORKER / (nps / workers)) : 0;
-  return FIXED_S + (games * nodesPerGame) / nps + maia;
+export function estimateSecs(games: number, nps: number, nodesPerGame?: number, maiaOnCpu = false, workers = 1): number {
+  const nodes = games * (nodesPerGame ?? (maiaOnCpu ? NODES_PER_GAME_NO_GPU : NODES_PER_GAME));
+  const ladder = maiaOnCpu ? Math.min(games * LADDER_CPU_S_PER_GAME, LADDER_CPU_MAX_S) * (REF_NPS_PER_WORKER / (nps / workers)) : 0;
+  return FIXED_S + nodes / nps + ladder;
 }
 
 /** Speed with N workers: a whole analysis with N if there was one, else the calibration
@@ -60,15 +70,18 @@ export function npsFor(pace: Pace, workers: number): number | undefined {
 export function estimates(pace: Pace | undefined, cores: number | undefined, games: number, maiaOnCpu = false): Record<LoadMode, ModeEstimate> {
   const out = {} as Record<LoadMode, ModeEstimate>;
   for (const mode of ["soft", "full"] as LoadMode[]) {
-    const mine = pace && pace.cores === cores ? pace : undefined;
+    const mine = current(pace, cores);
     const workers = poolSizeFor(mode, cores, mine?.ramp ? mine.calib : undefined);
     const nps = mine ? npsFor(mine, workers) : undefined;
-    out[mode] = { workers, secs: nps ? estimateSecs(games, nps, pace?.nodesPerGame, maiaOnCpu, workers) : undefined };
+    out[mode] = { workers, secs: nps ? estimateSecs(games, nps, mine?.nodesPerGame, maiaOnCpu, workers) : undefined };
   }
   return out;
 }
 
-const fresh = (pace: Pace | undefined, cores: number): Pace => (pace && pace.cores === cores ? pace : { cores, calib: {}, run: {} });
+/** Figures measured with this version on this machine; undefined if there are none. */
+export const current = (pace: Pace | undefined, cores: number | undefined): Pace | undefined => (pace?.version === PACE_VERSION && pace.cores === cores ? pace : undefined);
+
+const fresh = (pace: Pace | undefined, cores: number): Pace => current(pace, cores) ?? { version: PACE_VERSION, cores, calib: {}, run: {} };
 
 export function calibrated(pace: Pace | undefined, cores: number, nps: Record<number, number>, ramp = false): Pace {
   const base = fresh(pace, cores);
@@ -78,8 +91,8 @@ export function calibrated(pace: Pace | undefined, cores: number, nps: Record<nu
 
 /** Worker count for a load mode on this device, from its calibration when there is one. */
 export function workersFor(mode: LoadMode, pace: Pace | undefined, cores: number): number {
-  const mine = pace && pace.cores === cores && pace.ramp ? pace : undefined;
-  return poolSizeFor(mode, cores, mine?.calib);
+  const mine = current(pace, cores);
+  return poolSizeFor(mode, cores, mine?.ramp ? mine.calib : undefined);
 }
 
 /** What an analysis teaches: its real speed, if enough new games were searched to trust it. */

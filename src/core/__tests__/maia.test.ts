@@ -1,6 +1,8 @@
+import type * as Ort from "onnxruntime-web";
 import { describe, expect, it } from "vitest";
 import ref from "./fixtures/maia-reference.json";
 import { decodePrediction, encodePosition, maiaBoardString, maiaLegalMoves, MAIA_HISTORY, MAIA_TOKEN_DIM, MAIA_VOCAB } from "../maia";
+import { MaiaRunner } from "../maia-ort";
 
 // Reference produced by scripts/maia/make_reference.py with the official Maia-3 code.
 type Case = { label: string; fens: string[]; boards: string[]; legal: Record<string, number>; top: [string, number][]; wdlSideToMove: number[] };
@@ -57,5 +59,46 @@ describe("Maia-3 encoding parity with the official code", () => {
     expect(Object.keys(p.policy)).toHaveLength(legal.length);
     expect(p.policy.b7b8q).toBeCloseTo(3 / (legal.length + 2), 6);
     expect(p.wdl[2]).toBeCloseTo(0.5, 6);
+  });
+});
+
+describe("MaiaRunner", () => {
+  const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+  const query = (eloSelf: number) => ({ fens: [START], eloSelf, eloOppo: 1500 });
+
+  /** A session that, like onnxruntime's, refuses a second run while one is going. */
+  function fakeOrt(order: number[], failOn?: number) {
+    let busy = false;
+    const session = {
+      async run(feeds: { elo_self: { data: Float32Array } }) {
+        if (busy) throw new Error("Session already started");
+        busy = true;
+        const elo = feeds.elo_self.data[0];
+        order.push(elo);
+        await new Promise((r) => setTimeout(r, 1));
+        busy = false;
+        if (elo === failOn) throw new Error("batch failed");
+        const n = feeds.elo_self.data.length;
+        return { logits_move: { data: new Float32Array(n * MAIA_VOCAB) }, logits_value: { data: new Float32Array(n * 3) } };
+      },
+    };
+    class Tensor {
+      constructor(readonly type: string, readonly data: Float32Array, readonly dims: number[]) {}
+    }
+    return { Tensor, InferenceSession: { create: async () => session } } as unknown as typeof Ort;
+  }
+
+  it("runs overlapping calls one at a time, in order", async () => {
+    const order: number[] = [];
+    const runner = await MaiaRunner.create(fakeOrt(order), new Uint8Array());
+    const all = await Promise.all([1100, 1300, 1500].map((e) => runner.predict([query(e), query(e)])));
+    expect(order).toEqual([1100, 1300, 1500]);
+    expect(all.map((p) => p.length)).toEqual([2, 2, 2]);
+  });
+
+  it("a failed batch rejects for its caller only", async () => {
+    const runner = await MaiaRunner.create(fakeOrt([], 1300), new Uint8Array());
+    const got = await Promise.allSettled([1100, 1300, 1500].map((e) => runner.predict([query(e)])));
+    expect(got.map((g) => g.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
   });
 });
