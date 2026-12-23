@@ -83,7 +83,7 @@ describe("wb-judge.js mirrors judgeMove()", () => {
   }
 });
 
-type Loader = { index: (cb?: () => void) => string; band: (id: string, cb?: () => void) => string; retry: (id?: string) => void; S: { bands: Record<string, unknown> } };
+type Loader = { index: (cb?: () => void) => string; band: (id: string, cb?: () => void) => string; load: (id: string) => Promise<void>; retry: (id?: string) => void; S: { bands: Record<string, unknown> } };
 type Data = {
   createLoader: (f: (url: string) => Promise<unknown>) => Loader;
   scheduleMiss: (s: Store, band: string, id: string, now: number) => void;
@@ -123,6 +123,27 @@ describe("wb-data.js loading", () => {
     expect(L.band("1200-1400")).toBe("loading");
     await settle();
     expect(L.band("1200-1400")).toBe("ready");
+  });
+  it("a page that asks while the file is being fetched ahead is told when it arrives", async () => {
+    let calls = 0;
+    const told: string[] = [];
+    const L = D.createLoader(async () => { calls++; return { band: "b", categories: {} }; });
+    const ahead = L.load("b");
+    expect(L.band("b", () => told.push("old page"))).toBe("loading");
+    expect(L.band("b", () => told.push("page"))).toBe("loading");
+    await ahead;
+    expect([L.band("b"), calls, told]).toEqual(["ready", 1, ["page"]]);
+    await L.load("b"); // already in memory
+    expect(calls).toBe(1);
+  });
+  it("choosing a band whose fetch failed tries it again", async () => {
+    let fail = true;
+    const L = D.createLoader(async () => { if (fail) throw new Error("offline"); return { band: "b", categories: {} }; });
+    await L.load("b");
+    expect(L.band("b")).toBe("error");
+    fail = false;
+    await L.load("b");
+    expect(L.band("b")).toBe("ready");
   });
   it("a file that is not a band file is an error too", async () => {
     const L = D.createLoader(async () => ({ nope: true }));
@@ -279,6 +300,23 @@ describe("wb-scene.js", () => {
   it("pieces of a kind share an orbit without meeting", () => {
     const pawns = scene.place("8/pppppppp/8/8/8/8/PPPPPPPP/8 w - - 0 1", "white").map((p) => p.angle).sort((a, b) => a - b);
     for (let i = 1; i < pawns.length; i++) expect(pawns[i] - pawns[i - 1]).toBeCloseTo(Math.PI / 8);
+  });
+  it("on another position nobody jumps: kept pieces leave from where they are, the rest shrink away", () => {
+    type Live = Piece & { height: number; speed: number; s: number; k: number; m: number; gone?: boolean };
+    const { place, regroup, held } = (ctx.F as { scene: { place: (f: string, o: string) => Piece[]; regroup: (o: Live[], n: Piece[], T: number) => Live[]; held: (p: Live) => Live } }).scene;
+    const T = 137.4;
+    const spot = (p: Live) => { const h = held(p), a = h.angle + T * p.speed; return [h.radius * Math.cos(a), h.height, h.radius * Math.sin(a), h.x, h.z]; };
+    const one = regroup([], place(fen, "white"), 0).map((p) => ({ ...p, m: 1, k: 1, s: 0.4 }));
+    const two = regroup(one, place("4k3/8/8/3p4/8/8/P7/4K1NR w - - 0 1", "black"), T);
+    const kept = two.filter((p) => !p.gone && p.k === 1), gone = two.filter((p) => p.gone), fresh = two.filter((p) => p.k === 0);
+    expect([kept.length, gone.map((p) => p.type).sort(), fresh.map((p) => p.type)]).toEqual([5, ["P", "R"], ["N"]]);
+    for (const p of kept) {
+      const now = spot(p), was = one.filter((q) => q.type === p.type && q.white === p.white).map(spot);
+      expect(p.s).toBe(0.4);
+      expect(Math.min(...was.map((w) => Math.hypot(...w.map((v, i) => v - now[i]))))).toBeLessThan(1e-6);
+      const end = held({ ...p, m: 1 });
+      expect([end.x, end.z, end.radius]).toEqual([p.x, p.z, p.radius]);
+    }
   });
   it("without WebGL2 it says so and leaves the page alone", () => {
     expect(scene.mount({}, { fen, orientation: "white" })).toBe(false);

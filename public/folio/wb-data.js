@@ -3,16 +3,17 @@
 (function (root) {
   /* ---------- loading: each file is "loading", "ready" or "error", never half ---------- */
   function createLoader(fetchJson) {
-    const S = { index: null, bands: {}, err: {}, pending: {} };
+    const S = { index: null, bands: {}, err: {}, pending: {} }, waiter = {};
     function get(key, url, onSettle) {
       if (key === "index" ? S.index : S.bands[key]) return "ready";
       if (S.err[key]) return "error";
+      if (onSettle) waiter[key] = onSettle; // the last page to ask is the one told
       if (!S.pending[key]) {
         S.pending[key] = Promise.resolve()
           .then(() => fetchJson(url))
           .then((j) => { if (key === "index") S.index = j; else S.bands[key] = prepare(j); })
           .catch((e) => { S.err[key] = String(e && e.message ? e.message : e); })
-          .then(() => { delete S.pending[key]; onSettle && onSettle(); });
+          .then(() => { delete S.pending[key]; const f = waiter[key]; delete waiter[key]; f && f(); });
       }
       return "loading";
     }
@@ -20,6 +21,8 @@
       S,
       index: (onSettle) => get("index", "index.json", onSettle),
       band: (id, onSettle) => get(id, id + ".json", onSettle),
+      /** The band file in memory: resolves when it is ready or has failed. A past failure is tried again. */
+      load(id) { delete S.err[id]; get(id, id + ".json"); return S.pending[id] || Promise.resolve(); },
       /** Forget a failure so the next call tries again. */
       retry(id) { delete S.err[id || "index"]; },
     };

@@ -30,6 +30,27 @@
     return out;
   }
 
+  /* ---------- another position: nobody jumps ----------
+   * A piece that was already there leaves from where it is (orbit and square) and drifts to its new
+   * place in REGROUP seconds; the ones the new position does not have shrink away, the new ones grow. */
+  const TRACK = ["angle", "radius", "height", "x", "z"];
+  /** Where a piece is held now, between its old place and its new one. */
+  const held = (p) => { const e = 1 - ease(p.m), o = {}; for (const k of TRACK) o[k] = p[k] + p.d[k] * e; return o; };
+  function regroup(old, next, T) {
+    const rest = old.filter((p) => !p.gone), out = next.map((p) => {
+      const i = rest.findIndex((q) => q.type === p.type && q.white === p.white), o = i < 0 ? null : rest.splice(i, 1)[0];
+      const speed = 0.34 / Math.sqrt(p.radius), d = { angle: 0, radius: 0, height: 0, x: 0, z: 0 };
+      if (o) {
+        const h = held(o);
+        for (const k of TRACK) d[k] = h[k] - p[k];
+        const a = d.angle + T * (o.speed - speed); // the speed is the shell's: compare where they are, the short way round
+        d.angle = Math.atan2(Math.sin(a), Math.cos(a));
+      }
+      return { ...p, speed, d, m: o ? 0 : 1, seed: o ? o.seed : p.angle, spin: o ? o.spin : 0.25 + (p.radius % 1) * 0.2, s: o ? o.s : 0, k: o ? o.k : 0, wait: o ? 0 : 0.1 * p.radius };
+    });
+    return [...out, ...old.filter((p) => p.gone), ...rest.map((p) => ({ ...p, gone: true }))];
+  }
+
   /* ---------- geometry: turned pieces, and a carved knight ---------- */
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -312,7 +333,7 @@
   }
 
   /* ---------- the scene ---------- */
-  const FLOAT = 9.5, REST = 4.5, FALL = 1.5, STAGGER = 0.9; // seconds
+  const FLOAT = 9.5, REST = 4.5, FALL = 1.5, STAGGER = 0.9, REGROUP = 1.1; // seconds
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   let S = null, dead = false;
 
@@ -351,12 +372,12 @@
     const eye = [at[0] + dist * Math.sin(yaw) * Math.cos(pitch), at[1] + dist * Math.sin(pitch), dist * Math.cos(yaw) * Math.cos(pitch)];
     const vp = camera(eye, at, fov, asp), T = S.t;
     const live = S.pieces.map((p) => {
-      const s = ease(p.s), a = p.angle + T * p.speed, e = 1 - s;
-      const ox = p.radius * Math.cos(a), oz = p.radius * Math.sin(a), oy = p.height + 0.28 * Math.sin(T * 0.9 + p.angle * 2.3) + 0.3 * Math.sin(a + p.radius);
-      const x = ox * e + p.x * s, z = oz * e + p.z * s, y = oy * e + 1.1 * Math.sin(Math.PI * s) * 0.5;
+      const s = ease(p.s), q = held(p), a = q.angle + T * p.speed, e = 1 - s;
+      const ox = q.radius * Math.cos(a), oz = q.radius * Math.sin(a), oy = q.height + 0.28 * Math.sin(T * 0.9 + p.seed * 2.3) + 0.3 * Math.sin(a + q.radius);
+      const x = ox * e + q.x * s, z = oz * e + q.z * s, y = oy * e + 1.1 * Math.sin(Math.PI * s) * 0.5;
       // knights land in profile, as in a diagram
-      const turn = (T * p.spin + p.angle) % TAU, home = p.type === "N" ? Math.PI : 0;
-      const m = model(x, Math.max(0, y), z, (((turn - home + Math.PI * 5) % TAU) - Math.PI) * e + home, 0.42 * Math.sin(T * 0.6 + p.angle * 3) * e, 0.42 * Math.cos(T * 0.5 + p.angle) * e, (1.1 + 0.2 * e) * p.k);
+      const turn = (T * p.spin + p.seed) % TAU, home = p.type === "N" ? Math.PI : 0;
+      const m = model(x, Math.max(0, y), z, (((turn - home + Math.PI * 5) % TAU) - Math.PI) * e + home, 0.42 * Math.sin(T * 0.6 + p.seed * 3) * e, 0.42 * Math.cos(T * 0.5 + p.seed) * e, (1.1 + 0.2 * e) * p.k);
       return { p, m, x, y: Math.max(0, y), z };
     });
 
@@ -395,7 +416,10 @@
   function step(dt) {
     S.t += dt; S.clock += dt;
     if (S.clock > (S.want ? REST : FLOAT) && !(S.hold && S.want)) aim(S.want ? 0 : 1);
+    S.pieces = S.pieces.filter((p) => !p.gone || p.k > 0);
     for (const p of S.pieces) {
+      p.m = Math.min(1, p.m + dt / REGROUP);
+      if (p.gone) { p.k = Math.max(0, p.k - dt / 0.35); continue; }
       if ((p.wait -= dt) > 0) continue;
       p.s = Math.max(0, Math.min(1, p.s + (S.want ? dt : -dt) / FALL));
       p.k = Math.min(1, p.k + dt / 0.5);
@@ -420,21 +444,18 @@
     } catch (e) { console.warn("scene", e); dead = true; S = null; return false; }
     const key = fen + orientation;
     if (S.key !== key) {
-      const old = S.pieces.slice();
-      S.pieces = place(fen, orientation).map((p) => {
-        const i = old.findIndex((q) => q.type === p.type && q.white === p.white), o = i < 0 ? null : old.splice(i, 1)[0];
-        return { ...p, s: o ? o.s : 0, k: o ? o.k : 0, wait: o ? 0 : 0.1 * p.radius, speed: 0.34 / Math.sqrt(p.radius), spin: 0.25 + (p.radius % 1) * 0.2 };
-      });
+      S.pieces = regroup(S.pieces, place(fen, orientation), S.t);
       S.key = key;
       if (S.want) aim(0);
     }
-    if (F.reduced()) S.pieces.forEach((p) => { p.k = 1; p.s = 0; });
+    if (F.reduced()) { S.pieces = S.pieces.filter((p) => !p.gone); S.pieces.forEach((p) => { p.k = 1; p.s = 0; p.m = 1; }); }
     S.col = colours();
-    el.prepend(S.cv);
+    if (S.cv.parentNode !== el) el.prepend(S.cv);
     draw(); S.wake();
     const link = el.closest("a") || el;
     const hold = (v) => () => { S.hold = v; aim(v ? 1 : 0); };
-    if (!F.reduced()) {
+    if (!F.reduced() && !link._held) {
+      link._held = true; // the same page asks again when the band changes
       link.addEventListener("pointerenter", (e) => e.pointerType !== "touch" && hold(true)());
       link.addEventListener("pointerleave", (e) => { S.aim = [0, 0]; if (e.pointerType !== "touch") hold(false)(); });
       link.addEventListener("focus", () => link.matches(":focus-visible") && hold(true)()); link.addEventListener("blur", hold(false));
@@ -442,5 +463,5 @@
     }
     return true;
   }
-  F.scene = { place, mount, kit: { TAU, push, lathe, ball, box, MAKE, VS, FS, camera, model, ease, norm, cross, context, program, mesh, sheet, stage, colours } };
+  F.scene = { place, regroup, held, mount, kit: { TAU, push, lathe, ball, box, MAKE, VS, FS, camera, model, ease, norm, cross, context, program, mesh, sheet, stage, colours } };
 })();

@@ -422,27 +422,80 @@
     const i = bandNo(cur), firstOk = all.findIndex((b) => b.built);
     return `<section class="wbp${opts.compact ? " compact" : ""}" aria-label="${t("wb.pick.elo")}">
       <div class="wbp-src"><span class="wbp-l" id="wbp-src">${t("wb.pick.src")}</span><div class="wbp-srcs" role="radiogroup" aria-labelledby="wbp-src">
-        ${[["chesscom", "Chess.com"], ["lichess", "Lichess"]].map(([k, name]) => radio("src", k, src === k, `<span>${name}${src === k ? F.ringSvg(k.length + 2) : ""}</span>`, "wbp-s")).join("")}</div></div>
-      <div class="wbp-tcs" role="radiogroup" aria-label="${t("wb.pick.tc")}">
+        ${[["chesscom", "Chess.com"], ["lichess", "Lichess"]].map(([k, name]) => radio("src", k, src === k, `<span data-ring="${k.length + 2}">${name}${src === k ? F.ringSvg(k.length + 2) : ""}</span>`, "wbp-s")).join("")}</div></div>
+      <div class="wbp-tcs" data-on="${tc}" role="radiogroup" aria-label="${t("wb.pick.tc")}">
         ${["rapid", "blitz"].map((k) => radio("tc", k, tc === k, `${F.tcIcon(k)}<span class="wbp-tn"><b>${t("wb.tc." + k)}</b><small>${t(`wb.tc.${k}.s`)}</small></span>`, "wbp-t")).join("")}</div>
       <span class="wbp-l" id="wbp-elo">${t("wb.pick.elo")}</span>
-      <div class="wbp-rank" role="radiogroup" aria-labelledby="wbp-elo">
+      <div class="wbp-rank${i < 0 ? " none" : ""}" style="--i:${Math.max(0, i)}" role="radiogroup" aria-labelledby="wbp-elo">
         ${all.map((b, j) => {
           const on = b.id === cur;
-          return `<button type="button" role="radio" aria-checked="${on}" aria-label="${e[j]}–${e[j + 1]}, ${wordAt("wb.rank", j)}" tabindex="${on || (i < 0 && j === firstOk) ? 0 : -1}" data-pick-band="${b.id}" ${b.built ? "" : `disabled title="${t("wb.soon")}"`} class="${on ? "on" : ""}"><span class="wbp-sq ${j % 2 ? "l" : "d"}">${F.rankPiece(j)}${j === 1 ? `<svg class="pp" viewBox="0 0 10 14" aria-hidden="true"><path d="M5 13V2M1.6 5.2L5 1.6l3.4 3.6"/></svg>` : ""}</span><span class="wbp-n">${e[j]}${on ? F.ringSvg(j + 4) : ""}</span></button>`;
+          return `<button type="button" role="radio" aria-checked="${on}" aria-label="${e[j]}–${e[j + 1]}, ${wordAt("wb.rank", j)}" tabindex="${on || (i < 0 && j === firstOk) ? 0 : -1}" data-pick-band="${b.id}" ${b.built ? "" : `disabled title="${t("wb.soon")}"`} class="${on ? "on" : ""}"><span class="wbp-sq ${j % 2 ? "l" : "d"}">${F.rankPiece(j)}${j === 1 ? `<svg class="pp" viewBox="0 0 10 14" aria-hidden="true"><path d="M5 13V2M1.6 5.2L5 1.6l3.4 3.6"/></svg>` : ""}</span><span class="wbp-n" data-ring="${j + 4}"><span>${e[j]}</span>${on ? F.ringSvg(j + 4) : ""}</span></button>`;
         }).join("")}
       </div>
       ${opts.compact ? "" : `<p class="wbp-me" aria-live="polite">${i < 0 ? `<em>${t("wb.ask")}</em>` : `<b>${wordAt("wb.rank", i)}</b> <span class="num">${range(cur)}</span>`}</p>`}
     </section>`;
   }
-  /** Clicks and arrow keys on the picker; `go` runs after a band is chosen (else the page redraws in place). */
+  /** The picker already on the page takes the new choice: the marker slides, the ring is drawn on the new
+   *  number and only the words that changed are written again. Nothing is rebuilt, so nothing blinks. */
+  function retune(box, cur) {
+    const next = document.createElement("template");
+    next.innerHTML = picker(cur, { compact: box.classList.contains("compact") });
+    const twin = (el) => [...next.content.querySelectorAll(".wbp button")][[...box.querySelectorAll("button")].indexOf(el)];
+    for (const b of box.querySelectorAll("button")) {
+      const n = twin(b), on = n.classList.contains("on"), was = b.classList.contains("on");
+      for (const k of ["aria-checked", "aria-label", "tabindex"]) if (n.hasAttribute(k)) b.setAttribute(k, n.getAttribute(k));
+      b.classList.toggle("on", on);
+      const num = b.querySelector(".wbp-n > span"), to = num && n.querySelector(".wbp-n > span").textContent;
+      if (num && num.textContent !== to) { num.textContent = to; F.swapIn(num); }
+      const ring = b.querySelector("[data-ring]");
+      if (!ring || on === was) continue;
+      ring.querySelectorAll("svg").forEach((x) => x.remove());
+      if (on) ring.insertAdjacentHTML("beforeend", F.ringSvg(+ring.dataset.ring));
+      ring.classList.toggle("draw", on && F.motionOK());
+    }
+    box.querySelector(".wbp-tcs").dataset.on = next.content.querySelector(".wbp-tcs").dataset.on;
+    const rank = box.querySelector(".wbp-rank"), nr = next.content.querySelector(".wbp-rank"), first = rank.classList.contains("none");
+    if (first) rank.classList.add("still"); // the first choice has nowhere to slide from
+    rank.style.cssText = nr.style.cssText;
+    if (first) { void rank.offsetWidth; rank.classList.remove("still"); }
+    rank.classList.toggle("none", nr.classList.contains("none"));
+    const me = box.querySelector(".wbp-me"), nm = next.content.querySelector(".wbp-me");
+    if (me && me.innerHTML !== nm.innerHTML) {
+      const old = [...me.children].map((x) => x.textContent);
+      me.innerHTML = nm.innerHTML;
+      [...me.children].forEach((x, i) => x.textContent !== old[i] && F.swapIn(x));
+    }
+  }
+  /** Clicks and arrow keys on the picker. The page stays as it is until the band's file is in memory; then
+   *  `go` runs (the cover opens the workbook) or the front page takes the new band in place. */
   function pickerEvents(root, go) {
-    const redraw = (sel) => { F._keepScroll = true; F.render(); const el = document.querySelector(".wbp " + sel); el && el.focus({ preventScroll: true }); };
+    const box = root.querySelector(".wbp");
+    if (!box) return;
+    const fetchBand = (id) => id && WB.index && builtBand(id) && !WB.bands[id] && L.load(id);
+    const scale = (v) => { F.store.set("wb.scale", v); retune(box, currentBand()); go || refresh(root); };
     const choose = {
-      src: (k) => { F.store.set("wb.scale", k + "_" + currentScale().split("_")[1]); redraw(`[data-pick-src="${k}"]`); },
-      tc: (k) => { F.store.set("wb.scale", currentScale().split("_")[0] + "_" + k); redraw(`[data-pick-tc="${k}"]`); },
-      band: (k) => { if (!F.store.get("wb.scale", null)) F.store.set("wb.scale", currentScale()); F.store.set("wb.band", k); go ? go(k) : redraw(`[data-pick-band="${k}"]`); },
+      src: (k) => scale(k + "_" + currentScale().split("_")[1]),
+      tc: (k) => scale(currentScale().split("_")[0] + "_" + k),
+      band: (k) => {
+        if (!F.store.get("wb.scale", null)) F.store.set("wb.scale", currentScale());
+        F.store.set("wb.band", k);
+        retune(box, k);
+        const page = root.querySelector(".wbh");
+        const settled = () => {
+          if (!box.isConnected || currentBand() !== k) return; // another choice, or another page, came first
+          page && page.classList.remove("wait");
+          if (go) return go(k);
+          if (WB.bands[k]) { refresh(root); near(k); } else { F._keepScroll = true; F.render(); } // it failed: the error page, with its retry
+        };
+        if (WB.bands[k]) return settled();
+        page && page.classList.add("wait");
+        L.load(k).then(settled);
+      },
     };
+    // the files one step away are fetched ahead, and any other as soon as it is pointed at
+    const near = (id) => { const i = bandNo(id); [i - 1, i + 1].forEach((j) => bands()[j] && fetchBand(bands()[j].id)); };
+    if (!go) setTimeout(() => box.isConnected && near(currentBand() || PREVIEW), 600);
+    box.querySelectorAll("[data-pick-band]").forEach((b) => ["pointerenter", "focus"].forEach((ev) => b.addEventListener(ev, () => fetchBand(b.dataset.pickBand))));
     for (const group of Object.keys(choose)) {
       const attr = `data-pick-${group}`, bs = [...root.querySelectorAll(`.wbp [${attr}]:not([disabled])`)];
       bs.forEach((b, i) => {
@@ -465,7 +518,10 @@
     if (ix !== "ready") return statePage(ix, null);
     const mine = currentBand(), band = mine || PREVIEW;
     const st = state(band);
-    if (st !== "ready") return statePage(st, band);
+    return st === "ready" ? frontPage() : statePage(st, band);
+  });
+  function frontPage() {
+    const mine = currentBand(), band = mine || PREVIEW;
     const file = WB.bands[band];
     const P = mine ? plan() : null;
     const has = (c) => (file.categories[c] || []).length;
@@ -494,7 +550,7 @@
         const s = i + 1, xs = seriesItems(items, s), full = xs.every(first), ok = xs.filter((x) => first(x) === "right").length;
         return `<div class="wb-s"><span class="dots">${xs.map((it) => `<a href="${urlOf(it)}" class="${dotCls(it)}" aria-label="${t("wb.series", { k: s })} · ${it.k}"></a>`).join("")}</span>${full ? `<a class="wb-seal" href="#/workbook/${band}/${c}/done/${s}" title="${t("wb.stamp." + F.stampWord(ok, xs.length))}" aria-label="${ok}/${xs.length}">${ok}</a>` : ""}${lowBand(band) && masteredSeries(band, c, items, s) ? `<span class="wb-mast small">${t("wb.mastered")}</span>` : ""}</div>`;
       }).join("");
-      return `<li class="wb-cat${c === upCat ? " up" : ""}">
+      return `<li class="wb-cat${c === upCat ? " up" : ""}" data-cat="${c}">
         <a class="wb-cat-v" href="${urlOf(nxt)}" tabindex="-1" aria-hidden="true">${F.vignette(c)}</a>
         <div class="wb-cat-b">
           <h2 class="wb-cat-n"><a href="${urlOf(nxt)}">${t("wb.cat." + c)}</a>${here ? ` <span class="wb-here">${here}</span>` : ""}</h2>
@@ -524,15 +580,66 @@
       <ol class="wb-cats">${cats.map(row).join("")}</ol>
       ${P ? skipBlock(P, picks) : ""}
     </div>`;
-    return meta({ html, title: t("wb.title"), after(root) {
-      pickerEvents(root);
+    const wire = (root) => {
       // the pieces of the next position, afloat; the printed diagram stays where there is no WebGL
       const sc = root.querySelector(".wbh-sc");
       if (F.scene && F.scene.mount(sc, { fen: up.fen, orientation: orient })) sc.classList.add("on");
       const rb = root.querySelector("[data-review]");
       rb && rb.addEventListener("click", () => { F.store.set("wb.revSnap." + band, due.map((x) => x.id)); location.hash = `#/workbook/${band}/review/1`; });
-    } });
-  });
+    };
+    return meta({ html, title: t("wb.title"), wire, after(root) { pickerEvents(root); wire(root); } });
+  }
+  /** The front page on another band, in place: the picker, the scene's canvas and the drawings stay; the
+   *  words and series that changed are written in, and the pieces drift to the new position. */
+  function refresh(root) {
+    const page = root.querySelector(".wbh");
+    if (!page) return;
+    F._after = [];
+    const r = frontPage(), tpl = document.createElement("template");
+    tpl.innerHTML = r.html;
+    const next = tpl.content.querySelector(".wbh");
+    const look = (el) => el.innerHTML.replace(/ href="[^"]*"/g, "");
+    /** Put `n` where `o` was; it is animated only if it looks different (the links always change). */
+    const put = (o, n, part) => {
+      const a = part ? o.querySelector(part) : o, was = a && look(a);
+      o.replaceWith(n);
+      const b = part ? n.querySelector(part) : n;
+      if (b && look(b) !== was) F.swapIn(b);
+    };
+    const [o, n] = [page, next].map((x) => x.querySelector(".wbh-up"));
+    ["href", "aria-label"].forEach((k) => o.setAttribute(k, n.getAttribute(k)));
+    put(o.querySelector(".wbh-cap"), n.querySelector(".wbh-cap"));
+    const sc = o.querySelector(".wbh-sc"), flat = !sc.classList.contains("on") && look(sc.querySelector(".dia") || sc);
+    [...sc.children].forEach((x) => x.tagName !== "CANVAS" && x.remove());
+    sc.append(...n.querySelector(".wbh-sc").children);
+    // the note under the picker
+    page.querySelectorAll(".wbh-l > .wb-how").forEach((x) => x.remove());
+    page.querySelector(".wbh-l").append(...next.querySelectorAll(".wbh-l > .wb-how"));
+    // the categories: a row that is still there keeps its drawing
+    const list = page.querySelector(".wb-cats"), have = [...list.children];
+    const rows = [...next.querySelectorAll(".wb-cat")].map((li) => {
+      const was = have.find((x) => x.dataset.cat === li.dataset.cat && x.classList.contains("up") === li.classList.contains("up"));
+      if (!was) { F.swapIn(li); return li; }
+      was.querySelector(".wb-cat-v").setAttribute("href", li.querySelector(".wb-cat-v").getAttribute("href"));
+      put(was.querySelector(".wb-cat-b"), li.querySelector(".wb-cat-b"), ".wb-one");
+      put(was.querySelector(".wb-cat-p"), li.querySelector(".wb-cat-p"));
+      return was;
+    });
+    if (rows.length !== have.length || rows.some((x, i) => x !== have[i])) list.replaceChildren(...rows);
+    // what may stand between the two, and after
+    const top = page.querySelector(".wbh-top"), olds = [...page.children].filter((x) => x !== top && x !== list);
+    olds.forEach((x) => x.remove());
+    let before = true;
+    for (const x of [...next.children]) {
+      if (x.classList.contains("wbh-top")) continue;
+      if (x.classList.contains("wb-cats")) { before = false; continue; }
+      before ? list.before(x) : page.append(x);
+    }
+    F.mountAll(sc);
+    F.flushAfter();
+    r.wire(root);
+    if (!sc.classList.contains("on") && flat !== look(sc.querySelector(".dia") || sc)) F.swapIn(sc);
+  }
 
   /** A category's one line, from the band's own items (WBData.describe): move counts, frequent themes, sources. */
   function oneLine(c, items) {
