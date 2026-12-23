@@ -841,7 +841,7 @@
     const dia = F.diagram({ p, caption: false, number: false, draw: false, pencil: {}, aria: t("exercise") + " " + ctx.i });
     const choice = it.format === "choice";
     const html = `${topbar()}<div class="spread wb-tr${ctx.mode === "first" ? " has-sheet" : ""}"><div class="row"><div class="v">
-      <div class="ex-head"><div><p class="kicker"><a class="wb-crumb" href="#/workbook">${t("wb.name")}</a> · ${rankName(band)} ${range(band)} · ${t("wb.cat." + cat)}</p><p class="ex-no">${ctx.title}</p></div><p class="small muted num" style="text-align:right">${ctx.i} / ${list.length}</p></div>
+      <div class="ex-head"><div><p class="kicker"><a class="wb-crumb" href="#/workbook">${t("wb.name")}</a><span class="wb-crumb-b"> · ${rankName(band)} ${range(band)}</span> · ${t("wb.cat." + cat)}</p><p class="ex-no">${ctx.title}</p></div><p class="small muted num" style="text-align:right">${ctx.i} / ${list.length}</p></div>
       <p class="prose" style="margin-top:10px"><span class="sc">${prompt(it)}</span></p>
       ${lowBand(band) && cat !== "mixed" ? themeLine(it) : ""}
       <div class="ex-board" style="margin-top:16px">${dia}</div>
@@ -861,7 +861,7 @@
       </section>
     </div></div></div>`;
     return meta({
-      html, title: `${t("wb.cat." + cat)} · ${it.k}`, where: `${t("wb.name")} · ${t("wb.cat." + cat)}`,
+      html, title: `${t("wb.cat." + cat)} · ${it.k}`,
       after(root) {
         const b = F.boards[0];
         const msg = root.querySelector(".ex-msg"), sol = root.querySelector(".sol");

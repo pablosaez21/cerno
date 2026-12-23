@@ -39,6 +39,10 @@
   const R = 1.6, N = 8, P = 1.56, W = (TAU * R) / N, B = 1.04, LOW = 0.25;
   const FOOT = 2.62, plies = window.FOLIO_OPERA.length, TALL = P * (plies / N + 1), CAP = FOOT + TALL, TOP = CAP + 3.35;
   const turn = (u) => (u / N) * TAU;
+  const TALL_SHEET = 0.8; // width over height
+  /** How far the camera stands, 0 (at the relief in hand) to 1 (the whole monument). A tall sheet (a phone, a
+   *  tablet) keeps it whole all the time: there, a detail reads as a column cut in two. */
+  const framing = (asp, far) => (asp < TALL_SHEET ? 1 : K.ease(far));
   const stone = {
     base(m) {
       K.box(m, [0, 0.09, 0], [2.6, 0.09, 2.6]); K.box(m, [0, 0.26, 0], [2.35, 0.08, 2.35]);
@@ -235,10 +239,11 @@
     const { w, h, dpr } = page, asp = w / h, fov = 0.44, tan = Math.tan(fov / 2);
     const m = S.act === "read" ? moment(list[S.now], S.clock) : null, r = list[S.now];
     const far = S.far, yaw = -turn(S.q + 0.5) + S.spin;
+    const tall = asp < TALL_SHEET;
     // close: the relief in hand. Far: from the pedestal to the king
     const half = 2.2 - 0.25 * S.near + 0.35 * span(S.q, plies - 8, plies - 2), // room for the cornice, wider than the shaft
-       dClose = Math.max(half / (tan * asp), 1.9 / tan), dFar = Math.max((TOP * 0.6) / tan, 2.9 / (tan * asp));
-    const yClose = FOOT + (P * (S.q + 0.5)) / N + 0.78, k = K.ease(far), y = yClose + (TOP * 0.485 - yClose) * k, dist = dClose + (dFar - dClose) * k, front = R * (1 - k);
+       dClose = Math.max(half / (tan * asp), 1.9 / tan), dFar = Math.max((TOP * (tall ? 0.525 : 0.6)) / tan, (tall ? 3.3 : 2.9) / (tan * asp));
+    const yClose = FOOT + (P * (S.q + 0.5)) / N + 0.78, k = framing(asp, far), y = yClose + (TOP * 0.485 - yClose) * k, dist = dClose + (dFar - dClose) * k, front = R * (1 - k);
     const ly = S.look[0] * 0.16, lp = 0.1 * (1 - k) + 0.05 * k + S.look[1] * 0.08;
     const look = [0, y, front], eye = [dist * Math.sin(ly) * Math.cos(lp), y + dist * Math.sin(lp), front + dist * Math.cos(ly) * Math.cos(lp)], vp = K.camera(eye, look, fov, asp);
     const spot = (px, py, pz) => { const a = (i) => vp[i] * px + vp[4 + i] * py + vp[8 + i] * pz + vp[12 + i], q = a(3); return [(a(0) / q * 0.5 + 0.5) * w, (a(1) / q * 0.5 + 0.5) * h]; };
@@ -313,5 +318,5 @@
     }
     return true;
   }
-  F.column = { reliefs, moment, mount };
+  F.column = { reliefs, moment, framing, mount };
 })();

@@ -106,7 +106,7 @@
       d = Math.min(d + u.step, 560);
     });
   }
-  const inView = (el, vh) => { const r = el.getBoundingClientRect(); return r.width + r.height > 0 && r.bottom > 0 && r.top < vh * 0.92; };
+  const inView = (el, vh) => { const r = el.getBoundingClientRect(); return r.width + r.height > 0 && r.bottom > 0 && (r.top < vh * 0.92 || r.bottom <= vh); };
 
   F.motion = {
     /* entrance: a new page (stagger what is on screen now); otherwise (a re-render of the same page, or a step

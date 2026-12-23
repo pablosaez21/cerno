@@ -331,7 +331,7 @@ describe("column.js, the cover's game", () => {
   const read = ctx.FOLIO_OPERA as Ply[];
   type Relief = { before: Uint8Array; after: Uint8Array; from: number[]; to: number[]; piece: number; glyph: string; best: number[] | null; tries: number[][] };
   type Moment = { carve: number; move: number; hand: number; ring: number; arrow: number; over: boolean };
-  const column = (ctx.F as { column: { reliefs: (g: unknown, r: Ply[]) => Relief[]; moment: (r: Relief, t: number) => Moment; mount: (el: unknown, plain: (el: unknown) => void) => boolean } }).column;
+  const column = (ctx.F as { column: { reliefs: (g: unknown, r: Ply[]) => Relief[]; moment: (r: Relief, t: number) => Moment; framing: (asp: number, far: number) => number; mount: (el: unknown, plain: (el: unknown) => void) => boolean } }).column;
 
   const pos = Chess.default(), startFen = fenOf(pos), plies: { san: string; uci: string; fen: string }[] = [], moves: string[][] = [];
   for (const { san } of read) {
@@ -343,6 +343,10 @@ describe("column.js, the cover's game", () => {
   }
   const list = column.reliefs({ startFen, plies }, read);
 
+  it("on a phone or a tablet the monument is seen whole all the time; on a desk the camera comes close to read", () => {
+    for (const asp of [390 / 588, 340 / 560]) for (const far of [0, 0.4, 1]) expect(column.framing(asp, far)).toBe(1);
+    expect([column.framing(1 / 1.08, 0), column.framing(1 / 1.08, 1)]).toEqual([0, 1]);
+  });
   it("is the whole Opera game, with the report's own thresholds and legal corrections", () => {
     expect(pos.isCheckmate()).toBe(true);
     expect(read).toHaveLength(33);
