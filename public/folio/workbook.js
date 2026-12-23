@@ -23,7 +23,7 @@
     "wb.againTitle": "Series {k}, again",
     "wb.title": "Exercises for your rating",
     "wb.toWorkbook": "Fixed exercises for your band: the workbook",
-    "wb.tomb": "Tomb of Eurysaces, the baker", "wb.tomb.s": "Rome, 1st century BC",
+    "wb.turk": "The Turk, 1770", "wb.turk.s": "The machine that played chess. With a master inside.", "wb.turk.a": "Its story, in Britannica", "wb.turk.url": "https://www.britannica.com/story/the-mechanical-turk-ai-marvel-or-parlor-trick",
     "wb.tryThis": "Try this one",
     "wb.soon": "soon",
     "wb.start": "Start", "wb.continue": "Continue", "wb.again": "Go round again",
@@ -178,7 +178,7 @@
     "wb.againTitle": "Serie {k}, otra vez",
     "wb.title": "Ejercicios para tu Elo",
     "wb.toWorkbook": "Ejercicios fijos de tu tramo: el cuaderno",
-    "wb.tomb": "Tumba de Eurísaces, el panadero", "wb.tomb.s": "Roma, siglo I a. C.",
+    "wb.turk": "El Turco, 1770", "wb.turk.s": "La máquina que jugaba al ajedrez. Con un maestro dentro.", "wb.turk.a": "Su historia, en National Geographic", "wb.turk.url": "https://historia.nationalgeographic.com.es/a/turco-fraudulento-automata-que-jugo-ajedrez-contra-napoleon_22635",
     "wb.tryThis": "Prueba esta",
     "wb.soon": "pronto",
     "wb.start": "Empezar", "wb.continue": "Seguir", "wb.again": "Otra vuelta",
@@ -536,11 +536,11 @@
     const started = cats.some(doneIn);
 
     const orient = up.fen.split(" ")[1] === "w" ? "white" : "black";
-    const hero = `<a class="wbh-up" href="${urlOf(up)}" aria-label="${t("wb.cat." + upCat)}. ${prompt(up)}"><span class="wbh-sc">
-        ${F.diagram({ p: { fen: up.fen, orientation: orient, turn: up.fen.split(" ")[1], key: up.id }, caption: false, number: false, draw: false, pencil: {}, aria: prompt(up) })}
-        <span class="wbh-tag" aria-hidden="true"><svg viewBox="0 0 44 40"><path pathLength="1" d="M42 38C30 37 15 28 4 5M3 15L3.4 4L12.5 9.6"/></svg><b>${t("wb.tomb")}</b><small>${t("wb.tomb.s")}</small></span></span>
-        <span class="wbh-cap"><span class="btn primary">${t(!mine ? "wb.tryThis" : started ? "wb.continue" : "wb.start")} <span class="arr">→</span></span></span>
-      </a>`;
+    // the scene and its button go to the exercise; the note beside it, to the history of the automaton
+    const hero = `<div class="wbh-stage" data-scene><a class="wbh-up" href="${urlOf(up)}" tabindex="-1" aria-hidden="true"><span class="wbh-sc">
+        ${F.diagram({ p: { fen: up.fen, orientation: orient, turn: up.fen.split(" ")[1], key: up.id }, caption: false, number: false, draw: false, pencil: {}, aria: prompt(up) })}</span></a>
+        <p class="wbh-tag"><svg viewBox="0 0 44 40" aria-hidden="true"><path pathLength="1" d="M2 5C14 4 30 12 40 34M29.5 30.5L40.4 35L42 23.5"/></svg><b>${t("wb.turk")}</b> <span>${t("wb.turk.s")}</span> <a class="link" href="${t("wb.turk.url")}" target="_blank" rel="noopener">${t("wb.turk.a")} ↗</a></p></div>
+      <div class="wbh-cap"><a class="btn primary" href="${urlOf(up)}" aria-label="${t(!mine ? "wb.tryThis" : started ? "wb.continue" : "wb.start")}. ${t("wb.cat." + upCat)}. ${prompt(up)}">${t(!mine ? "wb.tryThis" : started ? "wb.continue" : "wb.start")} <span class="arr">→</span></a></div>`;
 
     const row = (c) => {
       const items = file.categories[c];
@@ -610,8 +610,9 @@
       if (b && look(b) !== was) F.swapIn(b);
     };
     const [o, n] = [page, next].map((x) => x.querySelector(".wbh-up"));
-    ["href", "aria-label"].forEach((k) => o.setAttribute(k, n.getAttribute(k)));
-    put(o.querySelector(".wbh-cap"), n.querySelector(".wbh-cap"));
+    o.setAttribute("href", n.getAttribute("href"));
+    const [cap, newCap] = [page, next].map((x) => x.querySelector(".wbh-cap"));
+    if (cap.textContent === newCap.textContent) cap.replaceChildren(...newCap.children); else put(cap, newCap);
     const sc = o.querySelector(".wbh-sc"), flat = !sc.classList.contains("on") && look(sc.querySelector(".dia") || sc);
     [...sc.children].forEach((x) => x.tagName !== "CANVAS" && x.remove());
     sc.append(...n.querySelector(".wbh-sc").children);

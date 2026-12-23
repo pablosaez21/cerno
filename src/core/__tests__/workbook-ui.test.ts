@@ -323,6 +323,45 @@ describe("wb-scene.js", () => {
   });
 });
 
+describe("turk.js, the machine under the board", () => {
+  type Moment = { door: number; fright: number; hop: number };
+  type Turk = { moment: (c: number) => Moment; tick: (c: number, dt: number, held: boolean) => number; pose: (T: number, m: Moment, look?: number[]) => [string, Float32Array, number][]; PARTS: Record<string, (m: number[]) => void>; TRAIN: { teeth: number; by: number }[]; CAUGHT: number; LENGTH: number };
+  const ctx: Record<string, unknown> = { F: {}, document: { createElement: () => ({ getContext: () => null }) } };
+  ctx.window = ctx;
+  for (const f of ["wb-scene.js", "turk.js"]) vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio", f), "utf8"), ctx);
+  const turk = (ctx.F as { turk: Turk }).turk;
+  const run = Array.from({ length: Math.ceil(turk.LENGTH * 60) }, (_, i) => turk.moment(i / 60));
+
+  it("starts and ends shut, opens smoothly, and he is only startled once the door is open", () => {
+    expect([run[0].door, turk.moment(turk.LENGTH).door]).toEqual([0, 0]);
+    run.forEach((m, i) => { if (i) expect(Math.abs(m.door - run[i - 1].door)).toBeLessThan(0.05); });
+    const first = run.findIndex((m) => m.fright > 0);
+    expect(run[first].door).toBe(1);
+    expect(run.slice(first - 40, first).every((m) => m.door === 1)).toBe(true); // a moment at his game first
+    expect(turk.moment(turk.CAUGHT)).toMatchObject({ door: 1, fright: 1 });
+  });
+  it("pointed at, the door opens at once and he stays caught until left alone", () => {
+    let c = 0;
+    for (let i = 0; i < 1200; i++) { const was = turk.moment(c).door; c = turk.tick(c, 1 / 60, true); expect(turk.moment(c).door).toBeGreaterThanOrEqual(was); }
+    expect(turk.moment(c)).toMatchObject({ door: 1, fright: 1 });
+    for (let i = 0; i < 60; i++) c = turk.tick(c, 1 / 60, false);
+    expect(turk.moment(c).door).toBe(0);
+  });
+  it("draws him only while the door lets him be seen, and every part it places exists", () => {
+    const names = (c: number) => turk.pose(12.3, turk.moment(c), [0.4, -0.2]).map(([k, m, size]) => { expect(turk.PARTS[k], k).toBeTypeOf("function"); expect([...m].every(Number.isFinite) && size > 0).toBe(true); return k; });
+    expect(names(0)).not.toContain("head");
+    for (const k of ["head", "wig", "mouth", "gasp"]) expect(names(turk.CAUGHT)).toContain(k);
+    for (const [k, make] of Object.entries(turk.PARTS)) { const m: number[] = []; make(m); expect(m.length % 27, k).toBe(0); expect(m.length > 0 && m.every(Number.isFinite), k).toBe(true); }
+  });
+  it("the wheels mesh: neighbours turn against each other, as their teeth say", () => {
+    turk.TRAIN.forEach((g, i) => { if (i) expect(g.by * g.teeth).toBeCloseTo(-turk.TRAIN[i - 1].by * turk.TRAIN[i - 1].teeth); });
+  });
+  it("the note links to an article in each language, on https", () => {
+    const js = fs.readFileSync(path.join(ROOT, "public/folio/workbook.js"), "utf8");
+    expect([...js.matchAll(/"wb\.turk\.url": "([^"]+)"/g)].map((m) => new URL(m[1]).origin)).toEqual(["https://www.britannica.com", "https://historia.nationalgeographic.com.es"]);
+  });
+});
+
 describe("column.js, the cover's game", () => {
   type Ply = { san: string; white: number; loss: number; tries: string[]; judge?: string; best?: string };
   const ctx: Record<string, unknown> = { F: {}, document: { createElement: () => ({ getContext: () => null }) }, console };

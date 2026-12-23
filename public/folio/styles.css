@@ -1322,18 +1322,20 @@ html.mo .wbp-tcs::after, html.mo .wbp-rank:not(.still)::before { transition: tra
 .wbh-cap { display: flex; justify-content: center; margin-top: 14px; }
 /* the living board: wider than its column, so the monument breathes */
 .wbh-sc { display: block; position: relative; container-type: inline-size; }
-/* what the building is, pencilled beside it while it is pointed at */
-.wbh-tag { display: none; }
-.wbh-sc.on .wbh-tag { display: block; position: absolute; right: 0; bottom: 0; width: 28%; min-width: 128px; opacity: 0; pointer-events: none; }
-.wbh-tag svg { position: absolute; right: calc(100% + 5px); top: -20px; width: 40px; height: 36px; overflow: visible; }
-.wbh-tag path { fill: none; stroke: var(--red); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
-.wbh-tag b { display: block; font: 500 18px/1.15 var(--serif); text-wrap: balance; }
-.wbh-tag small { display: block; white-space: nowrap; margin-top: 4px; font: 400 15px/1.2 var(--serif); color: var(--ink-2); }
-@container (max-width: 470px) { .wbh-sc.on .wbh-tag { bottom: -12px; min-width: 118px; } .wbh-tag b { font-size: 15.5px; } .wbh-tag small { font-size: 13.5px; } .wbh-tag svg { width: 30px; height: 27px; top: -14px; } }
-html.mo .wbh-tag { transition: opacity 260ms var(--ease-out); }
-.wbh-sc:hover .wbh-tag, .wbh-up:focus-visible .wbh-tag { opacity: 1; }
-html.mo :is(.wbh-sc:hover, .wbh-up:focus-visible) .wbh-tag path { stroke-dashoffset: 1; animation: penDraw 620ms cubic-bezier(.45,.05,.3,1) 160ms forwards; }
+/* what the machine is, pencilled beside it while it is pointed at, and where to read its story */
+.wbh-stage { position: relative; container-type: inline-size; }
+.wbh-tag { display: none; opacity: 0; }
 .wbh-sc.on { margin: 0 -14px; }
+.wbh-stage:has(.wbh-sc.on) .wbh-tag { display: block; position: absolute; left: 0; top: 5%; width: 33%; margin: 0; font: 400 15px/1.3 var(--serif); color: var(--ink-2); }
+.wbh-tag b { display: block; font: 500 19px/1.2 var(--serif); color: var(--ink); }
+.wbh-tag span { display: block; margin: 3px 0 5px; text-wrap: pretty; }
+.wbh-tag svg { position: absolute; left: calc(100% + 2px); top: 6px; width: 40px; height: 36px; overflow: visible; }
+.wbh-tag path { fill: none; stroke: var(--red); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+@container (max-width: 440px) { .wbh-tag { font-size: 14px !important; } .wbh-tag b { font-size: 17px; } .wbh-tag svg { width: 30px; height: 27px; } }
+html.mo .wbh-tag { transition: opacity 260ms var(--ease-out); }
+.wbh-stage:hover .wbh-tag, .wbh-stage:has(:focus-visible) .wbh-tag { opacity: 1; }
+html.mo .wbh-stage:is(:hover, :has(:focus-visible)) .wbh-tag { transition-delay: 450ms; } /* once the pieces have left its place */
+html.mo .wbh-stage:is(:hover, :has(:focus-visible)) .wbh-tag path { stroke-dashoffset: 1; animation: penDraw 620ms cubic-bezier(.45,.05,.3,1) 620ms forwards; }
 .wbh-sc.on .dia { display: none; }
 .wbh-sc canvas { display: block; width: 100%; aspect-ratio: 1 / .96; }
 .wbh-cap .btn { flex: none; }
@@ -1495,7 +1497,12 @@ html.mo .stamp.hit { animation: stampHit 380ms cubic-bezier(.3, 0, .2, 1) 220ms 
   .wbp-me b { font-size: 21px; }
   .wbp-rank { order: 2; margin-top: 6px; }
   .wbh-sc canvas { aspect-ratio: auto; height: clamp(210px, calc(100svh - var(--head-h) - var(--wb-rest)), 256px); }
-  .wbh-sc.on .wbh-tag { bottom: 2px; }
+  /* the note stands beside the machine, never on it */
+  .wbh-stage:has(.wbh-sc.on) { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 6px; align-items: center; }
+  .wbh-stage:has(.wbh-sc.on) .wbh-tag { position: static; order: -1; width: auto; font-size: 14px; line-height: 1.25; }
+  .wbh-tag b { font-size: 16.5px; }
+  .wbh-tag svg { display: none; }
+  .wbh-sc.on { margin: 0 -10px 0 0; }
   .wbh { --wb-rest: 458px; }
   body:not(.no-dock) .wbh { --wb-rest: 518px; }
   .wbh-cap { margin-top: 8px; }
@@ -1519,6 +1526,6 @@ html.mo .stamp.hit { animation: stampHit 380ms cubic-bezier(.3, 0, .2, 1) 220ms 
   body:not(.no-dock) .wbh-sc canvas { height: 190px; }
   body:not(.no-dock) .wbh-cap { margin-top: 4px; }
 }
-/* nothing to point with: the building is named from the start */
 @media (max-width: 380px) { .wbp-l { font-size: 15px; } .wbp-src { gap: 0 6px; } .wbp-s { font-size: 18.5px; } .wbp-s > span { padding: 7px 8px; } }
-@media (hover: none) { .wbh-sc.on .wbh-tag { opacity: 1; } }
+/* nothing to point with: the machine is named from the start */
+@media (hover: none) { .wbh-stage .wbh-tag { opacity: 1; } }
