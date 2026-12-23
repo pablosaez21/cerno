@@ -249,7 +249,7 @@ hr.rule { border: 0; border-top: 1px solid var(--rule); margin: 32px 0; }
 
 /* ---------- Diagram (the signature) ---------- */
 .dia { margin: 0; }
-.dia-frame { display: grid; grid-template-columns: 14px 1fr; grid-template-rows: 1fr 16px; gap: 0 6px; }
+.dia-frame { display: grid; grid-template-columns: 14px minmax(0, 1fr); grid-template-rows: auto 16px; gap: 0 6px; }
 .dia-ranks { display: grid; grid-template-rows: repeat(8, 1fr); align-items: center; justify-items: end; font: italic 400 11.5px/1 var(--serif); color: var(--ink-3); font-variant-numeric: lining-nums; }
 .dia-files { grid-column: 2; display: grid; grid-template-columns: repeat(8, 1fr); justify-items: center; align-items: end; font: italic 400 11.5px/1 var(--serif); color: var(--ink-3); }
 .dia-board { position: relative; box-shadow: 0 0 0 1px var(--ink), 0 0 0 3px var(--paper), 0 0 0 4.5px var(--ink); margin: 4.5px; }
