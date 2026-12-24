@@ -15,8 +15,6 @@
     "wb.reviewDue": (p) => (p.n === 1 ? "One position you missed a few days ago." : `${p.n} positions you missed a few days ago.`),
     "wb.reviewGo": "Review",
     "wb.reviewLater": (p) => `${p.n === 1 ? "One position you missed comes" : `${p.n} positions you missed come`} back in ${p.d} days.`,
-    "wb.missed": "Missed:",
-    "wb.missedBack": (p) => `They will come back to review in ${p.d} days.`,
     "wb.againGo": (p) => `Try the ${p.n === 1 ? "missed one" : `${p.n} missed`} again`,
     "wb.againTitle": "Series {k}, again",
     "wb.title": "Exercises for your rating",
@@ -89,8 +87,6 @@
     "wb.does.outpost": "Puts a piece on a square in the other half, defended by a pawn, that no enemy pawn can attack.",
     "wb.does.worst_piece": (p) => `Gives the least active piece more squares (from ${p.a} to ${p.b}).`,
     "wb.does.head": "What the move does",
-    "wb.mastery": (p) => (p.mastered ? `<em>Mastered</em>: ${p.fast} of ${p.n} right within ${p.secs} s.` : `${p.fast} of ${p.n} right within ${p.secs} s. To master it: ${p.need}.`),
-    "wb.masteryRule": "A coach’s rule of thumb, not a proven one.",
     "wb.repeat": "Repeat the series",
     "wb.fromStudy": (p) => `From your study: ${p.from}${p.via}.`,
     "wb.via.chesscom_blitz": (p) => ` ≈ Chess.com rapid ${p.v} (ChessGoals table; half of players are more than ±${p.sp} away)`,
@@ -121,7 +117,8 @@
     "wb.ownEx": (p) => `Your own mistakes: ${p.n} exercises`,
     "wb.passTitle": "Series {k}, repeat",
     "wb.mastered": "mastered",
-    "wb.done": (p) => `<em>${p.right} of ${p.n}</em> right at the first try.`,
+    "wb.score": (p) => `${p.right} <small>of ${p.n}</small>`, "wb.res.ok": "right", "wb.res.no": "missed",
+    "wb.goal": (p) => `${p.fast} within ${p.secs} s. Goal: ${p.need}.`, "wb.goalMet": (p) => `Goal reached: ${p.fast} within ${p.secs} s.`,
     "wb.doneNext": "Next series",
     "wb.doneBack": "Back to the workbook",
     "wb.notesBody": [
@@ -129,6 +126,7 @@
       "The explanations were written by an AI from the engine’s lines, and every move and square they name was checked on the board. Their reasoning can still be wrong: if something does not add up, trust the board.",
       "The difficulty is a hypothesis, not a measurement of you: we keep positions that Maia-3 (a model of Lichess blitz players at a given rating) expects a player of this band to solve between 30% and 92% of the time.",
       "Bands are Chess.com rapid ratings. To find games and puzzles of a similar level on Lichess we convert with ChessGoals’ table; it is an approximation.",
+      "Below 1200 each series has a goal: 85% of its positions right within 15 seconds. It is a coach’s rule of thumb, not a proven one.",
       "These exercises do not promise rating points. They train what tends to cost games at this level.",
     ],
     "wb.notesSrc": "Sources and filters",
@@ -158,8 +156,6 @@
     "wb.reviewDue": (p) => (p.n === 1 ? "Una posición que fallaste hace unos días." : `${p.n} posiciones que fallaste hace unos días.`),
     "wb.reviewGo": "Repasar",
     "wb.reviewLater": (p) => `${p.n === 1 ? "Una posición fallada vuelve" : `${p.n} posiciones falladas vuelven`} dentro de ${p.d} días.`,
-    "wb.missed": "Falladas:",
-    "wb.missedBack": (p) => `Volverán a salir para repasar dentro de ${p.d} días.`,
     "wb.againGo": (p) => `Repetir ${p.n === 1 ? "la fallada" : `las ${p.n} falladas`}`,
     "wb.againTitle": "Serie {k}, otra vez",
     "wb.title": "Ejercicios para tu Elo",
@@ -232,8 +228,6 @@
     "wb.does.outpost": "Lleva una pieza a una casilla del otro campo, defendida por un peón, que ningún peón rival puede atacar.",
     "wb.does.worst_piece": (p) => `Da más casillas a la pieza menos activa (de ${p.a} a ${p.b}).`,
     "wb.does.head": "Qué hace la jugada",
-    "wb.mastery": (p) => (p.mastered ? `<em>Dominada</em>: ${p.fast} de ${p.n} bien en ${p.secs} s o menos.` : `${p.fast} de ${p.n} bien en ${p.secs} s o menos. Para dominarla: ${p.need}.`),
-    "wb.masteryRule": "Es una regla de entrenador, no algo probado.",
     "wb.repeat": "Repetir la serie",
     "wb.fromStudy": (p) => `Según tu estudio: ${p.from}${p.via}.`,
     "wb.via.chesscom_blitz": (p) => ` ≈ rapid de Chess.com ${p.v} (tabla de ChessGoals; la mitad de los jugadores se aparta más de ±${p.sp})`,
@@ -264,7 +258,8 @@
     "wb.ownEx": (p) => `Tus propios errores: ${p.n} ejercicios`,
     "wb.passTitle": "Serie {k}, repetición",
     "wb.mastered": "dominada",
-    "wb.done": (p) => `<em>${p.right} de ${p.n}</em> a la primera.`,
+    "wb.score": (p) => `${p.right} <small>de ${p.n}</small>`, "wb.res.ok": "bien", "wb.res.no": "fallada",
+    "wb.goal": (p) => `${p.fast} en ${p.secs} s o menos. Objetivo: ${p.need}.`, "wb.goalMet": (p) => `Objetivo cumplido: ${p.fast} en ${p.secs} s o menos.`,
     "wb.doneNext": "Serie siguiente",
     "wb.doneBack": "Volver al cuaderno",
     "wb.notesBody": [
@@ -272,6 +267,7 @@
       "Las explicaciones las ha escrito una IA a partir de las líneas del motor, y cada jugada y casilla que nombran se ha comprobado en el tablero. El razonamiento puede fallar: si algo no te cuadra, fíate del tablero.",
       "La dificultad es una hipótesis, no una medida tuya: nos quedamos con posiciones que Maia-3 (un modelo de jugadores de blitz de Lichess de un Elo dado) espera que un jugador de este tramo resuelva entre el 30 % y el 92 % de las veces.",
       "Los tramos son Elo rapid de Chess.com. Para buscar partidas y puzzles de nivel parecido en Lichess convertimos con la tabla de ChessGoals; es una aproximación.",
+      "Por debajo de 1200 cada serie tiene un objetivo: el 85 % de las posiciones bien en 15 segundos o menos. Es una regla de entrenador, no algo probado.",
       "Estos ejercicios no prometen puntos de Elo. Entrenan lo que suele costar partidas a este nivel.",
     ],
     "wb.notesSrc": "Fuentes y filtros",
@@ -297,14 +293,12 @@
     "wb.pick.src": "You play on", "wb.pick.tc": "Pace", "wb.pick.elo": "Your rating",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Pawn", "Passed pawn", "Knight", "Bishop", "Rook", "Queen", "King"],
-    "wb.stamp.all": "Not a scratch", "wb.stamp.good": "Well spotted", "wb.stamp.half": "Half there", "wb.stamp.low": "Ouch",
     "wb.sheet": "Your scoresheet", "wb.sheetGave": "looked",
   });
   Object.assign(I.es, {
     "wb.pick.src": "Juegas en", "wb.pick.tc": "Ritmo", "wb.pick.elo": "Tu Elo",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Peón", "Peón pasado", "Caballo", "Alfil", "Torre", "Dama", "Rey"],
-    "wb.stamp.all": "Ni un rasguño", "wb.stamp.good": "Bien visto", "wb.stamp.half": "A medias", "wb.stamp.low": "Vaya tela",
     "wb.sheet": "Tu planilla", "wb.sheetGave": "mirada",
   });
 
@@ -525,7 +519,7 @@
       const here = pk ? t(pi === 0 ? "wb.here" : "wb.then") : "";
       const series = Array.from({ length: Math.ceil(items.length / SERIES) }, (_, i) => {
         const s = i + 1, xs = seriesItems(items, s), full = xs.every(first), ok = xs.filter((x) => first(x) === "right").length;
-        return `<div class="wb-s"><span class="dots">${xs.map((it) => `<a href="${urlOf(it)}" class="${dotCls(it)}" aria-label="${t("wb.series", { k: s })} · ${it.k}"></a>`).join("")}</span>${full ? `<a class="wb-seal" href="#/workbook/${band}/${c}/done/${s}" title="${t("wb.stamp." + F.stampWord(ok, xs.length))}" aria-label="${ok}/${xs.length}">${ok}</a>` : ""}${lowBand(band) && masteredSeries(band, c, items, s) ? `<span class="wb-mast small">${t("wb.mastered")}</span>` : ""}</div>`;
+        return `<div class="wb-s"><span class="dots">${xs.map((it) => `<a href="${urlOf(it)}" class="${dotCls(it)}" aria-label="${t("wb.series", { k: s })} · ${it.k}"></a>`).join("")}</span>${full ? `<a class="wb-seal ring" href="#/workbook/${band}/${c}/done/${s}" aria-label="${t("wb.series", { k: s })}: ${ok}/${xs.length}">${ok}${F.ringSvg(s + ok)}</a>` : ""}${lowBand(band) && masteredSeries(band, c, items, s) ? `<span class="wb-mast small">${t("wb.mastered")}</span>` : ""}</div>`;
       }).join("");
       return `<li class="wb-cat${c === upCat ? " up" : ""}" data-cat="${c}">
         <a class="wb-cat-v" href="${urlOf(nxt)}" tabindex="-1" aria-hidden="true">${F.vignette(c)}</a>
@@ -1117,31 +1111,35 @@
     if (dot && c) dot.classList.add(c);
   }
 
+  /**
+   * A finished series: the count, and a rank of the board with one square per position. The band's piece
+   * stands where the first move was right and lies on its side where it was not; each square opens its position.
+   * Below 1200 the result is that of the last complete pass, the one the goal is counted on.
+   */
   function doneCard(band, cat, items, s) {
-    const list = seriesItems(items, s);
-    const right = list.filter((x) => first(x) === "right").length;
-    const miss = list.filter(missed);
-    const nS = Math.ceil(items.length / SERIES);
-    const nextS = s < nS ? s + 1 : null;
-    const base = `#/workbook/${band}/${cat}/`;
-    const missRow = miss.length
-      ? `<p class="small" style="margin-top:18px"><span class="sc">${t("wb.missed")}</span> ${miss.map((x) => `<a class="link" href="${base}${x.k}">${((x.k - 1) % SERIES) + 1}</a>`).join(", ")}</p>
-         <p class="small muted">${t("wb.missedBack", { d: WBData.REVIEW_DAYS })}</p>`
-      : "";
+    const list = seriesItems(items, s), n = list.length;
     const low = lowBand(band);
     const pr = low ? WBData.passResult(F.store, band, cat, s, list.map((x) => x.id)) : null;
-    const mastery = pr && pr.answered === pr.n
-      ? `<p class="prose wb-mastery" style="margin-top:6px">${t("wb.mastery", { fast: pr.fast, n: pr.n, need: pr.need, secs: WBData.MASTERY.seconds, mastered: pr.mastered })}</p>
-         <p class="small muted">${t("wb.masteryRule")}</p>`
-      : "";
-    const html = `${topbar()}<div class="page wb"><h1 class="title">${t("wb.cat." + cat)}</h1>
-      <div class="done-card">${list.length && list.every(first) ? F.stamp({ right, n: list.length, word: t("wb.stamp." + F.stampWord(right, list.length)), around: `CERNO · ${t("wb.cat." + cat)} · ${t("wb.series", { k: s })} · ${rankName(band)} · `.toUpperCase(), cls: "hit" }) : ""}<p class="prose" style="margin-top:14px"><b>${t("wb.series", { k: s })}.</b> ${t("wb.done", { right, n: list.length })}</p>${mastery}
-      <div class="dots grid" style="--cols:${list.length};justify-content:center;margin-top:16px">${list.map((x) => `<a href="${base}${x.k}" class="${dotCls(x)}">${((x.k - 1) % SERIES) + 1}</a>`).join("")}</div>
-      ${missRow}</div>
-      <div class="btnrow" style="margin-top:22px">
-        ${low ? `<button type="button" class="btn ${pr && !pr.mastered ? "primary" : "ghost"}" data-repeat>${t("wb.repeat")}</button>` : miss.length ? `<a class="btn ${nextS ? "ghost" : "primary"}" href="${base}again/${s}/1">${t("wb.againGo", { n: miss.length })}</a>` : ""}
-        ${nextS ? `<a class="btn ${low && pr && !pr.mastered ? "ghost" : "primary"}" href="${base}${(nextS - 1) * SERIES + 1}">${t("wb.doneNext")}</a>` : ""}
-        <a class="btn ghost" href="#/workbook">${t("wb.doneBack")}</a></div></div>`;
+    const pass = pr && n && pr.answered === n ? pr : null;
+    const ok = (x) => (pass ? pass.right.includes(x.id) : first(x) === "right");
+    const fell = (x) => (pass ? !ok(x) : missed(x));
+    const right = list.filter(ok).length, miss = list.filter(missed).length;
+    const nextS = s < Math.ceil(items.length / SERIES) ? s + 1 : null;
+    const base = `#/workbook/${band}/${cat}/`, piece = F.rankPiece(Math.max(0, bandNo(band)));
+    const squares = list.map((x, i) => {
+      const st = ok(x) ? "ok" : fell(x) ? "no" : "";
+      return `<a href="${base}${x.k}" class="${st}" style="--i:${i}" aria-label="${i + 1}${st ? ", " + t("wb.res." + st) : ""}"><span class="wbp-sq ${i % 2 ? "l" : "d"}">${st ? piece : ""}</span><span class="wbp-n">${i + 1}</span></a>`;
+    }).join("");
+    const goal = pass ? `<p class="prose wb-goal">${t(pass.mastered ? "wb.goalMet" : "wb.goal", { fast: pass.fast, need: pass.need, secs: WBData.MASTERY.seconds })}</p>` : "";
+    const again = low && !pr.mastered; // the goal is still ahead: repeating is the next step
+    const redo = low ? `<button type="button" class="btn ${again ? "primary" : "ghost"}" data-repeat>${t("wb.repeat")}</button>` : miss ? `<a class="btn ${nextS ? "ghost" : "primary"}" href="${base}again/${s}/1">${t("wb.againGo", { n: miss })}</a>` : "";
+    const next = nextS ? `<a class="btn ${again ? "ghost" : "primary"}" href="${base}${(nextS - 1) * SERIES + 1}">${t("wb.doneNext")}</a>` : "";
+    const btns = again ? redo + next : next + redo; // the red one first
+    const html = `${topbar()}<div class="page wb wb-res"><p class="kicker"><a class="wb-crumb" href="#/workbook">${t("wb.name")}</a><span class="wb-crumb-b"> · ${rankName(band)} ${range(band)}</span> · ${t("wb.cat." + cat)} · ${t("wb.series", { k: s })}</p>
+      <h1 class="wb-score">${t("wb.score", { right, n })}</h1>
+      <div class="wb-rank">${squares}</div>
+      ${goal}
+      <div class="btnrow">${btns || `<a class="btn primary" href="#/workbook">${t("wb.doneBack")}</a>`}</div></div>`;
     return meta({ html, title: t("wb.series", { k: s }), after(root) {
       const rb = root.querySelector("[data-repeat]");
       rb && rb.addEventListener("click", () => { WBData.passStart(F.store, band, cat, s); location.hash = `${base}pass/${s}/1`; });

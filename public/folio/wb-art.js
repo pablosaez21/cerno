@@ -2,8 +2,7 @@
  * printed hatch and one red square or pencil stroke.
  * - F.tcIcon: Rapid (a stopwatch) and Blitz (a bolt), stamps drawn on the same tile as the Cerno mark
  * - F.rankPiece: the piece that names a band
- * - F.vignette: a corner of a board that shows what a category is about
- * - F.stamp: the rubber stamp a finished series gets */
+ * - F.vignette: a corner of a board that shows what a category is about */
 (function () {
   const F = window.F;
   // by night the tile turns bone, or it would sink into the page
@@ -62,18 +61,5 @@
       + (v.dash || []).map((l) => `<path class="da" d="M${l[0]} ${l[1]}L${l[2]} ${l[3]}"/>`).join("")
       + (v.ask ? `<path pathLength="1" d="M1.5 .92C1.5 .3 2.62 .26 2.6 .98C2.58 1.46 2.04 1.42 2.05 1.98"/><path d="M2.05 2.4l.01 .01"/>` : "");
     return `<span class="vg vg-${c}" aria-hidden="true"><span class="vg-b">${cells}${pcs}<svg viewBox="0 0 4 3">${red}</svg></span></span>`;
-  };
-
-  /* ---------- the stamp of a finished series ---------- */
-  /** Which verdict a result gets; the words are in workbook.js. */
-  F.stampWord = (right, n) => (right === n ? "all" : right >= n * 0.8 ? "good" : right >= n * 0.5 ? "half" : "low");
-  F.stamp = ({ right, n, around, word, cls = "" }) => {
-    const id = "st" + ++uid;
-    return `<svg class="stamp ${cls}" viewBox="0 0 160 160" role="img" aria-label="${F.esc(`${right}/${n}. ${word}`)}"><defs>
-      <path id="${id}p" d="M80 80m-58.5 0a58.5 58.5 0 1 1 117 0a58.5 58.5 0 1 1 -117 0"/>
-      <filter id="${id}f" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="2" seed="${right + n}"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -5 3.55" result="g"/><feComposite in="SourceGraphic" in2="g" operator="in"/></filter></defs>
-      <g filter="url(#${id}f)"><circle cx="80" cy="80" r="75" class="s1"/><circle cx="80" cy="80" r="50" class="s2"/>
-      <text class="ar"><textPath href="#${id}p" textLength="352" lengthAdjust="spacing">${F.esc(around)}</textPath></text>
-      <text x="80" y="87" class="nn">${right}<tspan class="of">/${n}</tspan></text><text x="80" y="107" class="wd">${F.esc(word)}</text></g></svg>`;
   };
 })();

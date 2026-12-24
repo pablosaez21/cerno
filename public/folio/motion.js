@@ -23,7 +23,7 @@
   ];
   const FINE_SEL = FINE.map((f) => f[0]).join(", ");
   // Work surfaces and things with their own motion stay still.
-  const EXCL = ".sift, .gv, .ex-board, .ex-msg, .ex-btns, .back-sol, .done-card, .mfig, .fig.maia .readout, .ts-ctrl, script, style, br";
+  const EXCL = ".sift, .gv, .ex-board, .ex-msg, .ex-btns, .back-sol, .done-card, .wb-res, .mfig, .fig.maia .readout, .ts-ctrl, script, style, br";
   const BLUR = ".kicker, .title, .chno, .verdict, .wm-big, .h2, .ex-no, .defn, .ft";
   const COUNT = ".figs b, .sv-rows .v, .title.num";
   const SKIP_TAGS = /^(BR|SCRIPT|STYLE|TEMPLATE)$/;

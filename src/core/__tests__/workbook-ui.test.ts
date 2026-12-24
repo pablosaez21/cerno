@@ -93,7 +93,7 @@ type Data = {
   REVIEW_DAYS: number; REVIEW_DONE: number; DAY: number;
   passStart: (s: Store, band: string, cat: string, k: number) => void;
   passRecord: (s: Store, band: string, cat: string, k: number, id: string, ok: boolean, secs: number) => void;
-  passResult: (s: Store, band: string, cat: string, k: number, ids: string[]) => { n: number; answered: number; fast: number; need: number; mastered: boolean; ever: boolean };
+  passResult: (s: Store, band: string, cat: string, k: number, ids: string[]) => { n: number; answered: number; right: string[]; fast: number; need: number; mastered: boolean; ever: boolean };
   MASTERY: { share: number; seconds: number };
   howMany: (n: number, of: number) => string;
   hidesSource: (it: LibraryItem, low: boolean) => boolean;
@@ -210,6 +210,13 @@ describe("wb-data.js mastery (bands below 1200)", () => {
     D.passRecord(s, "b", "c", 2, "x0", true, 3);
     expect(D.passResult(s, "b", "c", 2, ids)).toMatchObject({ answered: 1, fast: 0, mastered: false });
   });
+  it("a pass says which positions were right, fast or slow", () => {
+    const s = mem();
+    ids.forEach((id, i) => D.passRecord(s, "b", "c", 3, id, i > 1, i === 2 ? 40 : 3));
+    const r = D.passResult(s, "b", "c", 3, ids);
+    expect([...r.right]).toEqual(ids.slice(2));
+    expect(r).toMatchObject({ answered: 10, fast: 7, mastered: false });
+  });
 });
 
 describe("workbook.js texts", () => {
@@ -256,17 +263,6 @@ describe("wb-data.js facts come from the band's items", () => {
     expect(D.mixedKinds([item({ tags: ["nothing"] }), item({ tags: ["mate"] })])).toEqual(["attack", "nothing"]);
     expect(D.mixedKinds([item({ tags: ["nothing"] }), item({ tags: ["trap"] }), item({ tags: ["threat"] }), item({ tags: [] })])).toEqual(["attack", "defense", "nothing"]);
     expect(D.mixedKinds([])).toEqual([]);
-  });
-});
-
-describe("wb-art.js stamp", () => {
-  it("the word follows the count of right first moves", () => {
-    const ctx: Record<string, unknown> = { F: {} };
-    ctx.window = ctx;
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio/wb-art.js"), "utf8"), ctx);
-    const word = (ctx.F as { stampWord: (r: number, n: number) => string }).stampWord;
-    expect([10, 9, 8, 7, 5, 4, 0].map((r) => word(r, 10))).toEqual(["all", "good", "good", "half", "half", "low", "low"]);
-    expect([4, 3, 2, 1].map((r) => word(r, 4))).toEqual(["all", "half", "half", "low"]); // a short last series
   });
 });
 

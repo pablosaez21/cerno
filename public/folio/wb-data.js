@@ -79,11 +79,12 @@
   function passResult(store, band, cat, s, ids) {
     const p = store.get(pkey(band, cat, s), null) || {};
     const n = ids.length, answered = ids.filter((id) => p[id]).length;
+    const right = ids.filter((id) => p[id] && p[id][0] === 1);
     const fast = ids.filter((id) => p[id] && p[id][0] === 1 && p[id][1] <= MASTERY.seconds).length;
     const need = Math.ceil(MASTERY.share * n - 1e-9);
     const mastered = answered === n && n > 0 && fast >= need;
     if (mastered) store.set(mkey(band, cat, s), true);
-    return { n, answered, fast, need, mastered, ever: mastered || !!store.get(mkey(band, cat, s), null) };
+    return { n, answered, right, fast, need, mastered, ever: mastered || !!store.get(mkey(band, cat, s), null) };
   }
   /** What "no clue" holds in this band: tactics, dangers, positions with nothing to find; only the kinds present. */
   const KINDS = ["attack", "defense", "nothing"];
