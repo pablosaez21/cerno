@@ -8,13 +8,11 @@
   /* ---------- strings (kept here, merged into the dictionaries) ---------- */
   Object.assign(I.en, {
     "wb.name": "Workbook",
-    "wb.door.s": "Train without analysing anything. Pick your rating.",
     "wb.door.t": "Exercises for your rating",
-    "wb.ask": "Pick your rating and we start.",
     "wb.loadErrHint": "Check the connection and try again. Nothing you did here is lost.",
     "wb.retry": "Try again",
     "wb.review": "To review",
-    "wb.reviewDue": (p) => (p.n === 1 ? "one position you missed a few days ago." : `${p.n} positions you missed a few days ago.`),
+    "wb.reviewDue": (p) => (p.n === 1 ? "One position you missed a few days ago." : `${p.n} positions you missed a few days ago.`),
     "wb.reviewGo": "Review",
     "wb.reviewLater": (p) => `${p.n === 1 ? "One position you missed comes" : `${p.n} positions you missed come`} back in ${p.d} days.`,
     "wb.missed": "Missed:",
@@ -22,8 +20,8 @@
     "wb.againGo": (p) => `Try the ${p.n === 1 ? "missed one" : `${p.n} missed`} again`,
     "wb.againTitle": "Series {k}, again",
     "wb.title": "Exercises for your rating",
-    "wb.toWorkbook": "Fixed exercises for your band: the workbook",
-    "wb.turk": "The Turk, 1770", "wb.turk.s": "The machine that played chess. With a master inside.", "wb.turk.a": "Its story, on\u00a0the\u00a0BBC", "wb.turk.url": "https://www.bbc.com/news/magazine-21876120",
+    "wb.toWorkbook": "Open the workbook",
+    "wb.turk": "The Turk, 1770", "wb.turk.a": "Its story, on\u00a0the\u00a0BBC", "wb.turk.url": "https://www.bbc.com/news/magazine-21876120",
     "wb.tryThis": "Try this one",
     "wb.soon": "soon",
     "wb.start": "Start", "wb.continue": "Continue", "wb.again": "Go round again",
@@ -31,30 +29,20 @@
     "wb.firstTry": "first try",
     "wb.cat.attack": "Attacking tactics", "wb.cat.defense": "Defensive tactics", "wb.cat.endgame": "Endgames",
     "wb.cat.mixed": "No clue", "wb.cat.strategy": "Strategy", "wb.cat.opening": "Safe opening",
-    "wb.one.attack": (p) => `${p.hi === 1 ? "One-move blows" : p.lo === p.hi ? `${p.lo}-move combinations` : `Combinations of ${p.lo} to ${p.hi} moves`}${p.themes.length ? `: ${p.themes}` : ""}.`,
-    "wb.one.defense": "A player of your band gave something away here. Find the move that holds.",
-    "wb.one.defenseAny": "The natural move loses. Find the one that holds.",
-    "wb.one.endgame": "Few pieces left and nowhere to hide.",
-    "wb.one.endgameAny": "Few pieces left.",
-    "wb.one.mixed": (p) => `${p.kinds}. Nobody warns you in a game.`,
-    "wb.mixed.attack": "a tactic", "wb.mixed.defense": "a danger", "wb.mixed.nothing": "nothing at all",
-    "wb.one.strategy": (p) => `${["", "One", "Two", "Three", "Four", "Five"][p.n] || p.n} quiet moves, one clearly better.`,
-    "wb.one.strategyAny": "Quiet moves, one clearly better.",
-    "wb.one.opening": (p) => `Survive the first ${p.m} moves.`,
+    "wb.mixed.attack": "a tactic", "wb.mixed.defense": "a danger", "wb.mixed.nothing": "nothing",
     "wb.or": "or",
     "wb.prompt.attack": "{toPlay} and win.",
-    "wb.prompt.defense": "{toPlay}. Don’t give anything away.",
-    "wb.prompt.opening": "{toPlay}. Don’t give anything away.",
+    "wb.prompt.defense": "{toPlay}.",
+    "wb.prompt.opening": "{toPlay}.",
     "wb.prompt.mixed": "{toPlay}.",
     "wb.prompt.endgame.win": "{toPlay} and win.",
     "wb.prompt.endgame.draw": "{toPlay} and draw.",
     "wb.prompt.endgame.mate": "{toPlay} and mate.",
     "wb.prompt.strategy": "{toPlay}. A, B or C?",
-    "wb.yourTurn": "Your move.",
     "wb.right": "Yes: {move}.",
     "wb.rightLine": "Yes: {move}. Go on.",
     "wb.rightAccept": "Yes: {move} is good.",
-    "wb.fine": "Good enough: {move} gives nothing away. The best was {best}.",
+    "wb.fine": "{move} is good too. The best was {best}.",
     "wb.acceptedFine": (p) => `${p.n === 1 ? "One best move" : `${p.n} best moves`} and ${p.f} more that ${p.f === 1 ? "loses" : "lose"} little, of ${p.of}.`,
     "wb.rightWin": "Yes: after {move} it is still won.",
     "wb.wrong": "{move}: not that one.",
@@ -77,7 +65,7 @@
     "wb.solution": "Solution",
     "wb.theme": "Theme",
     "wb.had.attack": "There was a tactic.",
-    "wb.had.defense": "It was easy to give something away.",
+    "wb.had.defense": "There was a danger.",
     "wb.had.nothing": (p) => `Nothing to find here: ${{ most: "almost any move will do", many: "many moves will do", several: "several moves will do" }[p.how]} (${p.n} of ${p.of}).`,
     "wb.accepted": (p) => (p.n === 1 ? "Only one move is good." : `${p.n} moves of ${p.of} are good.`),
     "wb.gameMove": (p) => `In the game: ${p.move}, and then ${p.line}.`,
@@ -102,9 +90,9 @@
     "wb.does.worst_piece": (p) => `Gives the least active piece more squares (from ${p.a} to ${p.b}).`,
     "wb.does.head": "What the move does",
     "wb.mastery": (p) => (p.mastered ? `<em>Mastered</em>: ${p.fast} of ${p.n} right within ${p.secs} s.` : `${p.fast} of ${p.n} right within ${p.secs} s. To master it: ${p.need}.`),
-    "wb.masteryRule": (p) => `This band repeats each series until ${p.need} of ${p.n} come out right within ${p.secs} seconds. A coach's rule of thumb, not a proven one.`,
+    "wb.masteryRule": "A coach’s rule of thumb, not a proven one.",
     "wb.repeat": "Repeat the series",
-    "wb.fromStudy": (p) => `From your study: ${p.from}${p.via}. Change it whenever you like.`,
+    "wb.fromStudy": (p) => `From your study: ${p.from}${p.via}.`,
     "wb.via.chesscom_blitz": (p) => ` ≈ Chess.com rapid ${p.v} (ChessGoals table; half of players are more than ±${p.sp} away)`,
     "wb.via.lichess_blitz": (p) => ` ≈ Chess.com rapid ${p.v} (ChessGoals table; half of players are more than ±${p.sp} away)`,
     "wb.via.lichess_rapid": (p) => ` ≈ Chess.com rapid ${p.v} (ChessGoals table; half of players are more than ±${p.sp} away)`,
@@ -112,8 +100,6 @@
     "wb.rating.chesscom": (p) => `Chess.com ${p.tc} ${p.v}`, "wb.rating.lichess": (p) => `Lichess ${p.tc} ${p.v}`,
     "wb.whyBand": "Why this band?",
     "wb.here": "start here", "wb.then": "then",
-    "wb.plan.none": "Your study doesn’t change the band’s order.",
-    "wb.plan.src": "It comes from your study’s recommendations, in their order.",
     "wb.plan.pos": "positions",
     "wb.plan.nums": "Numbers",
     "wb.plan.short": (p) => `${p.n} times in ${p.g} of ${p.N} games`,
@@ -141,9 +127,9 @@
     "wb.notesBody": [
       "Every answer was checked with Stockfish before it got here. If more than one move works, all of them count, and the solution says how many.",
       "The explanations were written by an AI from the engine’s lines, and every move and square they name was checked on the board. Their reasoning can still be wrong: if something does not add up, trust the board.",
-      "The difficulty is a hypothesis, not a measurement of you: we keep positions that Maia-3 (a model of Lichess blitz players at a given rating) expects a player of this band to solve between 30% and 92% of the time. When people use the workbook it can be calibrated with real results.",
+      "The difficulty is a hypothesis, not a measurement of you: we keep positions that Maia-3 (a model of Lichess blitz players at a given rating) expects a player of this band to solve between 30% and 92% of the time.",
       "Bands are Chess.com rapid ratings. To find games and puzzles of a similar level on Lichess we convert with ChessGoals’ table; it is an approximation.",
-      "These exercises do not promise rating points. They train what tends to cost games at this level; whether it carries over to your games is something your own report can show.",
+      "These exercises do not promise rating points. They train what tends to cost games at this level.",
     ],
     "wb.notesSrc": "Sources and filters",
     "wb.k": { puzzles: "Puzzles", games: "Games", tablebase: "Tablebase", engine: "Engine", maia: "Difficulty model", gamesWindowLichessRapid: "Games from (Lichess rapid)", puzzleWindow: "Puzzles rated (Lichess)", puzzleQuality: "Puzzle quality",
@@ -165,13 +151,11 @@
   });
   Object.assign(I.es, {
     "wb.name": "Cuaderno",
-    "wb.door.s": "Entrena sin analizar nada. Elige tu Elo.",
     "wb.door.t": "Ejercicios para tu Elo",
-    "wb.ask": "Elige tu Elo y empezamos.",
     "wb.loadErrHint": "Revisa la conexión y vuelve a probar. No se pierde nada de lo que hiciste aquí.",
     "wb.retry": "Volver a probar",
     "wb.review": "Para repasar",
-    "wb.reviewDue": (p) => (p.n === 1 ? "una posición que fallaste hace unos días." : `${p.n} posiciones que fallaste hace unos días.`),
+    "wb.reviewDue": (p) => (p.n === 1 ? "Una posición que fallaste hace unos días." : `${p.n} posiciones que fallaste hace unos días.`),
     "wb.reviewGo": "Repasar",
     "wb.reviewLater": (p) => `${p.n === 1 ? "Una posición fallada vuelve" : `${p.n} posiciones falladas vuelven`} dentro de ${p.d} días.`,
     "wb.missed": "Falladas:",
@@ -179,8 +163,8 @@
     "wb.againGo": (p) => `Repetir ${p.n === 1 ? "la fallada" : `las ${p.n} falladas`}`,
     "wb.againTitle": "Serie {k}, otra vez",
     "wb.title": "Ejercicios para tu Elo",
-    "wb.toWorkbook": "Ejercicios fijos de tu tramo: el cuaderno",
-    "wb.turk": "El Turco, 1770", "wb.turk.s": "La máquina que jugaba al ajedrez. Con un maestro dentro.", "wb.turk.a": "Su historia, en\u00a0la\u00a0BBC", "wb.turk.url": "https://www.bbc.com/mundo/noticias-50508973",
+    "wb.toWorkbook": "Abrir el cuaderno",
+    "wb.turk": "El Turco, 1770", "wb.turk.a": "Su historia, en\u00a0la\u00a0BBC", "wb.turk.url": "https://www.bbc.com/mundo/noticias-50508973",
     "wb.tryThis": "Prueba esta",
     "wb.soon": "pronto",
     "wb.start": "Empezar", "wb.continue": "Seguir", "wb.again": "Otra vuelta",
@@ -188,30 +172,20 @@
     "wb.firstTry": "a la primera",
     "wb.cat.attack": "Táctica de ataque", "wb.cat.defense": "Táctica defensiva", "wb.cat.endgame": "Finales",
     "wb.cat.mixed": "Sin pista", "wb.cat.strategy": "Estrategia", "wb.cat.opening": "Apertura segura",
-    "wb.one.attack": (p) => `${p.hi === 1 ? "Golpes de una jugada" : p.lo === p.hi ? `Combinaciones de ${p.lo} jugadas` : `Combinaciones de ${p.lo} a ${p.hi} jugadas`}${p.themes.length ? `: ${p.themes}` : ""}.`,
-    "wb.one.defense": "Aquí un jugador de tu tramo regaló algo. Encuentra la jugada que aguanta.",
-    "wb.one.defenseAny": "La jugada natural pierde. Encuentra la que aguanta.",
-    "wb.one.endgame": "Quedan pocas piezas y ningún sitio donde esconderse.",
-    "wb.one.endgameAny": "Quedan pocas piezas.",
-    "wb.one.mixed": (p) => `${p.kinds}. En una partida nadie te avisa.`,
     "wb.mixed.attack": "táctica", "wb.mixed.defense": "peligro", "wb.mixed.nothing": "nada",
-    "wb.one.strategy": (p) => `${["", "Una jugada tranquila", "Dos jugadas tranquilas", "Tres jugadas tranquilas", "Cuatro jugadas tranquilas", "Cinco jugadas tranquilas"][p.n] || `${p.n} jugadas tranquilas`}, una claramente mejor.`,
-    "wb.one.strategyAny": "Jugadas tranquilas, una claramente mejor.",
-    "wb.one.opening": (p) => `Sobrevive a las ${p.m} primeras jugadas.`,
     "wb.or": "o",
     "wb.prompt.attack": "{toPlay} y ganan.",
-    "wb.prompt.defense": "{toPlay}. No regales nada.",
-    "wb.prompt.opening": "{toPlay}. No regales nada.",
+    "wb.prompt.defense": "{toPlay}.",
+    "wb.prompt.opening": "{toPlay}.",
     "wb.prompt.mixed": "{toPlay}.",
     "wb.prompt.endgame.win": "{toPlay} y ganan.",
     "wb.prompt.endgame.draw": "{toPlay} y hacen tablas.",
     "wb.prompt.endgame.mate": "{toPlay} y dan mate.",
     "wb.prompt.strategy": "{toPlay}. ¿A, B o C?",
-    "wb.yourTurn": "Te toca.",
     "wb.right": "Sí: {move}.",
     "wb.rightLine": "Sí: {move}. Sigue.",
     "wb.rightAccept": "Sí: {move} es buena.",
-    "wb.fine": "Vale: {move} no regala nada. La mejor era {best}.",
+    "wb.fine": "{move} también vale. La mejor era {best}.",
     "wb.acceptedFine": (p) => `${p.n === 1 ? "Una jugada es la mejor" : `${p.n} jugadas son las mejores`} y ${p.f === 1 ? "otra pierde" : `${p.f} más pierden`} poco, de ${p.of}.`,
     "wb.rightWin": "Sí: tras {move} sigue ganada.",
     "wb.wrong": "{move}: esa no.",
@@ -234,7 +208,7 @@
     "wb.solution": "Solución",
     "wb.theme": "Tema",
     "wb.had.attack": "Había una táctica.",
-    "wb.had.defense": "Era fácil regalar algo.",
+    "wb.had.defense": "Había un peligro.",
     "wb.had.nothing": (p) => `Aquí no hay nada que encontrar: ${{ most: "sirve casi cualquier jugada", many: "sirven muchas jugadas", several: "sirven varias jugadas" }[p.how]} (${p.n} de ${p.of}).`,
     "wb.accepted": (p) => (p.n === 1 ? "Solo una jugada es buena." : `${p.n} jugadas de ${p.of} son buenas.`),
     "wb.gameMove": (p) => `En la partida: ${p.move}, y luego ${p.line}.`,
@@ -259,9 +233,9 @@
     "wb.does.worst_piece": (p) => `Da más casillas a la pieza menos activa (de ${p.a} a ${p.b}).`,
     "wb.does.head": "Qué hace la jugada",
     "wb.mastery": (p) => (p.mastered ? `<em>Dominada</em>: ${p.fast} de ${p.n} bien en ${p.secs} s o menos.` : `${p.fast} de ${p.n} bien en ${p.secs} s o menos. Para dominarla: ${p.need}.`),
-    "wb.masteryRule": (p) => `En este tramo cada serie se repite hasta sacar ${p.need} de ${p.n} bien en ${p.secs} segundos o menos. Es una regla de entrenador, no algo probado.`,
+    "wb.masteryRule": "Es una regla de entrenador, no algo probado.",
     "wb.repeat": "Repetir la serie",
-    "wb.fromStudy": (p) => `Según tu estudio: ${p.from}${p.via}. Cámbialo cuando quieras.`,
+    "wb.fromStudy": (p) => `Según tu estudio: ${p.from}${p.via}.`,
     "wb.via.chesscom_blitz": (p) => ` ≈ rapid de Chess.com ${p.v} (tabla de ChessGoals; la mitad de los jugadores se aparta más de ±${p.sp})`,
     "wb.via.lichess_blitz": (p) => ` ≈ rapid de Chess.com ${p.v} (tabla de ChessGoals; la mitad de los jugadores se aparta más de ±${p.sp})`,
     "wb.via.lichess_rapid": (p) => ` ≈ rapid de Chess.com ${p.v} (tabla de ChessGoals; la mitad de los jugadores se aparta más de ±${p.sp})`,
@@ -269,8 +243,6 @@
     "wb.rating.chesscom": (p) => `${p.tc} de Chess.com ${p.v}`, "wb.rating.lichess": (p) => `${p.tc} de Lichess ${p.v}`,
     "wb.whyBand": "¿Por qué este tramo?",
     "wb.here": "empieza aquí", "wb.then": "después",
-    "wb.plan.none": "Tu estudio no cambia el orden del tramo.",
-    "wb.plan.src": "Sale de las recomendaciones de tu estudio, en su orden.",
     "wb.plan.pos": "posiciones",
     "wb.plan.nums": "Cifras",
     "wb.plan.short": (p) => `${p.n} veces en ${p.g} de ${p.N} partidas`,
@@ -298,9 +270,9 @@
     "wb.notesBody": [
       "Cada respuesta se ha comprobado con Stockfish antes de llegar aquí. Si vale más de una jugada, valen todas, y la solución dice cuántas.",
       "Las explicaciones las ha escrito una IA a partir de las líneas del motor, y cada jugada y casilla que nombran se ha comprobado en el tablero. El razonamiento puede fallar: si algo no te cuadra, fíate del tablero.",
-      "La dificultad es una hipótesis, no una medida tuya: nos quedamos con posiciones que Maia-3 (un modelo de jugadores de blitz de Lichess de un Elo dado) espera que un jugador de este tramo resuelva entre el 30 % y el 92 % de las veces. Cuando la gente use el cuaderno se podrá calibrar con resultados reales.",
+      "La dificultad es una hipótesis, no una medida tuya: nos quedamos con posiciones que Maia-3 (un modelo de jugadores de blitz de Lichess de un Elo dado) espera que un jugador de este tramo resuelva entre el 30 % y el 92 % de las veces.",
       "Los tramos son Elo rapid de Chess.com. Para buscar partidas y puzzles de nivel parecido en Lichess convertimos con la tabla de ChessGoals; es una aproximación.",
-      "Estos ejercicios no prometen puntos de Elo. Entrenan lo que suele costar partidas a este nivel; si se nota en tus partidas lo puede enseñar tu propio estudio.",
+      "Estos ejercicios no prometen puntos de Elo. Entrenan lo que suele costar partidas a este nivel.",
     ],
     "wb.notesSrc": "Fuentes y filtros",
     "wb.k": { puzzles: "Puzzles", games: "Partidas", tablebase: "Tablebase", engine: "Motor", maia: "Modelo de dificultad", gamesWindowLichessRapid: "Partidas de (rapid de Lichess)", puzzleWindow: "Puzzles de (escala de Lichess)", puzzleQuality: "Calidad de los puzzles",
@@ -327,7 +299,6 @@
     "wb.rank": ["Pawn", "Passed pawn", "Knight", "Bishop", "Rook", "Queen", "King"],
     "wb.stamp.all": "Not a scratch", "wb.stamp.good": "Well spotted", "wb.stamp.half": "Half there", "wb.stamp.low": "Ouch",
     "wb.sheet": "Your scoresheet", "wb.sheetGave": "looked",
-    "wb.cheer": ["First try.", "Clean.", "Good eye.", "Didn’t even blink."],
   });
   Object.assign(I.es, {
     "wb.pick.src": "Juegas en", "wb.pick.tc": "Ritmo", "wb.pick.elo": "Tu Elo",
@@ -335,7 +306,6 @@
     "wb.rank": ["Peón", "Peón pasado", "Caballo", "Alfil", "Torre", "Dama", "Rey"],
     "wb.stamp.all": "Ni un rasguño", "wb.stamp.good": "Bien visto", "wb.stamp.half": "A medias", "wb.stamp.low": "Vaya tela",
     "wb.sheet": "Tu planilla", "wb.sheetGave": "mirada",
-    "wb.cheer": ["A la primera.", "Limpio.", "Buen ojo.", "Sin despeinarte."],
   });
 
   /* ---------- data: index and band files are "loading", "ready" or "error" (wb-data.js) ---------- */
@@ -412,9 +382,9 @@
   const topbar = () => (M.empty ? `<div class="wb-top"><a class="wb-home" href="#/">${F.mark()}Cerno</a><span class="wb-top-r">${F.langSwitch()}${F.themeBtn()}</span></div>` : "");
 
   function statePage(st, band) {
-    if (st === "loading") return meta({ html: `${topbar()}<div class="page wb"><p class="kicker">${t("wb.name")}</p><p class="lede faint">${t("wb.loading")}</p></div>` });
+    if (st === "loading") return meta({ html: `${topbar()}<div class="page wb"><p class="lede faint">${t("wb.loading")}</p></div>` });
     return meta({
-      html: `${topbar()}<div class="page wb"><p class="kicker">${t("wb.name")}</p><h1 class="title">${t("wb.loadErr")}</h1>
+      html: `${topbar()}<div class="page wb"><h1 class="title">${t("wb.loadErr")}</h1>
         <p class="lede">${t("wb.loadErrHint")}</p><div class="btnrow" style="margin-top:20px"><button type="button" class="btn ghost" data-retry>${t("wb.retry")}</button></div></div>`,
       after(root) { root.querySelector("[data-retry]").addEventListener("click", () => { L.retry(); if (band) L.retry(band); F.render(); }); },
     });
@@ -438,7 +408,7 @@
           return `<button type="button" role="radio" aria-checked="${on}" aria-label="${e[j]}–${e[j + 1]}, ${wordAt("wb.rank", j)}" tabindex="${on || (i < 0 && j === firstOk) ? 0 : -1}" data-pick-band="${b.id}" ${b.built ? "" : `disabled title="${t("wb.soon")}"`} class="${on ? "on" : ""}"><span class="wbp-sq ${j % 2 ? "l" : "d"}">${F.rankPiece(j)}${j === 1 ? `<svg class="pp" viewBox="0 0 10 14" aria-hidden="true"><path d="M5 13V2M1.6 5.2L5 1.6l3.4 3.6"/></svg>` : ""}</span><span class="wbp-n" data-ring="${j + 4}"><span>${e[j]}</span>${on ? F.ringSvg(j + 4) : ""}</span></button>`;
         }).join("")}
       </div>
-      ${opts.compact ? "" : `<p class="wbp-me" aria-live="polite">${i < 0 ? `<em>${t("wb.ask")}</em>` : `<b>${wordAt("wb.rank", i)}</b> <span class="num">${range(cur)}</span>`}</p>`}
+      ${opts.compact ? "" : `<p class="wbp-me" aria-live="polite">${i < 0 ? "" : `<b>${wordAt("wb.rank", i)}</b> <span class="num">${range(cur)}</span>`}</p>`}
     </section>`;
   }
   /** The picker already on the page takes the new choice: the marker slides, the ring is drawn on the new
@@ -543,8 +513,8 @@
     // the scene and its button go to the exercise; the note beside it, to the history of the automaton
     const hero = `<div class="wbh-stage" data-scene><a class="wbh-up" href="${urlOf(up)}" tabindex="-1" aria-hidden="true"><span class="wbh-sc">
         ${F.diagram({ p: { fen: up.fen, orientation: orient, turn: up.fen.split(" ")[1], key: up.id }, caption: false, number: false, draw: false, pencil: {}, aria: prompt(up) })}</span></a>
-        <p class="wbh-tag"><svg viewBox="0 0 44 40" aria-hidden="true"><path pathLength="1" d="M2 5C14 4 30 12 40 34M29.5 30.5L40.4 35L42 23.5"/></svg><b>${t("wb.turk")}</b> <span>${t("wb.turk.s")}</span> <a class="link" href="${t("wb.turk.url")}" target="_blank" rel="noopener">${t("wb.turk.a")} ↗</a></p></div>
-      <div class="wbh-cap"><a class="btn primary" href="${urlOf(up)}" aria-label="${t(!mine ? "wb.tryThis" : started ? "wb.continue" : "wb.start")}. ${t("wb.cat." + upCat)}. ${prompt(up)}">${t(!mine ? "wb.tryThis" : started ? "wb.continue" : "wb.start")} <span class="arr">→</span></a></div>`;
+        <p class="wbh-tag"><svg viewBox="0 0 44 40" aria-hidden="true"><path pathLength="1" d="M2 5C14 4 30 12 40 34M29.5 30.5L40.4 35L42 23.5"/></svg><b>${t("wb.turk")}</b> <a class="link" href="${t("wb.turk.url")}" target="_blank" rel="noopener">${t("wb.turk.a")} ↗</a></p></div>
+      <div class="wbh-cap"><a class="btn primary" href="${urlOf(up)}" aria-label="${t(!mine ? "wb.tryThis" : started ? "wb.continue" : "wb.start")}. ${t("wb.cat." + upCat)}. ${prompt(up)}">${t(!mine ? "wb.tryThis" : started ? "wb.continue" : "wb.start")}</a></div>`;
 
     const row = (c) => {
       const items = file.categories[c];
@@ -552,7 +522,7 @@
       const done = doneIn(c), right = items.filter((it) => first(it) === "right").length;
       const nxt = nextTodo(items);
       const label = !done ? t("wb.start") : done === items.length ? t("wb.again") : t("wb.continue");
-      const here = pk ? t(pi === 0 ? "wb.here" : "wb.then") : !P && !started && c === cats[0] ? t("wb.here") : "";
+      const here = pk ? t(pi === 0 ? "wb.here" : "wb.then") : "";
       const series = Array.from({ length: Math.ceil(items.length / SERIES) }, (_, i) => {
         const s = i + 1, xs = seriesItems(items, s), full = xs.every(first), ok = xs.filter((x) => first(x) === "right").length;
         return `<div class="wb-s"><span class="dots">${xs.map((it) => `<a href="${urlOf(it)}" class="${dotCls(it)}" aria-label="${t("wb.series", { k: s })} · ${it.k}"></a>`).join("")}</span>${full ? `<a class="wb-seal" href="#/workbook/${band}/${c}/done/${s}" title="${t("wb.stamp." + F.stampWord(ok, xs.length))}" aria-label="${ok}/${xs.length}">${ok}</a>` : ""}${lowBand(band) && masteredSeries(band, c, items, s) ? `<span class="wb-mast small">${t("wb.mastered")}</span>` : ""}</div>`;
@@ -562,19 +532,19 @@
         <div class="wb-cat-b">
           <h2 class="wb-cat-n"><a href="${urlOf(nxt)}">${t("wb.cat." + c)}</a>${here ? ` <span class="wb-here">${here}</span>` : ""}</h2>
           ${pk ? recLine(pk) : ""}
-          <p class="wb-one">${oneLine(c, items)}</p>
+          ${c === "mixed" ? `<p class="wb-one">${mixedKinds(items)}</p>` : ""}
           ${ownLink(c)}
         </div>
         <div class="wb-cat-p">
           <div class="wb-series">${series}</div>
-          <div class="wb-cat-f"><a class="btn sm ${c === upCat ? "primary" : "ghost"}" href="${urlOf(nxt)}">${label} <span class="arr">→</span></a>${done ? `<span class="small muted num">${right}/${done} ${t("wb.firstTry")}</span>` : ""}</div>
+          <div class="wb-cat-f"><a class="btn sm ${c === upCat ? "primary" : "ghost"}" href="${urlOf(nxt)}">${label}</a>${done ? `<span class="small muted num">${right}/${done} ${t("wb.firstTry")}</span>` : ""}</div>
         </div>
       </li>`;
     };
     const now = Date.now();
     const due = WBData.due(F.store, file, now), waiting = WBData.pending(F.store, file) - due.length;
     const review = due.length
-      ? `<div class="wb-review"><p><span class="sc">${t("wb.review")}</span> ${t("wb.reviewDue", { n: due.length })}</p><button type="button" class="btn sm primary" data-review>${t("wb.reviewGo")} <span class="arr">→</span></button></div>`
+      ? `<div class="wb-review"><p>${t("wb.reviewDue", { n: due.length })}</p><button type="button" class="btn sm primary" data-review>${t("wb.reviewGo")}</button></div>`
       : waiting > 0 ? `<p class="small muted wb-review-later">${t("wb.reviewLater", { n: waiting, d: WBData.REVIEW_DAYS })}</p>` : "";
     const html = `${topbar()}<div class="wb wbh">
       <div class="wbh-top"><div class="wbh-l">
@@ -583,7 +553,6 @@
         ${mine ? bandNote(band) : ""}
       </div><div class="wbh-r">${hero}</div></div>
       ${mine ? review : ""}
-      ${P && !picks.length ? `<p class="small muted wb-order">${t("wb.plan.none")}</p>` : ""}
       <ol class="wb-cats">${cats.map(row).join("")}</ol>
       ${P ? skipBlock(P, picks) : ""}
     </div>`;
@@ -649,13 +618,11 @@
     if (!sc.classList.contains("on") && flat !== look(sc.querySelector(".dia") || sc)) F.swapIn(sc);
   }
 
-  /** A category's one line, from the band's own items (WBData.describe): move counts, frequent themes, sources. */
-  function oneLine(c, items) {
-    const d = WBData.describe(c, items), p = { ...d.p };
-    const list = (xs) => (xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " " + t("wb.or") + " " + xs[xs.length - 1]);
-    if (p.themes) p.themes = p.themes.map((x) => t("wb.tag." + x)).filter((x) => !x.startsWith("wb.tag.")).join(", ");
-    if (p.kinds) { const k = list(p.kinds.map((x) => t("wb.mixed." + x))); p.kinds = k.charAt(0).toUpperCase() + k.slice(1); }
-    return t("wb.one." + d.key, p);
+  /** "No clue" is the one name that does not say what is inside: the kinds of position, from the band's own items. */
+  function mixedKinds(items) {
+    const xs = WBData.mixedKinds(items).map((k) => t("wb.mixed." + k));
+    const s = xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " " + t("wb.or") + " " + xs[xs.length - 1];
+    return s.charAt(0).toUpperCase() + s.slice(1) + ".";
   }
   /** Why the band, when the study chose it: the conversion and its spread; folded. */
   function bandNote(band) {
@@ -678,7 +645,6 @@
       ? t("wb.plan.gap", { gap: Math.abs(Math.round(p.gap)), lo: Math.round(-p.ci95[1]), hi: Math.round(-p.ci95[0]), grade: p.grade, d: p.detectableGap && Math.round(p.detectableGap) })
       : t("wb.plan.count", { n: p.occurrences, g: p.games, N: p.gamesAnalysed, w: (+p.impact).toLocaleString(F.state.lang) }));
     if (p.basis === "level_typical" && p.level && p.level.inScope) nums.push(t("wb.plan.level", { b: p.level.belowLevel, s: p.level.inScope }));
-    nums.push(t("wb.plan.src"));
     return `<p class="wb-rec small">${p.basis ? `<em class="wb-basis">${t("wb.basisShort." + p.basis)}</em> · ` : ""}${short}${pos ? ` · <span class="muted">${t("wb.plan.pos")}</span> ${pos}` : ""}</p>
           <details class="wb-how"><summary>${t("wb.plan.nums")}</summary><p>${nums.join(" ")}</p></details>`;
   }
@@ -743,7 +709,7 @@
     const row = (k, v) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`;
     const counts = Object.entries(file.categories).map(([c, xs]) => `${t("wb.cat." + c)} ${xs.length}`).join(" · ");
     const omitted = Object.entries(file.omitted || {}).map(([c, why]) => `${t("wb.cat." + c)}: ${keyValue(c, why)}`).join(" · ");
-    const html = `${topbar()}<div class="page wb"><p class="kicker">${t("wb.name")} · ${rankName(file.band)}</p><h1 class="title">${t("wb.notes")}</h1>
+    const html = `${topbar()}<div class="page wb"><h1 class="title">${t("wb.notes")}</h1>
       <div class="prose wb-notes">${body.map((x) => `<p>${x}</p>`).join("")}</div>
       <p class="kicker wb-notes-h">${t("wb.notesSrc")}</p>
       <table class="wb-src small"><tbody>
@@ -851,10 +817,10 @@
       ${lowBand(band) && cat !== "mixed" ? themeLine(it) : ""}
       <div class="ex-board" style="margin-top:16px">${dia}</div>
       ${choice ? `<div class="wb-opts" role="group" aria-label="A, B, C">${it.options.map((o, i) => `<button type="button" class="btn ghost" data-opt="${i}"><b>${LETTERS[i]}</b> ${F.san(F.uciSan(it.fen, o))}</button>`).join("")}</div>` : ""}
-      <p class="ex-msg" aria-live="polite"><span class="faint">${t("wb.yourTurn")}</span></p>
+      <p class="ex-msg" aria-live="polite"></p>
       <div class="ex-btns">
         <button type="button" class="btn holdbtn" data-reveal><span class="fill"></span>${t("wb.reveal")}</button>
-        <a class="btn ghost" data-next href="${nextHref}">${t("wb.next")} <span class="arr">→</span></a>
+        <a class="btn ghost" data-next href="${nextHref}">${t("wb.next")}</a>
       </div>
       <div class="dots grid" style="--cols:${list.length}" aria-label="${esc(ctx.title)}">${list.map((x, j) => `<a href="${ctx.href(j + 1)}" class="${ctx.mode === "first" ? dotCls(x) : ""} ${x === it ? "cur" : ""}" aria-label="${j + 1}">${j + 1}</a>`).join("")}</div>
     </div><div class="r wb-side">
@@ -947,7 +913,7 @@
             h = ref && ref.length ? t("wb.losesLine", { move: mv, line: F.line(plyOf(fen) + 1, sanLine(after, ref), 5) }) : t("wb.loses", { move: mv });
             if (ref && ref.length) refLine = [uci, ...ref.slice(0, 5)];
           } else h = t("wb.wrong", { move: mv });
-          say("no", `<span class="mk">✗</span>${h}${refLine ? ` <button type="button" class="linkbtn" data-ref>${t("wb.showRef")} ▸</button>` : ""}`);
+          say("no", `<span class="mk">✗</span>${h}${refLine ? ` <button type="button" class="linkbtn" data-ref>${t("wb.showRef")}</button>` : ""}`);
           const rb = refLine && msg.querySelector("[data-ref]");
           // the refutation on the board, then back to the position to try again
           rb && rb.addEventListener("click", async () => {
@@ -1005,8 +971,7 @@
             b.pencil({ seed: it.id, ink: [{ from: bestU.slice(0, 2), to: bestU.slice(2, 4) }] }, { draw: !F.reduced() });
             return;
           }
-          const cheer = tries === 0 && ctx.mode === "first" && !st ? ` <em class="wb-cheer">${wordAt("wb.cheer", it.k % 4)}</em>` : "";
-          say("ok", `<span class="mk">✓</span>${t(okKey, { move: F.san(san) })}${cheer}`);
+          say("ok", `<span class="mk">✓</span>${t(okKey, { move: F.san(san) })}`);
           if (choice) b.pencil({ seed: it.id, ink: [{ from: uci.slice(0, 2), to: uci.slice(2, 4) }] }, { draw: !F.reduced() });
           finish(tries === 0, step === 0 ? uci : null);
         };
@@ -1102,7 +1067,7 @@
       const after = nextFen(it.fen, it.played);
       const mv = F.mvn(ply, F.uciSan(it.fen, it.played), { cls: "bad", glyph: "?" });
       const line = F.line(ply + 1, sanLine(after, it.refutation.slice(0, 5)), 5);
-      parts.push(`<p class="small">${rt.length ? t("wb.gameMoveTag", { move: mv, tags: rt.join(", "), line }) : t("wb.gameMove", { move: mv, line })} <button type="button" class="linkbtn" data-ref-game>${t("wb.showRef")} ▸</button></p>`);
+      parts.push(`<p class="small">${rt.length ? t("wb.gameMoveTag", { move: mv, tags: rt.join(", "), line }) : t("wb.gameMove", { move: mv, line })} <button type="button" class="linkbtn" data-ref-game>${t("wb.showRef")}</button></p>`);
     }
     if (it.format === "choice" && it.evals) {
       parts.push(`<p class="small"><span class="sc">${t("wb.options")}</span>: ${it.options.map((o, i) => `${LETTERS[i]} ${F.san(F.uciSan(it.fen, o))} ${F.pctv(it.evals[o], 0)}`).join(" · ")}</p>`);
@@ -1167,15 +1132,15 @@
     const pr = low ? WBData.passResult(F.store, band, cat, s, list.map((x) => x.id)) : null;
     const mastery = pr && pr.answered === pr.n
       ? `<p class="prose wb-mastery" style="margin-top:6px">${t("wb.mastery", { fast: pr.fast, n: pr.n, need: pr.need, secs: WBData.MASTERY.seconds, mastered: pr.mastered })}</p>
-         <p class="small muted">${t("wb.masteryRule", { need: pr.need, n: pr.n, secs: WBData.MASTERY.seconds })}</p>`
+         <p class="small muted">${t("wb.masteryRule")}</p>`
       : "";
-    const html = `${topbar()}<div class="page wb"><p class="kicker">${t("wb.name")} · ${rankName(band)} ${range(band)}</p><h1 class="title">${t("wb.cat." + cat)}</h1>
+    const html = `${topbar()}<div class="page wb"><h1 class="title">${t("wb.cat." + cat)}</h1>
       <div class="done-card">${list.length && list.every(first) ? F.stamp({ right, n: list.length, word: t("wb.stamp." + F.stampWord(right, list.length)), around: `CERNO · ${t("wb.cat." + cat)} · ${t("wb.series", { k: s })} · ${rankName(band)} · `.toUpperCase(), cls: "hit" }) : ""}<p class="prose" style="margin-top:14px"><b>${t("wb.series", { k: s })}.</b> ${t("wb.done", { right, n: list.length })}</p>${mastery}
       <div class="dots grid" style="--cols:${list.length};justify-content:center;margin-top:16px">${list.map((x) => `<a href="${base}${x.k}" class="${dotCls(x)}">${((x.k - 1) % SERIES) + 1}</a>`).join("")}</div>
       ${missRow}</div>
       <div class="btnrow" style="margin-top:22px">
         ${low ? `<button type="button" class="btn ${pr && !pr.mastered ? "primary" : "ghost"}" data-repeat>${t("wb.repeat")}</button>` : miss.length ? `<a class="btn ${nextS ? "ghost" : "primary"}" href="${base}again/${s}/1">${t("wb.againGo", { n: miss.length })}</a>` : ""}
-        ${nextS ? `<a class="btn ${low && pr && !pr.mastered ? "ghost" : "primary"}" href="${base}${(nextS - 1) * SERIES + 1}">${t("wb.doneNext")} <span class="arr">→</span></a>` : ""}
+        ${nextS ? `<a class="btn ${low && pr && !pr.mastered ? "ghost" : "primary"}" href="${base}${(nextS - 1) * SERIES + 1}">${t("wb.doneNext")}</a>` : ""}
         <a class="btn ghost" href="#/workbook">${t("wb.doneBack")}</a></div></div>`;
     return meta({ html, title: t("wb.series", { k: s }), after(root) {
       const rb = root.querySelector("[data-repeat]");

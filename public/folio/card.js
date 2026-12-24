@@ -75,7 +75,7 @@
     es: { bullet: "bala", blitz: "blitz", rapid: "rápidas", classical: "clásicas", daily: "diarias" },
   };
   Object.assign(I.en, {
-    "pc.title": "Player card", "pc.type": "Type of player",
+    "pc.title": "Player card",
     "pc.rating": (p) => `${p.tc} rating<br>${p.site}`, "pc.noRating": "No rating",
     "pc.record.blitz": (p) => `${p.n} blitz games${p.of} · ${p.w} won, ${p.d} drawn, ${p.l} lost`,
     "pc.record.all": (p) => `${p.n} games · ${p.w} won, ${p.d} drawn, ${p.l} lost`,
@@ -96,7 +96,7 @@
     "pc.w.shape": (p) => `In ${p.area} you play ${p.gap} Elo below the rest of your game.`,
     "pc.s.perfA": (p) => `${p.area}: you outplay your opponents by ${p.gap} Elo.`,
     "pc.s.perfB": (p) => `${p.area}: looks like ${p.gap} Elo above your opponents, but it needs more games to sign off.`,
-    "pc.s.fast": "Speed: you play faster than your opponents, no hanging about.",
+    "pc.s.fast": "Speed: you play faster than your opponents.",
     "pc.w.perfA": (p) => `${p.area}: your opponents get ${p.gap} Elo on you.`,
     "pc.w.perfB": (p) => `${p.area}: looks like they get ${p.gap} Elo on you, but it needs more games to sign off.`,
     "pc.w.loss": (p) => `${p.share} of what you lose goes on ${p.area}.`,
@@ -118,7 +118,7 @@
     "loss.tactics": "tactics", "loss.strategy": "strategy", "loss.openings": "the openings", "loss.endgames": "the endgames",
   });
   Object.assign(I.es, {
-    "pc.title": "Ficha del jugador", "pc.type": "Tipo de jugador",
+    "pc.title": "Ficha del jugador",
     "pc.rating": (p) => `Elo ${p.tc}<br>${p.site}`, "pc.noRating": "Sin Elo",
     "pc.record.blitz": (p) => `${p.n} partidas de blitz${p.of} · ${p.w} ganadas, ${p.d} tablas, ${p.l} perdidas`,
     "pc.record.all": (p) => `${p.n} partidas · ${p.w} ganadas, ${p.d} tablas, ${p.l} perdidas`,
@@ -139,7 +139,7 @@
     "pc.w.shape": (p) => `En ${p.area} juegas ${p.gap} Elo por debajo del resto de tu juego.`,
     "pc.s.perfA": (p) => `${p.area}: les sacas ${p.gap} Elo a tus rivales.`,
     "pc.s.perfB": (p) => `${p.area}: apunta a que les sacas ${p.gap} Elo a tus rivales, pero faltan partidas para firmarlo.`,
-    "pc.s.fast": "La velocidad: juegas más rápido que tus rivales, sin darle vueltas.",
+    "pc.s.fast": "La velocidad: juegas más rápido que tus rivales.",
     "pc.w.perfA": (p) => `${p.area}: tus rivales te sacan ${p.gap} Elo.`,
     "pc.w.perfB": (p) => `${p.area}: apunta a que tus rivales te sacan ${p.gap} Elo, pero faltan partidas para firmarlo.`,
     "pc.w.loss": (p) => `${p.area} se zampa el ${p.share} de lo que pierdes.`,
@@ -331,8 +331,7 @@
     const rec = c.record || { games: 0, win: 0, draw: 0, loss: 0, timeClass: "blitz", totalGames: 0 };
     const ofTotal = rec.timeClass === "blitz" && rec.totalGames && rec.totalGames > rec.games ? t("pc.record.of", { total: rec.totalGames }) : "";
     const recText = t(rec.timeClass === "all" ? "pc.record.all" : "pc.record.blitz", { n: rec.games, of: ofTotal, w: rec.win, d: rec.draw, l: rec.loss });
-    const head = `<p class="kicker">${t("pc.title")}</p>
-      <div class="pc-head"><div class="pc-elo num">${r ? String(r.value) : "–"}<small>${r ? t("pc.rating", { tc: tcLabel, site: SITE[r.source] || r.source }) : t("pc.noRating")}</small></div>
+    const head = `<div class="pc-head"><div class="pc-elo num">${r ? String(r.value) : "–"}<small>${r ? t("pc.rating", { tc: tcLabel, site: SITE[r.source] || r.source }) : t("pc.noRating")}</small></div>
       <div class="pc-who"><b>${esc(c.player)}</b><span class="num">${recText}</span></div></div>`;
     const p = c.profile;
     const ty = F.cardType(c);
@@ -346,7 +345,7 @@
     const sent = F.cardSentence(c);
     const row = (k, xs, extra = "") => (xs.length ? `<div class="pc-row"><p class="k">${t(k)}</p>${xs.map((x) => `<p>${esc(x)}</p>`).join("")}${extra}</div>` : "");
     const tyNums = ty && ty.nums.length ? `<details class="pc-nums"><summary>${t("pc.nums")}</summary><p class="num">${esc(ty.nums.join(" · "))}. ${esc(ty.foot)}</p></details>` : "";
-    const typeBlock = `<div class="pc-type">${ty ? `<p class="k">${t("pc.type")}</p><h1>${esc(ty.name)}</h1><p class="tw">${esc(ty.motto)}</p><p class="pc-why">${esc(ty.why)}</p>${tyNums}` : ""}
+    const typeBlock = `<div class="pc-type">${ty ? `<h1>${esc(ty.name)}</h1><p class="tw">${esc(ty.motto)}</p><p class="pc-why">${esc(ty.why)}</p>${tyNums}` : ""}
       ${row("pc.strong", sent.strong)}${row("pc.weak", sent.weak, perfLink)}${sent.weak.length ? "" : perfLink}${row("pc.habits", sent.habits ? [sent.habits] : [])}
       ${p ? "" : `<p class="small muted" style="margin-top:12px">${t("lv.none", { reduced: D.level && D.level.mode === "reduced", min: 30, blitz: blitzCount })}</p>`}</div>`;
     const axes = p && p.axes && p.axes.length ? p.axes : null;

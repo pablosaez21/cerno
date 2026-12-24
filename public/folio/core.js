@@ -593,7 +593,7 @@
     });
     return `<figure class="fig maia"><div class="ft"><span class="fno">${F.t("figure")} ${n}</span>${F.t("fig.maia.title")}</div>${svg}
       <div class="readout" aria-live="polite"></div>
-      <figcaption><span class="scrubhint">${F.t(dia ? "fig.maia.scrubBoard" : "fig.maia.scrub")}</span> ${F.why("fig.maia.why", { scale: F.eloScaleNote() })}</figcaption></figure>`;
+      <figcaption>${F.why("fig.maia.why", { scale: F.eloScaleNote() })}</figcaption></figure>`;
   };
   // queue of after-mount hooks used by figure builders
   F._after = [];
@@ -661,7 +661,7 @@
     if (cover) {
       ft.innerHTML = `<div class="foot foot-cover">
       <div class="checker" aria-hidden="true">${"<i></i>".repeat(32)}</div>
-      <div class="foot-end"><span>${F.t("foot.lineCover")}</span><a href="#" data-top>${F.t("foot.top")} ↑</a></div>
+      <div class="foot-end"><span>${F.t("foot.line")}</span><a href="#" data-top>${F.t("foot.top")}</a></div>
       ${F.asciiTail ? F.asciiTail({ classic: true }) : ""}
     </div>`;
       F.mountTail && F.mountTail(ft);
@@ -677,11 +677,10 @@
       : best
       ? F.t("foot.asciiCapBest", { acc: F.pctv(g.accuracy, 1), mv: Math.ceil(g.plies.length / 2), w: F.esc(g.white.name), b: F.esc(g.black.name), date: F.date(g.endTime) })
       : F.t("foot.asciiCap", { w: F.esc(g.white.name), b: F.esc(g.black.name), date: F.date(g.endTime), res: resTxt });
-    const D = M.D;
     ft.innerHTML = `<div class="foot">
       <div class="checker" aria-hidden="true">${"<i></i>".repeat(32)}</div>
       <div class="exlibris" role="button" tabindex="0" aria-label="${F.esc(cap.replace(/<[^>]+>/g, ""))}"><pre aria-hidden="true">${F.exLibris(g, fen, hl)}</pre><p class="cap">${cap}</p></div>
-      <div class="foot-end"><span>${F.t("foot.line", M.empty ? {} : { from: F.dateShort(D.sample.from), to: F.date(D.sample.to) })}</span><a href="#" data-top>${F.t("foot.top")} ↑</a></div>
+      <div class="foot-end"><span>${F.t("foot.line")}</span><a href="#" data-top>${F.t("foot.top")}</a></div>
       ${F.asciiTail ? F.asciiTail() : ""}
     </div>`;
     F.mountTail && F.mountTail(ft);

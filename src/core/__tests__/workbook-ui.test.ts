@@ -97,7 +97,7 @@ type Data = {
   MASTERY: { share: number; seconds: number };
   howMany: (n: number, of: number) => string;
   hidesSource: (it: LibraryItem, low: boolean) => boolean;
-  describe: (cat: string, items: LibraryItem[]) => { key: string; p: { lo?: number; hi?: number; themes?: string[]; kinds?: string[]; n?: number; m?: number; classics?: number; counts?: Record<string, number> } };
+  mixedKinds: (items: LibraryItem[]) => string[];
 };
 type Store = { get: (k: string, d: unknown) => unknown; set: (k: string, v: unknown) => void };
 const D = load<Data>("wb-data.js", "WBData");
@@ -221,9 +221,12 @@ describe("workbook.js texts", () => {
     expect([...EN].filter((k) => !ES.has(k))).toEqual([]);
     expect([...ES].filter((k) => !EN.has(k))).toEqual([]);
   });
-  it("every category has its name, prompt, and one-line description", () => {
+  it("every category has its name and prompt", () => {
     for (const c of ["attack", "defense", "endgame", "mixed", "strategy", "opening"])
-      for (const k of [`wb.cat.${c}`, c === "endgame" ? "wb.prompt.endgame.win" : `wb.prompt.${c}`, `wb.one.${c}`]) expect(EN, k).toContain(k);
+      for (const k of [`wb.cat.${c}`, c === "endgame" ? "wb.prompt.endgame.win" : `wb.prompt.${c}`]) expect(EN, k).toContain(k);
+  });
+  it("where the task is not to lose anything, the prompt says only who is to move", () => {
+    for (const c of ["defense", "opening", "mixed"]) expect([...src.matchAll(new RegExp(`"wb\\.prompt\\.${c}": "([^"]*)"`, "g"))].map((m) => m[1]), c).toEqual(["{toPlay}.", "{toPlay}."]);
   });
   it("every text the code asks for by its full name exists", () => {
     const STORED = ["wb.band", "wb.scale"]; // what the page remembers, not texts
@@ -232,7 +235,7 @@ describe("workbook.js texts", () => {
   });
 });
 
-describe("wb-data.js category descriptions come from the band's items", () => {
+describe("wb-data.js facts come from the band's items", () => {
   it("how many moves will do where there is nothing to find", () => {
     // counts of real positions: 21 of 29, 18 of 39, 8 of 45
     expect(D.howMany(21, 29)).toBe("most");
@@ -242,14 +245,6 @@ describe("wb-data.js category descriptions come from the band's items", () => {
     expect(D.howMany(1, 3)).toBe("many");
   });
   const item = (o: Record<string, unknown>) => ({ id: "x", fen: "8/8/8/8/8/8/8/8 w - - 0 7", category: "attack", format: "line", tags: [], ...o }) as unknown as LibraryItem;
-  it("attack: the range of the solver's moves and the themes on a quarter or more", () => {
-    const items = [item({ line: ["a", "b", "c"], tags: ["mate"] }), item({ line: ["a", "b", "c", "d", "e", "f", "g"], tags: ["fork"] }), item({ line: ["a", "b", "c"], tags: ["mate", "fork"] }), item({ line: ["a", "b", "c"], tags: ["material"] }), item({ line: ["a", "b", "c"], tags: ["mate"] })];
-    expect(D.describe("attack", items)).toEqual({ key: "attack", p: { lo: 2, hi: 4, themes: ["mate", "fork"] } });
-  });
-  it("defense says 'a player of your band' only when every item comes from a game", () => {
-    expect(D.describe("defense", [item({ source: { kind: "game" } })]).key).toBe("defense");
-    expect(D.describe("defense", [item({ source: { kind: "game" } }), item({ source: { kind: "puzzle" } })]).key).toBe("defenseAny");
-  });
   it("the source line waits when it would give the answer away", () => {
     const classic = item({ category: "endgame", source: { kind: "classic" } });
     expect(D.hidesSource(classic, false)).toBe(true);
@@ -257,28 +252,10 @@ describe("wb-data.js category descriptions come from the band's items", () => {
     expect(D.hidesSource(item({ category: "endgame", source: { kind: "game" } }), false)).toBe(false);
     expect(D.hidesSource(item({ category: "mixed", source: { kind: "puzzle" } }), true)).toBe(true);
   });
-  it("endgame names the tablebase only when every item has its verdict", () => {
-    expect(D.describe("endgame", [item({ verdict: "win" })]).key).toBe("endgame");
-    expect(D.describe("endgame", [item({ verdict: "win" }), item({})]).key).toBe("endgameAny");
-  });
-  it("mixed lists only the kinds present; strategy counts its options; opening its last move number", () => {
-    expect(D.describe("mixed", [item({ tags: ["nothing"] }), item({ tags: ["mate"] })]).p).toEqual({ kinds: ["attack", "nothing"], counts: { attack: 1, defense: 0, nothing: 1 } });
-    expect(D.describe("endgame", [item({ verdict: "win", source: { kind: "classic" } }), item({ verdict: "draw", source: { kind: "game" } })]).p.classics).toBe(1);
-    expect(D.describe("strategy", [item({ options: ["a", "b", "c"] })])).toEqual({ key: "strategy", p: { n: 3 } });
-    expect(D.describe("opening", [item({ fen: "8/8/8/8/8/8/8/8 w - - 0 6" }), item({ fen: "8/8/8/8/8/8/8/8 b - - 0 10" })]).p.m).toBe(10);
-  });
-  it("on every built band the description holds for every item", () => {
-    const DIR = path.join(ROOT, "public/folio/library");
-    for (const f of fs.existsSync(DIR) ? fs.readdirSync(DIR).filter((x) => /^\d+-\d+\.json$/.test(x)) : []) {
-      const file = JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")) as LibraryBandFile;
-      for (const [cat, items] of Object.entries(file.categories) as [string, LibraryItem[]][]) {
-        const d = D.describe(cat, items);
-        if (cat === "attack") for (const it of items) { const m = Math.ceil(((it.line ?? []).length || 1) / 2); expect(m).toBeGreaterThanOrEqual(d.p.lo!); expect(m).toBeLessThanOrEqual(d.p.hi!); }
-        if (d.key === "defense") for (const it of items) expect(it.source.kind).toBe("game");
-        if (d.key === "endgame") for (const it of items) expect(it.verdict).toBeTruthy();
-        if (d.key === "strategy") for (const it of items) expect(it.options).toHaveLength(d.p.n!);
-      }
-    }
+  it("mixed lists only the kinds present, always in the same order", () => {
+    expect(D.mixedKinds([item({ tags: ["nothing"] }), item({ tags: ["mate"] })])).toEqual(["attack", "nothing"]);
+    expect(D.mixedKinds([item({ tags: ["nothing"] }), item({ tags: ["trap"] }), item({ tags: ["threat"] }), item({ tags: [] })])).toEqual(["attack", "defense", "nothing"]);
+    expect(D.mixedKinds([])).toEqual([]);
   });
 });
 

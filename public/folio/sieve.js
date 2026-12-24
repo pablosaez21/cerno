@@ -64,7 +64,7 @@
     const barW = (v) => (v > 0 ? Math.max(3, (Math.log10(v) / max) * 100).toFixed(1) : "0");
     return `<figure class="fig sieve"><div class="ft"><span class="fno">${t("figure")} ${fno}</span>${t("sv.fig")}</div>
       <ol class="sv-rows">${rows.map(([v, l, h], i) => `<li class="${i === rows.length - 1 ? "fin" : ""}"><a href="${h}"><span class="v num">${n(v)}</span><span class="l">${l}</span><span class="bar"><i style="width:${barW(v)}%"></i></span></a></li>`).join("")}</ol>
-      <figcaption>${t("sv.cap")} ${F.why("sv.why")}</figcaption></figure>`;
+      <figcaption>${F.why("sv.why")}</figcaption></figure>`;
   };
 
   // ---------- the wait (accelerated, real data) ----------
@@ -94,10 +94,10 @@
     const first = chron[chron.length - 1];
     const html = `<div class="sift"><div class="col col-l">
       <div class="w-a">
-        <p class="kicker">${mode === "new" ? `<span class="red">${t("ed2.kicker")}</span> · ` : ""}${t("ts.title")} <span class="demo-tag">${t("demoTag")}</span></p>
+        <p><span class="demo-tag">${t("demoTag")}</span></p>
         <h1 class="ts-lead" data-lead aria-live="polite"></h1>
         <p class="sub num"><b data-clk>0:00</b> <span data-eta></span></p>
-        <div class="done-cta" hidden><a class="btn primary" href="#/contents">${t("ts.open")} <span class="arr">→</span></a></div>
+        <div class="done-cta" hidden><a class="btn primary" href="#/contents">${t("ts.open")}</a></div>
       </div>
         <div class="w-d"><ol class="stages">${STG.map((k) => `<li data-st="${k}"><span class="mk">○</span><span>${k === "maia" && noMaia ? t("sv.s.maiaOff") : t("sv.s." + k)}</span><span class="ct num" data-ct></span></li>`).join("")}</ol>
         <div class="small faint leave">${t("sv.leave")} ${F.why("sv.whyWait")}</div></div>
@@ -105,7 +105,7 @@
       <div class="w-b"><div class="grid-wrap ${noMaia ? "nomaia" : "pips-off"}">${F.gameGrid({ state: (g) => (inSub.has(g.id) ? "q" : "d") })}</div>${F.gridLegend(noMaia)}</div>
       </div><div class="col col-r">
       <figure class="w-g galley"><div class="gl-board">${F.diagram({ p: { fen: first.startFen, orientation: "white", turn: "w" }, size: "small", caption: false, number: false, mode: "fen", draw: false, animMs: 0 })}</div>
-        <figcaption><span class="gk">${t("ts.galley")}</span><span data-gcap>${t("sv.gwait")}</span></figcaption></figure>
+        <figcaption><span data-gcap>${t("sv.gwait")}</span></figcaption></figure>
       <div class="w-k counters">${["games", "moves", "judged", "mist", "pat", "train"].map(ctr).join("")}</div>
       <div class="w-f"><ul class="feed" aria-label="${t("sv.found")}"></ul></div>
       </div>
@@ -113,7 +113,7 @@
         <button type="button" class="btn sm" data-pause>${t("ts.pause")}</button>
         <div class="seg" role="group" aria-label="${t("ts.speed")}">${[4, 8, 16].map((s) => `<button type="button" data-speed="${s}" aria-pressed="${s === 8}">${s}×</button>`).join("")}</div>
         <span style="flex:1"></span>
-        <a class="btn sm ghost" href="#/contents" data-skip>${t("ts.skip")} <span class="arr">→</span></a>
+        <a class="btn sm ghost" href="#/contents" data-skip>${t("ts.skip")}</a>
         <span class="progressline" aria-hidden="true"></span>
       </div>
     </div>`;

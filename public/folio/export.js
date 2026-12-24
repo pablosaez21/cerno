@@ -62,7 +62,7 @@
     box.querySelectorAll("details.why").forEach((d) => { const b = d.querySelector(".why-b"); if (b) d.replaceWith(b); else d.remove(); });
     box.querySelectorAll("details").forEach((d) => (d.open = true));
     // what only works on screen goes, and so does a row left with nothing to show (the chapter's prev/next links)
-    box.querySelectorAll("[data-gprev], .btnrow, .more, .paren, .dia-tools, .dia-line, .scrubhint").forEach((el) => el.remove());
+    box.querySelectorAll("[data-gprev], .btnrow, .more, .paren, .dia-tools, .dia-line").forEach((el) => el.remove());
     box.querySelectorAll(".row").forEach((row) => { if (!row.textContent.trim() && !row.querySelector("svg, .dia, img, .cell")) row.remove(); });
     return { meta: r, box, dias };
   }
@@ -166,7 +166,7 @@
       <div class="pv-cov-l">
         <p class="wm-big">${F.mark("big")}Cerno</p>
         <h1 class="title">${t("brand.sub", { n: M.N, user: `<em>${esc(M.user)}</em>` })}</h1>
-        <p class="meta">${t("toc.meta", { n: M.N, from: F.date(D.sample.from), to: F.date(D.sample.to), tc })}</p>
+        <p class="meta">${t("toc.meta", { dates: `${F.date(D.sample.from)} – ${F.date(D.sample.to)}`, tc })}</p>
         <p class="meta num">${t("record", { w: rec.win, d: rec.draw, l: rec.loss })}</p>
       </div>
       <div class="pv-cov-r"><div class="grid-wrap big">${F.gameGrid({})}</div>${F.gridLegend()}</div>
@@ -274,7 +274,7 @@
   }
 
   /* =============== Markdown =============== */
-  const SKIP = ".split .keys, .btn, .btnrow, .paren, .dia-tools, .dia-line, .scrubhint, summary, .more, .dia-ranks, .dia-files, .mag, .ld, .gprev, script, style, .vh, [hidden], .pv-skip";
+  const SKIP = ".split .keys, .btn, .btnrow, .paren, .dia-tools, .dia-line, summary, .more, .dia-ranks, .dia-files, .mag, .ld, .gprev, script, style, .vh, [hidden], .pv-skip";
   const BLOCK = /^(P|DIV|SECTION|ASIDE|FIGURE|FIGCAPTION|UL|OL|LI|TABLE|H1|H2|H3|H4|HR|DETAILS|BLOCKQUOTE|PRE)$/;
   const lichess = (fen) => "https://lichess.org/analysis/standard/" + fen.replace(/ /g, "_");
   function inline(n, dias) {
@@ -368,7 +368,7 @@
     const rec = D.sample.results;
     const out = [
       `# Cerno · ${strip(t("brand.sub", { n: M.N, user: M.user }))}`,
-      [t("toc.meta", { n: M.N, from: F.date(D.sample.from), to: F.date(D.sample.to), tc: t("tc.line", D.sample.byTimeClass) }), t("record", { w: rec.win, d: rec.draw, l: rec.loss })].join(" · "),
+      [t("toc.meta", { dates: `${F.date(D.sample.from)} – ${F.date(D.sample.to)}`, tc: t("tc.line", D.sample.byTimeClass) }), t("record", { w: rec.win, d: rec.draw, l: rec.loss })].join(" · "),
     ];
     try {
       keepScreen(() => {
