@@ -8,6 +8,7 @@ import { buildFolioData, FOLIO_DATA_VERSION, ladderTargets, type FolioData, type
 import { buildReport, type Report } from "@/core/report";
 import type { TimeClass } from "@/core/types";
 import { defaultPoolSize, type EnginePool, type LoadMode } from "@/core/engine";
+import { classifyError, initAnalytics, track, trackFolioEvent } from "./analytics";
 import { calibrateRamp } from "./calibrate";
 import { Diag } from "./diag";
 import { liveCurve, liveDone, type LiveGame } from "./live";
@@ -119,6 +120,7 @@ export async function readStudy(): Promise<SavedStudy | undefined> {
 }
 
 export async function bootFolio(base = "folio/"): Promise<void> {
+  initAnalytics();
   const w = window as unknown as Record<string, unknown>;
   const saved = await readStudy();
   w.CERNO_DATA = saved?.data ?? null;
@@ -150,6 +152,7 @@ function createApp() {
   if (crashed) {
     if (crashed.stage === "maia") blockMaia(storage("localStorage"));
     Object.assign(live, { status: "crashed", user: crashed.input.user, max: crashed.input.n, startedAt: crashed.startedAt, crash: { stage: crashed.stage, resumable: crashed.input.src !== "pgn" } });
+    track("analysis_crashed", { stage: crashed.stage, small_device: small });
   }
   // A reload or a navigation the person chose is not a crash; a killed page never fires this.
   window.addEventListener("pagehide", () => clearRun(storage("sessionStorage")));
@@ -171,7 +174,7 @@ function createApp() {
     refresh();
   };
 
-  async function run(input: StartInput): Promise<void> {
+  async function run(input: StartInput, resumed = false): Promise<void> {
     abort?.abort();
     const ctl = (abort = new AbortController());
     const id = ++shown;
@@ -182,6 +185,14 @@ function createApp() {
     const workers = workersFor(load, readPace(), cores());
     const level = input.level ?? (maiaBlocked(storage("localStorage")) ? false : undefined);
     Object.assign(live, { status: "running", crash: undefined, user: input.user, max: input.n, games: undefined, backend: undefined, startedAt: Date.now(), endedAt: undefined, progress: 0, stages: {}, error: undefined, workers: undefined, limit: undefined, load, grid: undefined, byId: {}, findings: undefined, final: undefined });
+    track("analysis_started", {
+      source: input.src,
+      requested_games: input.n,
+      time_classes: input.timeClasses,
+      load,
+      small_device: small,
+      resumed_from_crash: resumed,
+    });
     lastInput = input;
     // The pasted PGN is not kept: it can be large, and a resume asks for it again.
     markRun(storage("sessionStorage"), { ...input, pgn: undefined }, live.startedAt);
@@ -287,12 +298,31 @@ function createApp() {
       live.endedAt = Date.now();
       (window as unknown as { __cernoRun: unknown }).__cernoRun = { timings: res.timings };
       const t = res.timings;
+      track("analysis_completed", {
+        source: input.src,
+        games: res.analyzed.length,
+        cached_games: t.cachedGames,
+        duration_sec: Math.round((live.endedAt - live.startedAt) / 1000),
+        has_maia: Boolean(data.level),
+        has_profile: Boolean(data.profile),
+        backend: live.backend ?? "none",
+        small_device: small,
+      });
       savePace(learn(readPace(), cores(), { workers: t.workers, nodes: t.nodes, stockfishMs: t.searchMs, freshGames: t.games - t.cachedGames }));
     } catch (e) {
       if (!isShown()) return;
+      const stage = phaseNow();
+      const reason = classifyError(e);
       live.status = "error";
       live.endedAt = Date.now();
       live.error = e instanceof DOMException && e.name === "AbortError" ? "Cancelado." : e instanceof Error ? e.message : String(e);
+      track(reason === "cancelled" ? "analysis_cancelled" : "analysis_failed", {
+        source: input.src,
+        stage,
+        reason,
+        duration_sec: Math.round((live.endedAt - live.startedAt) / 1000),
+        small_device: small,
+      });
     } finally {
       findings.stop();
       unwatch();
@@ -324,7 +354,7 @@ function createApp() {
     /** After a crash: the same analysis again. What Stockfish finished is in the cache; Maia is
      *  left out if it was Maia that did not fit (see the crash handling above). */
     resume() {
-      if (lastInput && lastInput.src !== "pgn") void run(lastInput);
+      if (lastInput && lastInput.src !== "pgn") void run(lastInput, true);
     },
     /** Workers per load mode for n new games, and the time estimate of the default one (none for
      *  "full": it is not a faster option to pick, it is for a computer left alone). */
@@ -362,8 +392,12 @@ function createApp() {
     },
     /** Reload so every script starts again from the new study. */
     openStudy() {
+      track("study_opened");
       location.hash = "#/contents";
       location.reload();
+    },
+    track(event: string, properties?: Record<string, unknown>) {
+      trackFolioEvent(event, properties);
     },
     async forget() {
       abort?.abort();

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
+import { PostHogProvider } from "./posthog-provider";
 
 const description = "Tus últimas partidas, analizadas en tu navegador: qué te cuesta puntos y qué entrenar.";
 
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="es">
       <body suppressHydrationWarning>
         {children}
+        <PostHogProvider />
         <Analytics />
       </body>
     </html>

@@ -4,7 +4,12 @@
   const es = () => F.state.lang === "es";
   const keyOf = (p) => p.id || p.key;
   const status = (p) => F.store.get("ex." + keyOf(p), null);
-  const setStatus = (p, s) => { if (status(p) === "solved") return; F.store.set("ex." + keyOf(p), s); };
+  const setStatus = (p, s) => {
+    const prev = status(p);
+    if (prev === "solved" || prev === s) return;
+    F.store.set("ex." + keyOf(p), s);
+    if (window.CernoApp && window.CernoApp.track) window.CernoApp.track("exercise_completed", { category: p.category || "other", outcome: s });
+  };
 
   /* ---------- index of sets ---------- */
   F.route(/^\/exercises$/, () => {
