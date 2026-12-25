@@ -254,13 +254,13 @@
   });
 
   Object.assign(I.en, {
-    "wb.pick.src": "You play on", "wb.pick.tc": "Pace", "wb.pick.elo": "Your rating",
+    "wb.pick.src": "You play on", "wb.pick.tc": "Pace", "wb.pick.elo": "Your rating", "wb.pick.ref": "Approximate conversion: ChessGoals",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Pawn", "Passed pawn", "Knight", "Bishop", "Rook", "Queen", "King"],
     "wb.sheet": "Your scoresheet", "wb.sheetGave": "looked",
   });
   Object.assign(I.es, {
-    "wb.pick.src": "Juegas en", "wb.pick.tc": "Ritmo", "wb.pick.elo": "Tu Elo",
+    "wb.pick.src": "Juegas en", "wb.pick.tc": "Ritmo", "wb.pick.elo": "Tu Elo", "wb.pick.ref": "Conversión aproximada: ChessGoals",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Peón", "Peón pasado", "Caballo", "Alfil", "Torre", "Dama", "Rey"],
     "wb.sheet": "Tu planilla", "wb.sheetGave": "mirada",
@@ -366,7 +366,8 @@
           return `<button type="button" role="radio" aria-checked="${on}" aria-label="${e[j]}–${e[j + 1]}, ${wordAt("wb.rank", j)}" tabindex="${on || (i < 0 && j === firstOk) ? 0 : -1}" data-pick-band="${b.id}" ${b.built ? "" : `disabled title="${t("wb.soon")}"`} class="${on ? "on" : ""}"><span class="wbp-sq ${j % 2 ? "l" : "d"}">${F.rankPiece(j)}${j === 1 ? `<svg class="pp" viewBox="0 0 10 14" aria-hidden="true"><path d="M5 13V2M1.6 5.2L5 1.6l3.4 3.6"/></svg>` : ""}</span><span class="wbp-n" data-ring="${j + 4}"><span>${e[j]}</span>${on ? F.ringSvg(j + 4) : ""}</span></button>`;
         }).join("")}
       </div>
-      ${opts.compact ? "" : `<p class="wbp-me" aria-live="polite">${i < 0 ? "" : `<b>${wordAt("wb.rank", i)}</b> <span class="num">${range(cur)}</span>`}</p>`}
+      <div class="wbp-end">${opts.compact ? "" : `<p class="wbp-me" aria-live="polite">${i < 0 ? "" : `<b>${wordAt("wb.rank", i)}</b> <span class="num">${range(cur)}</span>`}</p>`}
+        <a class="wbp-ref link${currentScale() === "chesscom_rapid" ? " off" : ""}" href="https://chessgoals.com/rating-comparison/" target="_blank" rel="noopener">${t("wb.pick.ref")} ↗</a></div>
     </section>`;
   }
   /** The picker already on the page takes the new choice: the marker slides, the ring is drawn on the new
@@ -393,6 +394,7 @@
     rank.style.cssText = nr.style.cssText;
     if (first) { void rank.offsetWidth; rank.classList.remove("still"); }
     rank.classList.toggle("none", nr.classList.contains("none"));
+    box.querySelector(".wbp-ref").classList.toggle("off", next.content.querySelector(".wbp-ref").classList.contains("off"));
     const me = box.querySelector(".wbp-me"), nm = next.content.querySelector(".wbp-me");
     if (me && me.innerHTML !== nm.innerHTML) {
       const old = [...me.children].map((x) => x.textContent);

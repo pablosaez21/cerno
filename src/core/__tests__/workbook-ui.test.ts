@@ -234,6 +234,9 @@ describe("workbook.js texts", () => {
   it("where the task is not to lose anything, the prompt says only who is to move", () => {
     for (const c of ["defense", "opening", "mixed"]) expect([...src.matchAll(new RegExp(`"wb\\.prompt\\.${c}": "([^"]*)"`, "g"))].map((m) => m[1]), c).toEqual(["{toPlay}.", "{toPlay}."]);
   });
+  it("the picker credits ChessGoals on every scale but the bands' own", () => {
+    expect(src).toContain('currentScale() === "chesscom_rapid" ? " off" : ""}" href="https://chessgoals.com/rating-comparison/"');
+  });
   it("every text the code asks for by its full name exists", () => {
     const STORED = ["wb.band", "wb.scale"]; // what the page remembers, not texts
     const asked = new Set([...src.matchAll(/"(wb\.[\w.]*\w)"(?!:)/g)].map((m) => m[1]).filter((k) => !STORED.includes(k)));

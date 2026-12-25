@@ -1304,6 +1304,10 @@ html.mo .wbp-tcs::after, html.mo .wbp-rank:not(.still)::before { transition: tra
 .wbp-rank .on .rkp { transform: translateY(-7%) scale(1.1); }
 .wbp-me { margin-top: 14px; min-height: 36px; font-size: 18px; line-height: 1.35; }
 .wbp-me b { font: 500 25px/1 var(--serif); margin-right: 6px; }
+/* the bands are Chess.com rapid: on any other scale their numbers come from ChessGoals' table */
+.wbp-end { display: flex; align-items: baseline; justify-content: space-between; gap: 0 16px; }
+.wbp-ref { margin-top: 10px; font-size: 14.5px; color: var(--ink-2); }
+.wbp-ref.off { visibility: hidden; }
 .wbp-me .num { color: var(--ink-2); }
 @media (hover: hover) {
   .wbp-t:not(.on):hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
@@ -1496,6 +1500,9 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
   .wbp-me { order: 1; margin: 0; min-height: 28px; font-size: 17px; text-align: right; }
   .wbp-me b { font-size: 21px; }
   .wbp-rank { order: 2; margin-top: 6px; }
+  .wbp-end { display: contents; }
+  .wbp-ref { order: 3; grid-column: 1 / -1; margin-top: 8px; font-size: 14px; }
+  .wbp-ref.off { display: none; }
   .wbh-sc canvas { aspect-ratio: auto; height: clamp(210px, calc(100svh - var(--head-h) - var(--wb-rest)), 256px); }
   /* the note stands beside the machine, never on it */
   .wbh-stage:has(.wbh-sc.on) { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 6px; align-items: center; }
