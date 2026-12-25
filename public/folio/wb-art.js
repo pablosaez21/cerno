@@ -28,44 +28,8 @@
   const RANKS = ["P", "P", "N", "B", "R", "Q", "K"];
   F.rankPiece = (i, cls = "") => `<img class="rkp ${cls}" src="${F.piecePath()}/w${RANKS[i]}.svg" alt="" draggable="false">`;
 
-  /* ---------- a level is chosen: its piece makes its own move and lands back on its square ----------
-   * Each step: [when it is reached (0..1), x, y (in % of the piece; 111 is a square), scale x, scale y, turn].
-   * The last step is always the chosen piece at rest, as styles.css leaves it. */
-  const REST = [1, 0, -7, 1.1, 1.1, 0];
-  const MOVES = F.rankMoves = [
-    { ms: 560, land: 0.62, steps: [[0.16, 0, 6, 1.14, 0.84, 0], [0.42, 0, -62, 0.96, 1.16, 0], [0.62, 0, 3, 1.2, 0.86, 0]] }, // the pawn: one square up
-    { ms: 720, land: 0.7, steps: [[0.14, 0, 6, 1.14, 0.82, 0], [0.44, 0, -96, 1, 1.16, 180], [0.7, 0, 3, 1.2, 0.86, 360]] }, // the pawn about to promote: higher, and round
-    { ms: 700, land: 0.72, steps: [[0.16, -6, 2, 1.06, 1, -16], [0.38, -4, -88, 1.06, 1.1, -8], [0.54, 44, -88, 1.08, 1.08, 10], [0.72, 0, 3, 1.2, 0.88, 0]] }, // the knight: up, across, down
-    { ms: 640, land: 0.7, steps: [[0.14, -8, 4, 1.04, 0.96, -6], [0.42, 58, -62, 1.08, 1.08, 10], [0.7, 0, 2, 1.18, 0.9, 0]] }, // the bishop: along its diagonal
-    { ms: 640, land: 0.66, steps: [[0.18, -14, -4, 0.96, 1.08, 0], [0.42, 74, -7, 1.14, 1, 0], [0.66, 0, 0, 1.24, 0.9, 0]] }, // the rook: straight along the rank
-    { ms: 820, land: 0.8, steps: [[0.14, 0, -58, 1.12, 1.12, 0], [0.32, 50, -44, 1.12, 1.12, 8], [0.48, 40, -4, 1.12, 1.12, 5], [0.64, -40, -30, 1.12, 1.12, -8], [0.8, 0, 2, 1.22, 0.9, 0]] }, // the queen: everywhere
-    { ms: 780, land: 0.46, steps: [[0.2, 0, -34, 1.12, 1.14, 0], [0.46, 0, 2, 1.24, 0.9, 0], [0.62, 0, -9, 1.12, 1.12, -9], [0.8, 0, -9, 1.12, 1.12, 7]] }, // the king: one step, and a nod
-  ];
-  const pose = ([at, x, y, sx, sy, r], i) => ({ offset: at, transform: `translate(${x}%, ${y}%) ${i === 1 ? `rotateY(${r}deg)` : `rotate(${r}deg)`} scale(${sx}, ${sy})`, easing: "cubic-bezier(.35, 0, .3, 1)" });
-  /** Plays the move of piece i on its button; the others feel it land, the nearer the more. */
-  F.playRank = (btn, i) => {
-    const pc = btn.querySelector(".rkp"), m = MOVES[i];
-    if (!pc || !m || !F.motionOK() || !pc.animate) return;
-    pc.getAnimations().forEach((a) => a.id === "rank" && a.cancel());
-    btn.querySelectorAll(".rk-pop").forEach((x) => x.remove());
-    btn.classList.add("playing");
-    const a = pc.animate([{ transform: "translate(0%, 0%)", easing: "ease-out" }, ...m.steps.map((s) => pose(s, i)), pose(REST, i === 1 ? -1 : i)], { duration: m.ms, id: "rank" });
-    a.onfinish = () => btn.classList.remove("playing");
-    const land = m.ms * m.land;
-    // red pencil strokes leave the square as it lands
-    const strokes = Array.from({ length: 9 }, (_, k) => {
-      const t = Math.PI * (1 + (k + 0.5) / 9) + (k % 2 ? 0.05 : -0.05), r0 = 47, r1 = k % 2 ? 66 : 76;
-      return `<path pathLength="1" d="M${(50 + Math.cos(t) * r0).toFixed(1)} ${(58 + Math.sin(t) * r0).toFixed(1)}L${(50 + Math.cos(t) * r1).toFixed(1)} ${(58 + Math.sin(t) * r1).toFixed(1)}"/>`;
-    }).join("");
-    btn.querySelector(".wbp-sq").insertAdjacentHTML("beforeend", `<svg class="rk-pop" viewBox="0 0 100 100" aria-hidden="true" style="--at:${Math.round(land)}ms">${strokes}</svg>`);
-    const pop = btn.querySelector(".rk-pop");
-    setTimeout(() => pop.remove(), land + 620);
-    [...btn.parentNode.children].forEach((b, j) => {
-      const d = Math.abs(j - i), p = b.querySelector(".rkp");
-      if (d && p) p.animate([{ transform: "translateY(0)" }, { transform: `translateY(${-14 / d}%)`, easing: "ease-in" }, { transform: "translateY(0)" }], { duration: 260, delay: land + d * 28, easing: "ease-out" });
-    });
-    if (navigator.vibrate) setTimeout(() => { try { navigator.vibrate(12); } catch (e) {} }, land);
-  };
+  /** The same piece in ink, laid over the engraving: the chosen level is the one printed black (styles.css pours it). */
+  F.rankInk = (i) => `<img class="rkp ink" src="${F.piecePath()}/b${RANKS[i]}.svg" alt="" draggable="false">`;
 
   /* ---------- vignettes: four files by three ranks of a board, in square units ----------
    * p: pieces [code, x, y]; r: red pencil strokes; d: a dashed ink line; ring: a ringed square */

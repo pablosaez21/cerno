@@ -365,7 +365,7 @@
       <div class="wbp-rank${i < 0 ? " none" : ""}" style="--i:${Math.max(0, i)}" role="radiogroup" aria-labelledby="wbp-elo">
         ${all.map((b, j) => {
           const on = b.id === cur;
-          return `<button type="button" role="radio" aria-checked="${on}" aria-label="${e[j]}–${e[j + 1]}, ${wordAt("wb.rank", j)}" tabindex="${on || (i < 0 && j === firstOk) ? 0 : -1}" data-pick-band="${b.id}" ${b.built ? "" : `disabled title="${t("wb.soon")}"`} class="${on ? "on" : ""}"><span class="wbp-sq ${j % 2 ? "l" : "d"}">${F.rankPiece(j)}${j === 1 ? `<svg class="pp" viewBox="0 0 10 14" aria-hidden="true"><path d="M5 13V2M1.6 5.2L5 1.6l3.4 3.6"/></svg>` : ""}</span><span class="wbp-n" data-ring="${j + 4}"><span>${e[j]}</span>${on ? F.ringSvg(j + 4) : ""}</span></button>`;
+          return `<button type="button" role="radio" aria-checked="${on}" aria-label="${e[j]}–${e[j + 1]}, ${wordAt("wb.rank", j)}" tabindex="${on || (i < 0 && j === firstOk) ? 0 : -1}" data-pick-band="${b.id}" ${b.built ? "" : `disabled title="${t("wb.soon")}"`} class="${on ? "on" : ""}"><span class="wbp-sq ${j % 2 ? "l" : "d"}">${F.rankPiece(j)}${F.rankInk(j)}${j === 1 ? `<svg class="pp" viewBox="0 0 10 14" aria-hidden="true"><path d="M5 13V2M1.6 5.2L5 1.6l3.4 3.6"/></svg>` : ""}</span><span class="wbp-n" data-ring="${j + 4}"><span>${e[j]}</span>${on ? F.ringSvg(j + 4) : ""}</span></button>`;
         }).join("")}
       </div>
       <div class="wbp-end">${opts.compact ? "" : `<p class="wbp-me" aria-live="polite">${i < 0 ? "" : `<b>${wordAt("wb.rank", i)}</b> <span class="num">${range(cur)}</span>`}</p>`}
@@ -420,7 +420,6 @@
         if (!F.store.get("wb.scale", null)) F.store.set("wb.scale", currentScale());
         F.store.set("wb.band", k);
         retune(box, k);
-        F.playRank(box.querySelector(`[data-pick-band="${k}"]`), bandNo(k));
         if (go) { fetchBand(k); return; }
         const page = root.querySelector(".wbh");
         const settled = () => {

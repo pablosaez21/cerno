@@ -1304,11 +1304,12 @@ html.mo .wbp-tcs::after, html.mo .wbp-rank:not(.still)::before { transition: tra
 :root[data-theme="dark"] .wbp .pp path { stroke: #bf2c24; }
 :root[data-theme="dark"] .tcico { --tc-g: #1b1d22; --tc-t: #f5efe3; }
 .wbp-rank .on .rkp { transform: translateY(-7%) scale(1.1); }
-.wbp-rank button:active .rkp { transform: translateY(3%) scale(1.04, .92); transition-duration: 90ms; }
-.wbp-rank .playing .rkp { z-index: 4; } /* only the piece: raising its square would hide the red marker */
-.wbp-sq .rk-pop { inset: 0 !important; width: 100% !important; height: 100% !important; z-index: 1; }
-.wbp-sq .rk-pop path { stroke-width: 4.5 !important; vector-effect: none !important; stroke-dasharray: .45 2; stroke-dashoffset: .46; animation: rkPop 460ms cubic-bezier(.2, .7, .3, 1) var(--at) both; }
-@keyframes rkPop { from { stroke-dashoffset: .46; opacity: 1; } 70% { opacity: 1; } to { stroke-dashoffset: -1; opacity: 0; } }
+/* the chosen piece is inked: the ink rises through the engraving, and drains when another is chosen */
+.wbp-rank .rkp.ink { clip-path: inset(100% -5% -5% -5%); }
+.wbp-rank .on .rkp.ink { clip-path: inset(-5%); }
+html.mo .wbp-rank .rkp { transition: transform 620ms cubic-bezier(.32, .72, 0, 1); }
+html.mo .wbp-rank .rkp.ink { transition: transform 620ms cubic-bezier(.32, .72, 0, 1), clip-path 380ms cubic-bezier(.4, 0, .2, 1); }
+html.mo .wbp-rank .on .rkp.ink { transition: transform 620ms cubic-bezier(.32, .72, 0, 1), clip-path 820ms cubic-bezier(.45, .05, .25, 1) 140ms; }
 /* leaving the cover: off until a level is chosen, then the one red thing in the box */
 .wbp-go { margin-top: 12px; min-width: 132px; }
 .btn.primary.wbp-go[disabled] { opacity: 1; background: transparent; border-color: var(--ink-3); color: var(--ink-3); transform: none; }

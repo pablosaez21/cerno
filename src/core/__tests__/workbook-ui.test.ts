@@ -534,37 +534,12 @@ describe("motion.js, the solution", () => {
   });
 });
 
-describe("wb-art.js, a level is chosen", () => {
-  const anims: { frames: { offset?: number; transform: string }[]; opts: { duration: number; id?: string } }[] = [];
-  const F: Record<string, unknown> = { motionOK: () => true, piecePath: () => "" };
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio/wb-art.js"), "utf8"), { window: { F }, F, navigator: {}, setTimeout: () => 0 });
-  const moves = F.rankMoves as { ms: number; land: number; steps: number[][] }[];
-  const piece = () => ({ animate: (frames: never, opts: never) => { anims.push({ frames, opts }); return {}; }, getAnimations: () => [] });
-  const row = Array.from({ length: 7 }, () => { const p = piece(); return { p, classList: { add() {}, remove() {} }, querySelectorAll: () => [], querySelector: (q: string) => (q === ".rkp" ? p : { insertAdjacentHTML() {}, remove() {} }), parentNode: null as unknown }; });
-  row.forEach((b) => (b.parentNode = { children: row }));
-  const play = F.playRank as (b: unknown, i: number) => void;
-  it("each of the seven pieces has its own move, in order, short, and lands before it ends", () => {
-    expect(moves).toHaveLength(7);
-    expect(new Set(moves.map((m) => JSON.stringify(m.steps))).size).toBe(7);
-    for (const m of moves) {
-      const at = m.steps.map((s) => s[0]);
-      expect(at).toEqual([...at].sort((a, b) => a - b));
-      expect(m.ms).toBeLessThan(900);
-      expect(at).toContain(m.land);
-    }
-  });
-  it("every move ends at rest, and the other six feel it", () => {
-    for (let i = 0; i < 7; i++) {
-      anims.length = 0;
-      play(row[i], i);
-      expect(anims).toHaveLength(7);
-      expect(anims[0].frames.at(-1)!.transform).toBe("translate(0%, -7%) rotate(0deg) scale(1.1, 1.1)");
-    }
-  });
-  it("without motion nothing moves", () => {
-    F.motionOK = () => false;
-    anims.length = 0;
-    play(row[0], 0);
-    expect(anims).toHaveLength(0);
+describe("wb-art.js, the piece that names a level", () => {
+  it("is laid twice, engraved and in ink, and both are the same piece", () => {
+    const F: Record<string, unknown> = { piecePath: () => "p" };
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio/wb-art.js"), "utf8"), { window: { F } });
+    const src = (h: string) => /src="p\/([wb])(\w)\.svg"/.exec(h)!.slice(1);
+    const names = Array.from({ length: 7 }, (_, i) => [src((F.rankPiece as (i: number) => string)(i)), src((F.rankInk as (i: number) => string)(i))]);
+    for (const [w, b] of names) expect([w[0], b[0], w[1]]).toEqual(["w", "b", b[1]]);
   });
 });
