@@ -52,6 +52,23 @@ async function hardwareGpu(): Promise<boolean> {
   return adapter.info?.architecture !== "swiftshader";
 }
 
+/**
+ * WebGPU alone, then WASM: given both, onnxruntime falls back by itself and says nothing, and the
+ * run would take the CPU for a GPU (full mode, several times the time it promised).
+ */
+async function start(model: Uint8Array, gpu: boolean): Promise<"webgpu" | "wasm"> {
+  if (gpu) {
+    try {
+      runner = await MaiaRunner.create(ort as never, model, ["webgpu"]);
+      return "webgpu";
+    } catch {
+      // A GPU the driver or the browser cannot use for this model.
+    }
+  }
+  runner = await MaiaRunner.create(ort as never, model, ["wasm"]);
+  return "wasm";
+}
+
 self.onmessage = async (e: MessageEvent<MaiaWorkerIn>) => {
   const msg = e.data;
   try {
@@ -60,9 +77,8 @@ self.onmessage = async (e: MessageEvent<MaiaWorkerIn>) => {
       const bytes = await download(msg.modelUrl);
       const hash = await sha256Hex(bytes);
       if (hash !== msg.sha256) throw new Error(`hash del modelo no coincide: ${hash}`);
-      const gpu = msg.preferWebGpu && (await hardwareGpu());
-      runner = await MaiaRunner.create(ort as never, bytes, gpu ? ["webgpu", "wasm"] : ["wasm"]);
-      post({ type: "ready", backend: gpu ? "webgpu" : "wasm", bytes: bytes.length });
+      const backend = await start(bytes, msg.preferWebGpu && (await hardwareGpu()));
+      post({ type: "ready", backend, bytes: bytes.length });
     } else if (msg.type === "predict") {
       if (!runner) throw new Error("Maia no está cargado");
       post({ type: "result", id: msg.id, predictions: await runner.predict(msg.queries) });

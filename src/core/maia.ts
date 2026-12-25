@@ -104,7 +104,6 @@ export interface MaiaPrediction {
   wdl: [number, number, number];
 }
 
-/** Masked softmax over legal moves, and WDL from the value head. */
 /** Legal moves of the last positions decoded: a position is queried at several Elo levels in a row. */
 const legalCache = new Map<string, { uci: string; index: number }[]>();
 function cachedLegalMoves(fen: string): { uci: string; index: number }[] {
@@ -117,6 +116,7 @@ function cachedLegalMoves(fen: string): { uci: string; index: number }[] {
   return legal;
 }
 
+/** Masked softmax over legal moves, and WDL from the value head. */
 export function decodePrediction(fen: string, logitsMove: ArrayLike<number>, logitsValue: ArrayLike<number>, moveOffset = 0, valueOffset = 0): MaiaPrediction {
   const legal = cachedLegalMoves(fen);
   let max = -Infinity;
@@ -134,11 +134,4 @@ export function decodePrediction(fen: string, logitsMove: ArrayLike<number>, log
   const ve = v.map((x) => Math.exp(x - vm));
   const vs = ve[0] + ve[1] + ve[2];
   return { policy, wdl: [ve[0] / vs, ve[1] / vs, ve[2] / vs] };
-}
-
-/** Moves sorted by probability, most likely first. */
-export function rankedMoves(p: MaiaPrediction): { uci: string; p: number }[] {
-  return Object.entries(p.policy)
-    .map(([uci, prob]) => ({ uci, p: prob }))
-    .sort((a, b) => b.p - a.p);
 }

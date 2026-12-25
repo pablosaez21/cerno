@@ -3,26 +3,47 @@
 // that the order changes and the result does not. Only the browser adapters are replaced: the
 // engine transport (Node instead of a Web Worker), the IndexedDB cache (none) and the Maia worker
 // (a fixed policy, so only the order can differ).
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nodeTransport } from "../../../scripts/node-engine";
 import { maiaLegalMoves, type MaiaPrediction } from "@/core/maia";
 
 const events: string[] = [];
+/** What the fake browser is like in each test. */
+const fake: { backend: "webgpu" | "wasm"; failAt?: number; peers?: Map<string, unknown> } = { backend: "webgpu" };
+beforeEach(() => {
+  events.length = 0;
+  Object.assign(fake, { backend: "webgpu", failAt: undefined, peers: undefined });
+});
 
 vi.mock("@/core/browser", () => ({
   workerTransport: () => nodeTransport(),
-  IdbCache: { open: async () => undefined },
+  // Only the peer decisions are kept, when a test asks for a cache.
+  IdbCache: {
+    open: async () =>
+      fake.peers && {
+        getEval: async () => undefined,
+        setEval: async () => {},
+        getGame: async () => undefined,
+        setGame: async () => {},
+        getPeers: async (k: string) => fake.peers!.get(k),
+        setPeers: async (k: string, v: unknown) => void fake.peers!.set(k, v),
+        flush: async () => {},
+        close: async () => {},
+      },
+  },
 }));
 
 vi.mock("@/core/maia-browser", () => {
   class MaiaClient {
-    readonly backend = "webgpu";
+    readonly backend = fake.backend;
+    private calls = 0;
     static async load() {
       events.push("maia-load");
       return new MaiaClient();
     }
     async predict(qs: { fens: string[] }[]): Promise<MaiaPrediction[]> {
       events.push("maia-predict");
+      if (++this.calls === fake.failAt) throw new Error("device lost");
       return qs.map((q) => {
         const legal = maiaLegalMoves(q.fens[q.fens.length - 1]).slice(0, 3);
         return { policy: Object.fromEntries(legal.map((m, i) => [m.uci, [0.6, 0.3, 0.1][i] ?? 0])), wdl: [0.3, 0.1, 0.6] };
@@ -37,6 +58,7 @@ vi.mock("@/core/maia-browser", () => {
 
 const { runAnalysis } = await import("../run");
 const { buildReport } = await import("@/core/report");
+const { classifyGame } = await import("@/core/classify");
 const { DEFAULT_SETTINGS } = await import("@/core/analyze");
 
 const pgn = (white: string, black: string, result: string, date: string, moves: string) =>
@@ -51,7 +73,7 @@ async function run(maiaAfterStockfish: boolean) {
   const res = await runAnalysis(
     { source: { kind: "pgn", text: PGN, player: "p" }, max: 10, timeClasses: ["blitz"], workers: 2, maiaAfterStockfish },
     (p) => {
-      if (p.phase === "pass2" && p.done === p.total) events.push("pass2-done");
+      if (p.phase === "pass2" && p.complete) events.push("pass2-done");
     },
   );
   return { res, order: [...events] };
@@ -80,4 +102,39 @@ describe("Maia after Stockfish (phones)", () => {
     expect(res.peers).toBeUndefined();
     expect(res.analyzed.length).toBe(2);
   }, 120_000);
+});
+
+const input = (player: string) => ({ source: { kind: "pgn" as const, text: PGN, player }, max: 10, timeClasses: ["blitz" as const], workers: 2 });
+
+describe("peer comparison", () => {
+  it("compares only the player's judged moves without WebGPU", async () => {
+    fake.backend = "wasm";
+    const res = await runAnalysis(input("p"), () => {});
+    const judged = res.analyzed.flatMap((g) => classifyGame(g).moves.filter((m) => m.judgement).map((m) => `${g.game.id}#${m.ply}`));
+    expect(res.peers!.mode).toBe("reduced");
+    expect(judged.length).toBeGreaterThan(0);
+    expect(res.peers!.decisions.map((d) => `${d.gameId}#${d.ply}`)).toEqual(judged);
+    expect(res.peers!.decisions.every((d) => d.mover === "player")).toBe(true);
+  }, 60_000);
+
+  it("reports from Stockfish alone when Maia breaks half way", async () => {
+    fake.failAt = 1;
+    const res = await runAnalysis(input("p"), () => {});
+    expect(res.peers).toBeUndefined();
+    expect(res.analyzed).toHaveLength(2);
+    expect(res.timings.maia).toEqual({ error: "device lost" });
+  }, 60_000);
+
+  it("reuses stored decisions, with the sides of whoever is being analysed", async () => {
+    fake.peers = new Map();
+    const first = await runAnalysis(input("p"), () => {});
+    expect(fake.peers.size).toBe(2);
+    events.length = 0;
+    const again = await runAnalysis(input("p"), () => {});
+    expect(events).not.toContain("maia-predict");
+    expect(again.peers).toEqual(first.peers);
+    const rival = await runAnalysis(input("b"), () => {});
+    const swap = { player: "opponent", opponent: "player" } as const;
+    expect(rival.peers!.decisions).toEqual(first.peers!.decisions.map((d) => ({ ...d, mover: swap[d.mover] })));
+  }, 60_000);
 });

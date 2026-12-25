@@ -15,7 +15,8 @@ const eslintConfig = defineConfig([
     "playwright-report/**",
     "test-results/**",
     "next-env.d.ts",
-    // Stockfish build copied from node_modules at build time.
+    // Stockfish builds, and where they are copied at build time.
+    "engine/**",
     "public/engine/**",
     // The Folio interface: plain browser scripts from the design prototype, loaded by src/folio/host.ts.
     "public/folio/**",

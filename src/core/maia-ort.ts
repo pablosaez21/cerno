@@ -11,6 +11,9 @@ export interface MaiaQuery {
 }
 
 export class MaiaRunner {
+  /** The batch in progress. A session takes one at a time: a second run() started meanwhile can throw. */
+  private last: Promise<unknown> = Promise.resolve();
+
   private constructor(
     private readonly ort: typeof Ort,
     private readonly session: Ort.InferenceSession,
@@ -22,11 +25,24 @@ export class MaiaRunner {
     return new MaiaRunner(ort, session);
   }
 
-  async predict(queries: MaiaQuery[]): Promise<MaiaPrediction[]> {
+  /** Callers may overlap: batches run one by one, in the order they were asked. */
+  predict(queries: MaiaQuery[]): Promise<MaiaPrediction[]> {
+    const mine = this.last.then(() => this.run(queries));
+    // A batch that fails rejects for its caller, not for the next ones.
+    this.last = mine.catch(() => undefined);
+    return mine;
+  }
+
+  private async run(queries: MaiaQuery[]): Promise<MaiaPrediction[]> {
     const B = queries.length;
     if (!B) return [];
     const tokens = new Float32Array(B * 64 * MAIA_TOKEN_DIM);
-    queries.forEach((q, i) => encodePosition(q.fens, tokens, i * 64 * MAIA_TOKEN_DIM));
+    const size = 64 * MAIA_TOKEN_DIM;
+    queries.forEach((q, i) => {
+      // The same position at several Elo levels comes in a row: its tokens are the same.
+      if (i && q.fens === queries[i - 1].fens) tokens.copyWithin(i * size, (i - 1) * size, i * size);
+      else encodePosition(q.fens, tokens, i * size);
+    });
     const { Tensor } = this.ort;
     const out = await this.session.run({
       tokens: new Tensor("float32", tokens, [B, 64, MAIA_TOKEN_DIM]),

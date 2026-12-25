@@ -1,13 +1,20 @@
-// Copies the Stockfish WASM build (lite, single-threaded) from node_modules to
-// public/engine so the browser can load it as a Web Worker. GPLv3: the license
-// text travels with the engine.
+// Copies the Stockfish WASM builds (lite net, single-threaded) to public/engine, where the browser
+// loads them as Web Workers: the npm package's, and ours with relaxed SIMD (engine/README.md).
+// GPLv3: the license, and the changes of our build, travel with the engine.
 import fs from "node:fs";
 import path from "node:path";
 
-const src = path.resolve("node_modules/stockfish");
 const dest = path.resolve("public/engine");
 fs.mkdirSync(dest, { recursive: true });
-for (const file of ["bin/stockfish-19-lite-single.js", "bin/stockfish-19-lite-single.wasm", "Copying.txt"]) {
-  fs.copyFileSync(path.join(src, file), path.join(dest, path.basename(file)));
+for (const file of [
+  "node_modules/stockfish/bin/stockfish-19-lite-single.js",
+  "node_modules/stockfish/bin/stockfish-19-lite-single.wasm",
+  "node_modules/stockfish/Copying.txt",
+  "engine/stockfish-19-lite-relaxed.js",
+  "engine/stockfish-19-lite-relaxed.wasm",
+  "engine/cerno.patch",
+  "engine/README.md",
+]) {
+  fs.copyFileSync(path.resolve(file), path.join(dest, path.basename(file)));
 }
 console.log("engine copied to public/engine");

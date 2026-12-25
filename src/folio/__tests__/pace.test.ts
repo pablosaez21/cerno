@@ -6,8 +6,8 @@ describe("time estimate per load mode", () => {
     expect(DEFAULT_LOAD).toBe("soft");
   });
 
-  it("reproduces the reference run: 100 games at 9 × 680 k nodes/s take about 264 s", () => {
-    expect(estimateSecs(100, 9 * 680_000)).toBeCloseTo(264, -1);
+  it("reproduces the reference run: 100 games at 4.01 M nodes/s take about 357 s", () => {
+    expect(estimateSecs(100, 4_010_000)).toBeCloseTo(357, -1);
   });
 
   it("picks the default worker count from the calibration ramp, not from a partial one", () => {
@@ -53,8 +53,15 @@ describe("time estimate per load mode", () => {
     expect(learn(pace, 10, { workers: 5, nodes: 50_000_000, stockfishMs: 10_000, freshGames: 3 })).toBe(pace);
   });
 
-  it("adds Maia on the processor when there is no WebGPU", () => {
-    expect(estimateSecs(25, 9 * 680_000, NODES_PER_GAME, true, 9) - estimateSecs(25, 9 * 680_000)).toBeCloseTo(25 * 4.2, 6);
+  it("without WebGPU, reproduces the reference run: 30 games with 9 workers take about 100 s", () => {
+    expect(estimateSecs(30, 4_240_000, undefined, true, 9)).toBeCloseTo(99.5, -1);
+  });
+
+  it("without WebGPU, adds the ladder on the processor up to its cap, slower on a slower device", () => {
+    const ladder = (games: number, perWorker: number) => estimateSecs(games, 9 * perWorker, NODES_PER_GAME, true, 9) - estimateSecs(games, 9 * perWorker, NODES_PER_GAME);
+    expect(ladder(30, 470_000)).toBeCloseTo(27, 6);
+    expect(ladder(100, 470_000)).toBeCloseTo(43, 6);
+    expect(ladder(30, 235_000)).toBeCloseTo(54, 6);
   });
 
   it("rounds like an estimate", () => {
