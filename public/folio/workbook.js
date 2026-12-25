@@ -120,23 +120,6 @@
     "wb.goal": (p) => `${p.fast} within ${p.secs} s. Goal: ${p.need}.`, "wb.goalMet": (p) => `Goal reached: ${p.fast} within ${p.secs} s.`,
     "wb.doneNext": "Next series",
     "wb.doneBack": "Back to the workbook",
-    "wb.notesBody": [
-      "Every answer was checked with Stockfish before it got here. If more than one move works, all of them count, and the solution says how many.",
-      "The explanations were written by an AI from the engine’s lines, and every move and square they name was checked on the board. Their reasoning can still be wrong: if something does not add up, trust the board.",
-      "The difficulty is a hypothesis, not a measurement of you: we keep positions that Maia-3 (a model of Lichess blitz players at a given rating) expects a player of this band to solve between 30% and 92% of the time.",
-      "Bands are Chess.com rapid ratings. To find games and puzzles of a similar level on Lichess we convert with ChessGoals’ table; it is an approximation.",
-      "Below 1200 each series has a goal: 85% of its positions right within 15 seconds. It is a coach’s rule of thumb, not a proven one.",
-      "These exercises do not promise rating points. They train what tends to cost games at this level.",
-    ],
-    "wb.notesSrc": "Sources and filters",
-    "wb.k": { puzzles: "Puzzles", games: "Games", tablebase: "Tablebase", engine: "Engine", maia: "Difficulty model", gamesWindowLichessRapid: "Games from (Lichess rapid)", puzzleWindow: "Puzzles rated (Lichess)", puzzleQuality: "Puzzle quality",
-      acceptTolerance: "Right move: loses at most", fineThreshold: "Also right, with a note: loses less than", lossThreshold: "Loses the game: loses at least", bestWinWindow: "Winning chance with the best move", fineShareMax: "Right moves at most", holdRuleScope: "These three rules apply to",
-      maiaWindow: "Expected to solve it (Maia-3)", maiaTarget: "From easy to hard", quotas: "Variety", endgameDecisions: "Decisions per endgame", endgameAccept: "Endgame answers", endgameTechnique: "Endgames", strategyGap: "Strategy options", eloConversion: "Rating conversion", deepNodes: "Positions searched per check", verifyReplaced: "Replaced after the second check" },
-    "wb.points": "{v} points of winning chance",
-    "wb.notesBuilt": "Built",
-    "wb.notesOmitted": "Left out",
-    "wb.notesCounts": "Positions",
-    "wb.notes": "About these exercises",
     "wb.empty": "This band is not ready yet.",
     "wb.loading": "Opening the workbook…",
     "wb.loadErr": "The workbook could not be loaded.",
@@ -260,23 +243,6 @@
     "wb.goal": (p) => `${p.fast} en ${p.secs} s o menos. Objetivo: ${p.need}.`, "wb.goalMet": (p) => `Objetivo cumplido: ${p.fast} en ${p.secs} s o menos.`,
     "wb.doneNext": "Serie siguiente",
     "wb.doneBack": "Volver al cuaderno",
-    "wb.notesBody": [
-      "Cada respuesta se ha comprobado con Stockfish antes de llegar aquí. Si vale más de una jugada, valen todas, y la solución dice cuántas.",
-      "Las explicaciones las ha escrito una IA a partir de las líneas del motor, y cada jugada y casilla que nombran se ha comprobado en el tablero. El razonamiento puede fallar: si algo no te cuadra, fíate del tablero.",
-      "La dificultad es una hipótesis, no una medida tuya: nos quedamos con posiciones que Maia-3 (un modelo de jugadores de blitz de Lichess de un Elo dado) espera que un jugador de este tramo resuelva entre el 30 % y el 92 % de las veces.",
-      "Los tramos son Elo rapid de Chess.com. Para buscar partidas y puzzles de nivel parecido en Lichess convertimos con la tabla de ChessGoals; es una aproximación.",
-      "Por debajo de 1200 cada serie tiene un objetivo: el 85 % de las posiciones bien en 15 segundos o menos. Es una regla de entrenador, no algo probado.",
-      "Estos ejercicios no prometen puntos de Elo. Entrenan lo que suele costar partidas a este nivel.",
-    ],
-    "wb.notesSrc": "Fuentes y filtros",
-    "wb.k": { puzzles: "Puzzles", games: "Partidas", tablebase: "Tablebase", engine: "Motor", maia: "Modelo de dificultad", gamesWindowLichessRapid: "Partidas de (rapid de Lichess)", puzzleWindow: "Puzzles de (escala de Lichess)", puzzleQuality: "Calidad de los puzzles",
-      acceptTolerance: "Acierto: pierde como mucho", fineThreshold: "También vale, con nota: pierde menos de", lossThreshold: "Pierde: cuesta al menos", bestWinWindow: "Probabilidad de ganar con la mejor", fineShareMax: "Jugadas que valen, como mucho", holdRuleScope: "Dónde se aplican estas tres reglas",
-      maiaWindow: "Se espera que la resuelva (Maia-3)", maiaTarget: "De fácil a difícil", quotas: "Variedad", endgameDecisions: "Decisiones por final", endgameAccept: "Respuestas en finales", endgameTechnique: "Finales", strategyGap: "Opciones de estrategia", eloConversion: "Conversión de Elo", deepNodes: "Posiciones que mira el motor en cada comprobación", verifyReplaced: "Cambiadas tras la segunda comprobación" },
-    "wb.points": "{v} puntos de probabilidad de ganar",
-    "wb.notesBuilt": "Construido",
-    "wb.notesOmitted": "Fuera",
-    "wb.notesCounts": "Posiciones",
-    "wb.notes": "Sobre estos ejercicios",
     "wb.empty": "Este tramo aún no está listo.",
     "wb.loading": "Abriendo el cuaderno…",
     "wb.loadErr": "No se ha podido cargar el cuaderno.",
@@ -546,7 +512,6 @@
       ${mine ? review : ""}
       <ol class="wb-cats">${cats.map(row).join("")}</ol>
       ${P ? skipBlock(P, picks) : ""}
-      <a class="more" href="#/workbook/notes">${t("wb.notes")}</a>
     </div>`;
     const wire = (root) => {
       // the pieces of the next position, afloat; the printed diagram stays where there is no WebGL
@@ -658,62 +623,6 @@
     const area = OWN[c], list = M.exSets[area] || [];
     return list.length ? `<a class="more small wb-own" href="#/exercises/${area}/1">${t("wb.ownEx", { n: list.length })}</a>` : "";
   }
-
-  /* ---------- notes table: the file's keys and values in the reader's language (values are data: only their wording changes) ---------- */
-  const keyName = (k) => (I[F.state.lang]["wb.k"] || {})[k] || I.en["wb.k"][k] || k;
-  const VALUE_ES = [
-    ["plays>=", "veces jugado≥"], ["popularity>=", "popularidad≥"], ["minus gr-g flagged", "sin los marcados por gr-g"],
-    ["main motif <=", "un mismo motivo ≤"], ["(attack)", "(ataque)"], ["each colour <=", "cada color ≤"], ["one position per game", "una posición por partida"], ["each puzzle in the band nearest its rating", "cada puzzle en el tramo más cercano a su dificultad"],
-    ["up to ", "hasta "], ["no accepted move takes a loose piece", "ninguna respuesta come una pieza suelta"], [/at most (\d+) moves and (\d+)% of the legal moves keep the verdict/, "mantienen el veredicto $1 jugadas y el $2 % de las legales, como mucho"],
-    [/(\d+)% of the legal moves/, "$1 % de las legales"],
-    [/alternatives (\d+)-(\d+) worse; answer not a capture, check or forced retreat; nothing lost by passing/, "las otras, de $1 a $2 puntos peores; la buena no es captura, jaque ni retirada forzada; pasar no pierde nada"],
-    [/bestWinWindow and fineThreshold: .*/, "defensa, apertura segura y sin pista; el tope de jugadas que valen no cuenta donde no hay nada que encontrar"],
-    ["choice ", "opciones "], [/Chess\.com rapid below (\d+) has no data.*/, "por debajo de $1 en rapid de Chess.com la tabla de ChessGoals no tiene datos: la escala de Lichess está extrapolada"],
-    [/ native, (\d+) nodes \(other moves (\d+)\); answers re-checked with the repo's (Stockfish \d+ WASM) \(verify\.ts\); verify\.ts: (\d+)\/(\d+) agree at (\d+) nodes/, " nativo, $1 nodos (las demás jugadas, $2). Segunda comprobación con el motor de la app ($3, $6 nodos): $4 de $5 coinciden"],
-    [" at Lichess ", " a nivel Lichess "], ["7 pieces", "7 piezas"], [/(\d)%/g, "$1 %"], [/only (\d+) positions passed \(minimum (\d+)\)/, "solo pasaron $1 posiciones (mínimo $2)"],
-  ];
-  const VALUE_EN = [
-    [/bestWinWindow and fineThreshold: .*/, "defence, safe opening and no clue; the cap on right moves does not count where there is nothing to find"],
-    [/ native, (\d+) nodes \(other moves (\d+)\); answers re-checked with the repo's (Stockfish \d+ WASM) \(verify\.ts\); verify\.ts: (\d+)\/(\d+) agree at (\d+) nodes/, " native, $1 nodes (other moves, $2). Second check with the app’s engine ($3, $6 nodes): $4 of $5 agree"],
-  ];
-  function keyValue(k, v) {
-    if (["acceptTolerance", "fineThreshold", "lossThreshold"].includes(k)) return t("wb.points", { v });
-    if (k === "bestWinWindow") return String(v).replace("-", "–") + (es() ? " %" : "%");
-    if (k === "maiaWindow") return String(v).split("-").map((x) => Math.round(+x * 100)).join("–") + (es() ? " %" : "%");
-    if (k === "puzzles" || k === "games") return es() ? String(v).replace("(first ", "(primeros ").replace("strategy, first ", "estrategia, primeros ") : String(v); // file names and dates stay as they are
-    if (k === "maiaTarget") v = String(v).replace(/\d+(\.\d+)/g, (x) => Math.round(+x * 100) + "%");
-    const big = (x) => x.replace(/\b\d{5,}\b/g, (n) => (+n).toLocaleString(F.state.lang));
-    let x = String(v);
-    for (const [a, b] of es() ? VALUE_ES : VALUE_EN) x = x.replace(a, b);
-    return big(x).replace(/<=/g, "≤").replace(/>=/g, "≥").replace(/->/g, " → ").replace(/(\d)-(\d)(?!\d*-)/g, "$1–$2");
-  }
-
-  /* ---------- notes: where the positions come from (short; the method lives in REPORT.md) ---------- */
-  F.route(/^\/workbook\/notes$/, () => {
-    const ix = state(null);
-    if (ix !== "ready") return statePage(ix, null);
-    const nb = currentBand() || PREVIEW; // the band the front page is showing
-    const st = state(nb);
-    if (st !== "ready") return statePage(st, nb);
-    const file = WB.bands[nb];
-    const body = I[F.state.lang]["wb.notesBody"] || I.en["wb.notesBody"];
-    const src = file.sources || {}, f = file.filters || {};
-    const row = (k, v) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`;
-    const counts = Object.entries(file.categories).map(([c, xs]) => `${t("wb.cat." + c)} ${xs.length}`).join(" · ");
-    const omitted = Object.entries(file.omitted || {}).map(([c, why]) => `${t("wb.cat." + c)}: ${keyValue(c, why)}`).join(" · ");
-    const html = `${topbar()}<div class="page wb"><h1 class="title">${t("wb.notes")}</h1>
-      <div class="prose wb-notes">${body.map((x) => `<p>${x}</p>`).join("")}</div>
-      <p class="kicker wb-notes-h">${t("wb.notesSrc")}</p>
-      <table class="wb-src small"><tbody>
-        ${row(t("wb.notesCounts"), counts)}
-        ${omitted ? row(t("wb.notesOmitted"), omitted) : ""}
-        ${Object.entries(f).filter(([k]) => k !== "strategyGap" || file.categories.strategy).map(([k, v]) => row(keyName(k), keyValue(k, v))).join("")}
-        ${Object.entries(src).map(([k, v]) => row(keyName(k), keyValue(k, v))).join("")}
-        ${row(t("wb.notesBuilt"), file.built)}
-      </tbody></table>
-      <a class="more" href="#/workbook">${t("wb.back")}</a></div>`;
-    return meta({ html, title: t("wb.notes") });
-  });
 
   /* ---------- the trainer ---------- */
   const CATS = "(attack|defense|endgame|mixed|strategy|opening)";

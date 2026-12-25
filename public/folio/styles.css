@@ -1217,7 +1217,6 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .dots a.missed { border-color: var(--red); color: var(--red); background: color-mix(in oklch, var(--red) 9%, transparent); }
 .dots a.missed::after { content: ""; position: absolute; left: 3px; right: 3px; top: 50%; height: 1.5px; background: var(--red); transform: rotate(-38deg); }
 .wb .more { margin-top: 26px; display: inline-block; }
-.wb-notes p + p { margin-top: 12px; }
 .wb-crumb { color: inherit; text-decoration: none; }
 .wb-crumb:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .wb-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; max-width: 420px; }
@@ -1231,15 +1230,10 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 /* a series of ten fits one row on a phone: the squares share the width */
 .wb .dots.grid, .wb-tr .dots.grid { grid-template-columns: repeat(var(--cols, 5), minmax(0, 44px)); }
 .wb .dots.grid a, .wb-tr .dots.grid a { width: auto; }
-.wb-notes-h { margin-top: 30px; }
-.wb-src { width: 100%; border-collapse: collapse; margin-top: 10px; }
-.wb-src th, .wb-src td { text-align: left; vertical-align: top; padding: 7px 0; border-top: 1px solid var(--rule); font-weight: 400; overflow-wrap: anywhere; }
-.wb-src th { color: var(--ink-3); width: 34%; padding-right: 14px; }
 .wb-how { margin: 4px 0 0; font-size: 14px; color: var(--ink-3); }
 .wb-how summary { cursor: pointer; list-style: none; display: inline; text-decoration: underline dotted; text-underline-offset: 3px; }
 .wb-how summary::-webkit-details-marker { display: none; }
 .wb-how p { margin: 6px 0 0; color: var(--ink-2); line-height: 1.45; max-width: 60ch; }
-.wb-notes { margin-top: 18px; }
 .wb-review { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 26px; padding: 12px 14px; border: 1px solid var(--ink); }
 .wb-review p { margin: 0; }
 .wb-side .back-sol { margin-top: 18px; }
