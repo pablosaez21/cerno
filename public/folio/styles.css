@@ -136,7 +136,7 @@ html.mo .doors button::after { transition: transform var(--dur-slow) var(--ease-
 
 .dock {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   height: calc(var(--dock-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
   background: var(--paper); border-top: 1px solid var(--rule);
 }
@@ -146,7 +146,7 @@ html.mo .doors button::after { transition: transform var(--dur-slow) var(--ease-
 .dock a[aria-current="page"] { color: var(--ink); }
 .dock a[aria-current="page"] .dk-ic { color: var(--ink); }
 /* one red indicator for the dock; it slides between items (core.js keeps its previous position) */
-.dock .dk-ind { position: absolute; top: -1px; left: 0; width: 20%; height: 2px; transform: translateX(calc(var(--i, 0) * 100%)); pointer-events: none; }
+.dock .dk-ind { position: absolute; top: -1px; left: 0; width: 25%; height: 2px; transform: translateX(calc(var(--i, 0) * 100%)); pointer-events: none; }
 .dock .dk-ind::before { content: ""; position: absolute; inset: 0 28%; background: var(--red); }
 .dock .fg { width: 20px; height: 20px; }
 body.no-dock .dock { display: none; }
@@ -1245,7 +1245,6 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wb-from, .wb-skip { margin: 16px 0 0; }
 .wb-skip { margin-top: 18px; }
 .wb-skip ul { margin: 6px 0 0; padding-left: 1.1em; display: grid; gap: 4px; max-width: 60ch; }
-.wb-own { display: inline-block; margin-top: 6px; }
 /* recommended category: a red-pencil mark on the heading, one line of evidence under it */
 .wb-rec { margin: 2px 0 4px; color: var(--ink-2); }
 .wb-rec .wb-basis { font-style: italic; color: var(--red); }
@@ -1371,7 +1370,6 @@ html.mo .wbh.wait :is(.wb-cats, .wbh-cap) { transition-delay: 220ms; }
 .wb-s .dots a.solved { background-color: var(--ink); }
 .wb-seal { display: grid; place-items: center; width: 30px; height: 28px; color: var(--red); font: 600 15px/1 var(--serif); font-variant-numeric: lining-nums; text-decoration: none; }
 .wb-cat-f { margin-top: 14px; display: flex; align-items: center; gap: 14px; }
-.wb-here { display: inline-block; font-style: italic; font-size: 17px; letter-spacing: 0; color: var(--red); border-bottom: 1.5px solid var(--red); line-height: 1.1; white-space: nowrap; transform: rotate(-2deg); margin-left: 6px; vertical-align: .18em; }
 
 /* the category whose turn it is: same paper, larger print, and the list's only red button */
 .wb-cat.up { grid-template-columns: 148px minmax(0, 1fr); }
@@ -1386,6 +1384,16 @@ html.mo .wbh.wait :is(.wb-cats, .wbh-cap) { transition-delay: 220ms; }
 .wb-study-n a { text-decoration: none; }
 .wb-study .dots { grid-template-columns: repeat(6, 24px); }
 .wb-study .btn { justify-self: start; }
+/* the study's exercises: the workbook's for each recommendation, then the player's own */
+.ex-sec { font: 400 32px/1.12 var(--serif); letter-spacing: -.015em; }
+.wb-recs .wb-study { margin-top: 0; border-top-width: 0; }
+.wb-recs .wb-study:first-of-type { margin-top: 18px; border-top-width: 1px; }
+.wb-recs > p { margin-top: 8px; }
+.wb-recs .more { margin-top: 10px; }
+.wb-recs .wb-study-n { margin-bottom: 4px; }
+.wb-recs .wb-s { margin-top: 10px; }
+.wb-tostudy { font: 500 14px var(--sans); color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 4px; }
+.wb-top .wb-tostudy { margin-right: 14px; }
 @media (min-width: 700px) { .wb-study { grid-template-columns: 132px minmax(0, 1fr) auto; } }
 
 /* vignettes: a corner of a board, one red pencil stroke */
@@ -1443,6 +1451,7 @@ html.mo .wb-sheet-g .fresh .m { animation: shWrite 460ms var(--ease-draw) both; 
 .wb-rank .no .wbp-sq { background-color: color-mix(in oklch, var(--red) 24%, var(--vg-l)); }
 .wb-rank .no .wbp-n { color: var(--red); }
 .wb-rank .no .rkp { transform: translateY(5%) rotate(90deg); }
+.wb-rank.six { grid-template-columns: repeat(6, 1fr); max-width: 606px; }
 .wb-goal { margin-top: 22px; }
 .wb-res .btnrow { margin-top: 28px; }
 :root[data-theme="dark"] .wb-rank .no .wbp-sq { background-color: oklch(0.74 0.12 28); }
@@ -1481,12 +1490,12 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
   .wb-cat-n { font-size: 36px; }
   .wb-one { font-size: 18.5px; }
   .wb-cat-p { grid-column: auto; }
-  .wb-here { font-size: 19px; }
   .wb-sheet { display: block; margin-bottom: 26px; box-shadow: 0 0 0 1px var(--ink); }
   .wb-tr.has-sheet .dots.grid { display: none; }
   .page.wb-res { max-width: 1010px; padding-top: 44px; }
   .wb-score { font-size: 168px; }
-  .wb-rank { grid-template-columns: repeat(10, 1fr); margin-top: 40px; }
+  .wb-rank { margin-top: 40px; }
+  .wb-rank:not(.six) { grid-template-columns: repeat(10, 1fr); }
 }
 @media (max-width: 380px) { .wbp-n { font-size: 13.5px; } }
 /* on a phone the exercises come before the empty grid */
@@ -1538,7 +1547,6 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
   .wbh-tag svg { display: none; }
   .wbh-sc.on { margin: 0 -10px 0 0; }
   .wbh { --wb-rest: 458px; }
-  body:not(.no-dock) .wbh { --wb-rest: 518px; }
   .wbh-cap { margin-top: 8px; }
   /* an exercise: board, answer and buttons without scrolling */
   .wb-crumb-b { display: none; }
@@ -1551,14 +1559,6 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
 /* with a study open the bar below takes 60px more: the button must not end up under it */
 @media (max-width: 699px) {
   body:not(.no-dock) :is(.ex-board, .wb-tr .ex-board) .dia { max-width: min(100%, max(250px, calc(100svh - 352px))); }
-}
-@media (max-width: 699px) and (max-height: 720px) {
-  body:not(.no-dock) .wbh .title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* the running head already says it */
-  body:not(.no-dock) .wbh .wbp { margin-top: 6px; }
-  body:not(.no-dock) .wbh-top { gap: 4px; }
-  body:not(.no-dock) .wbh-l > .wb-how { margin-top: 10px; }
-  body:not(.no-dock) .wbh-sc canvas { height: 190px; }
-  body:not(.no-dock) .wbh-cap { margin-top: 4px; }
 }
 @media (min-width: 1000px) and (max-width: 1120px) { .wbp-end { gap: 0 8px; } .wbp-me { font-size: 15px; } .wbp-me b { font-size: 19px; margin-right: 3px; } .wbp-ref { font-size: 13px; } }
 @media (max-width: 380px) { .wbp-me { font-size: 15px; } .wbp-me b { font-size: 18px; margin-right: 3px; } .wbp-l { font-size: 15px; } .wbp-src { gap: 0 6px; } .wbp-s { font-size: 18.5px; } .wbp-s > span { padding: 7px 8px; } }

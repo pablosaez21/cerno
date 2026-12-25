@@ -17,7 +17,6 @@
     endgames: `<rect x="3.5" y="3.5" width="17" height="17" ${ink}/><circle cx="8" cy="16" r="1.6" fill="currentColor"/><circle class="rf" cx="16" cy="8" r="2.1"/>`,
     clock: `<path d="M6 3.5h12M6 20.5h12M7.2 3.5c0 5 9.6 5 9.6 8.5s-9.6 3.5-9.6 8.5M16.8 3.5c0 5-9.6 5-9.6 8.5s9.6 3.5 9.6 8.5" ${ink}/><circle class="rf" cx="12" cy="13.8" r=".9"/><circle class="rf" cx="12" cy="16.4" r=".9"/><path d="M9 19.3h6" ${red}/>`,
     exercises: `${mesh}<path d="M17.2 11C16.2 6.8 7.8 6.2 6.8 12S16.2 17.8 17.8 11.4" ${red}/>`,
-    workbook: `<path d="M5.5 3.5h12a1 1 0 0 1 1 1v16h-12a1 1 0 0 1-1-1z" ${ink}/><path class="m" d="M8.4 8h7.2M8.4 11.5h7.2M8.4 15h3.6"/><path d="M12.9 16l1.8 1.8 3.4-4" ${red}/>`,
     games: `<rect x="3.5" y="3.5" width="17" height="17" ${ink}/><path class="m" d="${fine}"/><rect class="rf" x="13.7" y="10.3" width="3.4" height="3.4"/>`,
     method: `<path d="M3.5 12h17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 1.6" stroke-linecap="round"/><circle cx="6.5" cy="7" r="1.2" fill="currentColor"/><circle cx="11" cy="5" r="1.2" fill="currentColor"/><circle cx="15" cy="8" r="1.2" fill="currentColor"/><circle cx="18" cy="5.5" r="1.2" fill="currentColor"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle class="rf" cx="13.5" cy="17.5" r="1.8"/>`,
     level: `<rect x="3.5" y="3.5" width="7.5" height="17" ${ink}/><rect x="13" y="3.5" width="7.5" height="17" ${red}/><path d="M5.5 14h3.5" ${ink}/><path d="M15 10h3.5" ${red}/>`,

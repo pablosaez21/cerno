@@ -17,17 +17,19 @@
       if (!list || !list.length) return "";
       const done = list.filter((p) => status(p)).length;
       const solved = list.filter((p) => status(p) === "solved").length;
-      return `<div class="row"><div class="v"><a href="${href}" style="text-decoration:none;color:inherit;display:block"><h2 class="h2">${title}</h2></a>
+      return `<div class="row"><div class="v"><a href="${href}" style="text-decoration:none;color:inherit;display:block"><h3 class="h2">${title}</h3></a>
         <p class="small muted" style="margin-top:4px">${done ? `${solved} ${t("ex.status.solved")}, ${done - solved} ${t("ex.status.revealed")}` : `${list.length} ${es() ? "por hacer" : "to do"}`}</p>
         <div class="dots grid" style="--cols:${Math.ceil(Math.sqrt(list.length))}">${list.map((p, i) => `<a href="${href.replace(/\/1$/, "/" + (i + 1))}" class="${status(p) || ""}" aria-label="${p.no}">${i + 1}</a>`).join("")}</div>
         <a class="more" href="${href}">${done && done < list.length ? (es() ? "Seguir" : "Continue") : t("ch.allEx")}</a></div>
         <div class="r nostick desk-only"><div style="max-width:220px">${F.diagram({ p: list[0], size: "small", caption: false, number: false, mode: "fen" })}</div></div></div>`;
     };
     const recLabel = (f) => (f && window.FOLIO_I18N.recTitle[F.state.lang][f.key]) || (f ? F.findingTitle(f) : "");
-    const html = `<div class="spread"><div class="row"><div class="v"><h1 class="title">${t("ts.stage.exercises")}</h1>
-      <a class="more" href="#/workbook">${t("wb.toWorkbook")}</a></div><div class="r"></div></div>
-      ${M.chapters.map((c) => setRow(`<span class="secno">${c.no}</span>${F.catName(c.area)}: <em>${t("toc.exercises", { a: c.no + ".1", b: c.no + "." + (M.exSets[c.area] || []).length })}</em>`, `#/exercises/${c.area}/1`, M.exSets[c.area])).join("")}
-      ${D.recommendations.map((r) => setRow(`<span class="secno">${["i", "ii", "iii"][r.rank - 1]}.</span>${recLabel(M.findingById[r.findingId])}`, `#/train/${r.rank}/1`, M.recSets[r.rank - 1])).join("")}
+    // two kinds, each under its own heading: what the workbook has for the study's recommendations, and the player's own mistakes
+    const own = `${M.chapters.map((c) => setRow(`<span class="secno">${c.no}</span>${F.catName(c.area)}: <em>${t("toc.exercises", { a: c.no + ".1", b: c.no + "." + (M.exSets[c.area] || []).length })}</em>`, `#/exercises/${c.area}/1`, M.exSets[c.area])).join("")}
+      ${D.recommendations.map((r) => setRow(`<span class="secno">${["i", "ii", "iii"][r.rank - 1]}.</span>${recLabel(M.findingById[r.findingId])}`, `#/train/${r.rank}/1`, M.recSets[r.rank - 1])).join("")}`;
+    const html = `<div class="spread"><div class="row"><div class="v"><h1 class="title">${t("nav.exercises")}</h1></div><div class="r"></div></div>
+      ${F.wbRecommended ? `<div class="row full"><div class="v">${F.wbRecommended()}</div></div>` : ""}
+      ${own.trim() ? `<div class="row full"><div class="v"><h2 class="ex-sec">${t("ts.stage.exercises")}</h2></div></div>${own}` : ""}
     </div>`;
     return { html, nav: "exercises", ribbon: "exercises", where: t("nav.exercises"), title: t("nav.exercises") };
   });

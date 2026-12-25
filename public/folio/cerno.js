@@ -61,7 +61,7 @@
     "demoTag": "Replay",
     "sv.t.done": () => `Sifted. <em>${D.recommendations.length}</em> things to train.`,
     "method.play_vs_maia": "Play these positions against Maia-3 at your opponents' rating",
-    "lvx.title": "Analysing", "lvx.cancel": "Cancel", "lvx.diag": "Copy diagnostics", "lvx.diagDone": "Copied", "lvx.open": "Open the study",
+    "lvx.title": "Analysing", "lvx.cancel": "Cancel", "lvx.diag": "Copy diagnostics", "lvx.diagDone": "Copied", "lvx.open": "Open the study", "lvx.exercises": "Your exercises",
     "lvx.s.fetch": "Games", "lvx.s.model": "Maia-3 model", "lvx.s.pass1": "Stockfish, every position", "lvx.s.pass2": "Stockfish, the costly moves",
     "lvx.s.maia": "Maia-3, five ratings", "lvx.s.cand": "Candidate moves", "lvx.s.ladder": "Elo ladder", "lvx.s.book": "Typesetting",
     "lvx.lead.fetch": "Reading your games.", "lvx.lead.pass1": "Stockfish reads every position.", "lvx.lead.pass2": "A second, deeper look at the costly moves.",
@@ -129,7 +129,7 @@
     "demoTag": "Repetición",
     "sv.t.done": () => `Cribado. <em>${D.recommendations.length}</em> cosas que entrenar.`,
     "method.play_vs_maia": "Juega estas posiciones contra Maia-3 al Elo de tus rivales",
-    "lvx.title": "Analizando", "lvx.cancel": "Cancelar", "lvx.diag": "Copiar diagnóstico", "lvx.diagDone": "Copiado", "lvx.open": "Abrir el estudio",
+    "lvx.title": "Analizando", "lvx.cancel": "Cancelar", "lvx.diag": "Copiar diagnóstico", "lvx.diagDone": "Copiado", "lvx.open": "Abrir el estudio", "lvx.exercises": "Tus ejercicios",
     "lvx.s.fetch": "Partidas", "lvx.s.model": "Modelo Maia-3", "lvx.s.pass1": "Stockfish, cada posición", "lvx.s.pass2": "Stockfish, las jugadas caras",
     "lvx.s.maia": "Maia-3, cinco niveles", "lvx.s.cand": "Jugadas candidatas", "lvx.s.ladder": "Escalera de Elo", "lvx.s.book": "Composición",
     "lvx.lead.fetch": "Leyendo tus partidas.", "lvx.lead.pass1": "Stockfish lee cada posición.", "lvx.lead.pass2": "Segunda mirada, más profunda, a las jugadas caras.",
@@ -306,7 +306,7 @@
       <div class="w-a">
         <h1 class="ts-lead" data-lead aria-live="polite"></h1>
         <p class="sub num"><b data-clk>0:00</b> <span data-eta></span></p>
-        <div class="done-cta" hidden><a class="btn primary" href="#/contents" data-open>${t("lvx.open")}</a></div>
+        <div class="done-cta" hidden><a class="btn primary" href="#/contents" data-open>${t("lvx.open")}</a><a class="btn ghost" href="#/exercises" data-open>${t("lvx.exercises")}</a></div>
       </div>
       <div class="w-d"><ol class="stages">${STG.map((k) => `<li data-st="${k}"><span class="mk">○</span><span data-lb>${t("sv.s." + k)}</span><span class="ct num" data-ct></span></li>`).join("")}</ol>
         <div class="small faint leave">${t("lvx.leave")} <span data-why></span></div>
@@ -499,7 +499,7 @@
           if (!txt || !navigator.clipboard) return;
           navigator.clipboard.writeText(txt).then(() => { dg.textContent = t("lvx.diagDone"); setTimeout(() => dg.isConnected && (dg.textContent = t("lvx.diag")), 1600); }, () => {});
         });
-        $("[data-open]").addEventListener("click", (e) => { e.preventDefault(); app.openStudy(); });
+        root.querySelectorAll("[data-open]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); app.openStudy(a.getAttribute("href")); }));
         F.onLeave(() => { off(); clearInterval(clock); clearTimeout(drawT); cancelAnimationFrame(tick); });
       },
     };

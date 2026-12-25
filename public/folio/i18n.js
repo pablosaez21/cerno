@@ -4,7 +4,7 @@
   const en = {
     lang: "en",
     "brand.sub": "A study of the last {n} games of {user}",
-    "nav.contents": "Contents", "nav.workbook": "Workbook", "nav.exercises": "Exercises", "nav.games": "Games", "nav.settings": "Settings", "nav.method": "Method",
+    "nav.contents": "Contents", "nav.exercises": "Exercises", "nav.games": "Games", "nav.settings": "Settings", "nav.method": "Method",
     "nav.preface": "Preface", "nav.back": "Back", "nav.lang": "Language",
     "runhead.left": "Cerno · {user}",
     "chapter": "Chapter", "interlude": "Interlude", "appendix": "Appendix", "section": "Section",
@@ -268,7 +268,7 @@
   const es = {
     lang: "es",
     "brand.sub": "Estudio de las últimas {n} partidas de {user}",
-    "nav.contents": "Índice", "nav.workbook": "Cuaderno", "nav.exercises": "Ejercicios", "nav.games": "Partidas", "nav.settings": "Ajustes", "nav.method": "Método",
+    "nav.contents": "Índice", "nav.exercises": "Ejercicios", "nav.games": "Partidas", "nav.settings": "Ajustes", "nav.method": "Método",
     "nav.preface": "Prefacio", "nav.back": "Volver", "nav.lang": "Idioma",
     "runhead.left": "Cerno · {user}",
     "chapter": "Capítulo", "interlude": "Interludio", "appendix": "Apéndice", "section": "Sección",

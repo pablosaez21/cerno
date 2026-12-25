@@ -392,10 +392,10 @@ function createApp() {
       if (!diag) return "";
       return diag.text({ status: live.status, error: live.error, timings: lastTimings });
     },
-    /** Reload so every script starts again from the new study. */
-    openStudy() {
+    /** Reload so every script starts again from the new study, on its contents or its exercises. */
+    openStudy(hash = "#/contents") {
       track("study_opened");
-      location.hash = "#/contents";
+      location.hash = hash;
       location.reload();
     },
     track(event: string, properties?: Record<string, unknown>) {

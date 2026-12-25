@@ -228,7 +228,7 @@
         ${F.wbStudy ? F.wbStudy(r.rank) : ""}
       </div><div class="r desk-only">${p0 ? F.diagram({ p: p0, tools: F.diaTools(p0) }) : ""}</div></div>`;
     }).join("");
-    const html = `<div class="spread"><div class="row"><div class="v"><h1 class="title">${es() ? "Qué trabajar" : "What to work on"}</h1></div><div class="r"></div></div>${rows}</div>`;
+    const html = `<div class="spread"><div class="row"><div class="v"><h1 class="title">${es() ? "Qué trabajar" : "What to work on"}</h1></div><div class="r"></div></div>${rows}<div class="row full"><div class="v"><a class="more" href="#/exercises">${t("ex.index")}</a></div></div></div>`;
     return {
       html, nav: "contents", ribbon: "preface", where: t("nav.preface"), title: t("pre.title"),
       after(root) {
