@@ -89,7 +89,6 @@ type Data = {
   scheduleMiss: (s: Store, band: string, id: string, now: number) => void;
   reviewResult: (s: Store, band: string, id: string, ok: boolean, now: number) => void;
   due: (s: Store, file: unknown, now: number) => { id: string }[];
-  pending: (s: Store, file: unknown) => number;
   REVIEW_DAYS: number; REVIEW_DONE: number; DAY: number;
   passStart: (s: Store, band: string, cat: string, k: number) => void;
   passRecord: (s: Store, band: string, cat: string, k: number, id: string, ok: boolean, secs: number) => void;
@@ -175,10 +174,10 @@ describe("wb-data.js review", () => {
     D.reviewResult(s, "b", "p2", false, t1);
     expect(D.due(s, file, t1 + D.REVIEW_DAYS * DAY).map((x) => x.id)).toEqual(["p2"]); // same interval again
     D.reviewResult(s, "b", "p2", true, t1 + D.REVIEW_DAYS * DAY);
-    expect(D.pending(s, file)).toBe(1);
+    expect(D.due(s, file, Infinity)).toHaveLength(1);
     D.reviewResult(s, "b", "p2", true, t1 + 2 * D.REVIEW_DAYS * DAY);
     expect(D.REVIEW_DONE).toBe(2);
-    expect(D.pending(s, file)).toBe(0);
+    expect(D.due(s, file, Infinity)).toHaveLength(0);
   });
   it("a second miss of the same position does not push it back", () => {
     const s = mem();

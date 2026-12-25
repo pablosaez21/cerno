@@ -14,7 +14,6 @@
     "wb.review": "To review",
     "wb.reviewDue": (p) => (p.n === 1 ? "One position you missed a few days ago." : `${p.n} positions you missed a few days ago.`),
     "wb.reviewGo": "Review",
-    "wb.reviewLater": (p) => `${p.n === 1 ? "One position you missed comes" : `${p.n} positions you missed come`} back in ${p.d} days.`,
     "wb.againGo": (p) => `Try the ${p.n === 1 ? "missed one" : `${p.n} missed`} again`,
     "wb.againTitle": "Series {k}, again",
     "wb.title": "Exercises for your rating",
@@ -155,7 +154,6 @@
     "wb.review": "Para repasar",
     "wb.reviewDue": (p) => (p.n === 1 ? "Una posición que fallaste hace unos días." : `${p.n} posiciones que fallaste hace unos días.`),
     "wb.reviewGo": "Repasar",
-    "wb.reviewLater": (p) => `${p.n === 1 ? "Una posición fallada vuelve" : `${p.n} posiciones falladas vuelven`} dentro de ${p.d} días.`,
     "wb.againGo": (p) => `Repetir ${p.n === 1 ? "la fallada" : `las ${p.n} falladas`}`,
     "wb.againTitle": "Serie {k}, otra vez",
     "wb.title": "Ejercicios para tu Elo",
@@ -536,10 +534,9 @@
       </li>`;
     };
     const now = Date.now();
-    const due = WBData.due(F.store, file, now), waiting = WBData.pending(F.store, file) - due.length;
+    const due = WBData.due(F.store, file, now);
     const review = due.length
-      ? `<div class="wb-review"><p>${t("wb.reviewDue", { n: due.length })}</p><button type="button" class="btn sm primary" data-review>${t("wb.reviewGo")}</button></div>`
-      : waiting > 0 ? `<p class="small muted wb-review-later">${t("wb.reviewLater", { n: waiting, d: WBData.REVIEW_DAYS })}</p>` : "";
+      ? `<div class="wb-review"><p>${t("wb.reviewDue", { n: due.length })}</p><button type="button" class="btn sm primary" data-review>${t("wb.reviewGo")}</button></div>` : "";
     const html = `${topbar()}<div class="wb wbh">
       <div class="wbh-top"><div class="wbh-l">
         <h1 class="title">${t("wb.title")}</h1>

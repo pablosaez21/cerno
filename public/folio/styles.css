@@ -1242,7 +1242,6 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wb-notes { margin-top: 18px; }
 .wb-review { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 26px; padding: 12px 14px; border: 1px solid var(--ink); }
 .wb-review p { margin: 0; }
-.wb-review-later { margin-top: 18px; }
 .wb-side .back-sol { margin-top: 18px; }
 /* workbook: theme line (bands below 1200), mastery */
 .wb-theme { margin-top: 4px; }
@@ -1363,14 +1362,9 @@ html.mo .wbh.wait :is(.wb-cats, .wbh-cap) { transition-delay: 220ms; }
 .wb-cat-f { margin-top: 14px; display: flex; align-items: center; gap: 14px; }
 .wb-here { display: inline-block; font-style: italic; font-size: 17px; letter-spacing: 0; color: var(--red); border-bottom: 1.5px solid var(--red); line-height: 1.1; white-space: nowrap; transform: rotate(-2deg); margin-left: 6px; vertical-align: .18em; }
 
-/* the category whose turn it is: the page in negative, by night in positive */
-.wb-cat.up { --paper: oklch(0.205 0.006 260); --paper-2: oklch(0.255 0.007 260); --paper-3: oklch(0.29 0.008 260); --rule: oklch(0.42 0.008 260); --rule-2: oklch(0.34 0.008 260);
-  --ink: oklch(0.945 0.012 85); --ink-2: oklch(0.82 0.01 85); --ink-3: oklch(0.68 0.008 85); --red: oklch(0.69 0.165 27); --red-wash: oklch(0.69 0.165 27 / .16); --hatch: oklch(0.945 0.012 85 / .6);
-  background: var(--paper); color: var(--ink); border: 0; padding: 22px 16px 24px; margin: 0 -4px; }
-.wb-cat.up + .wb-cat { border-top: 0; }
-:root[data-theme="dark"] .wb-cat.up { --paper: #f5efe3; --paper-2: #efe7da; --paper-3: #e6ded0; --rule: oklch(0.82 0.016 80); --rule-2: oklch(0.885 0.014 80);
-  --ink: oklch(0.21 0.012 260); --ink-2: oklch(0.4 0.01 260); --ink-3: oklch(0.56 0.008 260); --red: oklch(0.53 0.19 27); --red-wash: oklch(0.53 0.19 27 / .09); --hatch: oklch(0.21 0.012 260 / .62); }
-.wb-cat.up .vg { --vg-l: #f5efe3; --vg-d: #f5efe3 repeating-linear-gradient(-45deg, oklch(0.21 0.012 260 / .62) 0 1px, transparent 1px 5px); --red: #bf2c24; }
+/* the category whose turn it is: same paper, larger print, and the list's only red button */
+.wb-cat.up { grid-template-columns: 148px minmax(0, 1fr); }
+.wb-cat.up .wb-cat-n { font-size: 32px; }
 
 /* vignettes: a corner of a board, one red pencil stroke */
 .vg { display: block; }
@@ -1457,7 +1451,7 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
   .wb-door-v { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: auto; padding: 24px 0 5px; }
   .wb-cats { margin-top: 64px; }
   .wb-cat { grid-template-columns: 200px minmax(0, 1fr) 330px; gap: 0 40px; padding: 30px 0; align-items: center; }
-  .wb-cat.up { grid-template-columns: 300px minmax(0, 1fr) 330px; padding: 34px 32px; margin: 0; }
+  .wb-cat.up { grid-template-columns: 300px minmax(0, 1fr) 330px; padding: 38px 0; }
   .wb-cat.up .wb-cat-n { font-size: 46px; }
   .wb-cat.up .wb-one { font-size: 20px; }
   .wb-cat-n { font-size: 36px; }

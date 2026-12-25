@@ -58,11 +58,6 @@
     for (const items of Object.values(file.categories)) for (const it of items) { const r = store.get(rkey(file.band, it.id), null); if (r && r.due <= now) out.push(it); }
     return out;
   }
-  function pending(store, file) {
-    let n = 0;
-    for (const items of Object.values(file.categories)) for (const it of items) if (store.get(rkey(file.band, it.id), null)) n++;
-    return n;
-  }
   /* ---------- mastery (bands below 1200): a series is repeated until at least MASTERY.share of its
    * positions are right at the first move within MASTERY.seconds, in one pass (src/core/library.ts) ---------- */
   const MASTERY = { share: 0.85, seconds: 15 };
@@ -100,5 +95,5 @@
   const hidesSource = (it, low) => it.category === "mixed" || (!low && !!it.source && it.source.kind === "classic");
   /** A position with nothing to find: how many of its legal moves are right ("most" from two thirds, "many" from one third). */
   const howMany = (n, of) => (n * 3 >= of * 2 ? "most" : n * 3 >= of ? "many" : "several");
-  root.WBData = { createLoader, prepare, howMany, hidesSource, mixedKinds, scheduleMiss, reviewResult, due, pending, passStart, passRecord, passResult, MASTERY, REVIEW_DAYS, REVIEW_DONE, DAY };
+  root.WBData = { createLoader, prepare, howMany, hidesSource, mixedKinds, scheduleMiss, reviewResult, due, passStart, passRecord, passResult, MASTERY, REVIEW_DAYS, REVIEW_DONE, DAY };
 })(typeof window !== "undefined" ? window : globalThis);
