@@ -64,7 +64,6 @@
     const classic = !!(opts.classic || M.empty) && !!F.classicGame;
     const b = build(phone ? 1 : 2, classic);
     return `<div class="tail">
-      <p class="tail-cap">${classic ? t("foot.tailClassic") : t("foot.tail", { k: b.kept })}</p>
       <div class="tail-art"><pre class="ascii ${phone ? "phone" : ""}" tabindex="0" role="img" aria-label="${t("foot.tailAria")}">${b.html}</pre>
       <pre class="ascii-grid" aria-label="${t("sv.grid")}">${b.grid}</pre></div></div>`;
   };

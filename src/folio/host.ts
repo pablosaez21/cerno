@@ -4,6 +4,7 @@
 import { DEFAULT_SETTINGS } from "@/core/analyze";
 import { IdbCache } from "@/core/browser";
 import { CARD_VERSION, cardFromFolio } from "@/core/card";
+import { planFromFolio, WORKBOOK_PLAN_VERSION } from "@/core/workbook-plan";
 import { buildFolioData, FOLIO_DATA_VERSION, ladderTargets, type FolioData, type FolioElo } from "@/core/folio-data";
 import { buildReport, type Report } from "@/core/report";
 import type { TimeClass } from "@/core/types";
@@ -21,7 +22,7 @@ import { runAnalysis, type RunProgress, type SourceInput } from "./run";
 
 export const FOLIO_KEY = "folio";
 /** Load order matters: each script reads the globals the previous ones set. */
-export const FOLIO_SCRIPTS = ["vendor/chess.min.js", "labels.js", "board-folio.js", "i18n.js", "model.js", "core.js", "icons.js", "motion.js", "views.js", "train.js", "sieve.js", "cerno.js", "card.js", "ascii.js", "export.js"];
+export const FOLIO_SCRIPTS = ["vendor/chess.min.js", "labels.js", "board-folio.js", "i18n.js", "model.js", "core.js", "icons.js", "motion.js", "views.js", "train.js", "wb-judge.js", "wb-data.js", "wb-art.js", "wb-scene.js", "turk.js", "opera.js", "column.js", "workbook.js", "sieve.js", "cerno.js", "card.js", "ascii.js", "export.js"];
 
 export interface SavedStudy {
   version: number;
@@ -116,6 +117,7 @@ export async function readStudy(): Promise<SavedStudy | undefined> {
   if (saved.data && (!saved.data.card || saved.data.card.version !== CARD_VERSION)) {
     saved.data.card = cardFromFolio(saved.data);
   }
+  if (saved.data && saved.data.workbook?.version !== WORKBOOK_PLAN_VERSION) saved.data.workbook = planFromFolio(saved.data);
   return saved;
 }
 

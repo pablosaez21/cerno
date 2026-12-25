@@ -52,12 +52,14 @@
   F.findingTitle = (f) => LBL.findingTitle(F.state.lang, f);
 
   /* ---------- notation ---------- */
+  // The move in letters of the page's language: 9…Cxb5
+  F.sanText = (san) => {
+    if (F.state.lang !== "es") return san;
+    const ES = { K: "R", Q: "D", R: "T", B: "A", N: "C" };
+    return san.replace(/^([KQRBN])/, (m, p) => ES[p]).replace(/=([QRBN])/, (m, p) => "=" + ES[p]);
+  };
   F.san = (san, { cls = "", glyph = "" } = {}) => {
-    let s = F.esc(san);
-    if (F.state.notation !== "fig" && F.state.lang === "es") {
-      const ES = { K: "R", Q: "D", R: "T", B: "A", N: "C" };
-      s = s.replace(/^([KQRBN])/, (m, p) => ES[p]).replace(/=([QRBN])/, (m, p) => "=" + ES[p]);
-    }
+    let s = F.esc(F.state.notation === "fig" ? san : F.sanText(san));
     if (F.state.notation === "fig") {
       s = s.replace(/^([KQRBN])/, (m, p) => `<i class="fg fg-${p}" role="img" aria-label="${p}"></i>`)
         .replace(/=([QRBN])/, (m, p) => `=<i class="fg fg-${p}" role="img" aria-label="${p}"></i>`);
@@ -201,10 +203,11 @@
   F.cleanups = [];
   F.onLeave = (fn) => F.cleanups.push(fn);
   F.cur = { path: "", area: null };
+  let waiting = null;
   F.render = () => {
     const path = decodeURIComponent((location.hash || "#/").slice(1)) || "/";
     // Without a saved analysis only the cover, the wait and the settings exist.
-    if (M.empty && !/^\/(?:$|cover|analysing|settings)/.test(path)) { F.go("#/"); return; }
+    if (M.empty && !/^\/(?:$|cover|analysing|settings|workbook)/.test(path)) { F.go("#/"); return; }
     F.cleanups.splice(0).forEach((fn) => { try { fn(); } catch (e) {} });
     F.boards.forEach((b) => b.destroy && b.stopLine && b.stopLine());
     F.boards = [];
@@ -220,13 +223,18 @@
     const prev = F._lastPath;
     const samePage = prev === path;
     // a step inside one set (next exercise, appendix filter, another game) is not a new page: no entrance stagger
-    const fam = (x) => { const m = /^\/(exercises|train|appendix|game|position)\b/.exec(x || ""); return m && m[1]; };
+    const fam = (x) => { const m = /^\/(exercises|train|appendix|game|position|workbook\/(?:study\/\d|[\d-]+\/\w+))\b/.exec(x || ""); return m && m[1]; };
     const step = !samePage && prev != null && fam(prev) && fam(prev) === fam(path);
-    const keep = samePage || F._keepScroll;
+    // A view transition swaps a frame later. If the page is rendered again before that (its data arrived),
+    // the older swap must not land on top of the newer one; its scroll to the top still counts.
+    const keep = (samePage || F._keepScroll) && !(waiting && waiting.top);
+    const mine = (waiting = { top: !keep });
     F._keepScroll = false;
     const vt = F._vt; F._vt = null;
     let nb = null;
     const swap = () => {
+      if (waiting !== mine) return;
+      waiting = null;
       main.innerHTML = html;
       F.cur = { path, ...meta };
       F.chrome(meta);
@@ -265,6 +273,7 @@
   const DOCK = [
     ["contents", "#/contents", "§"],
     ["exercises", "#/exercises", "fgN"],
+    ["workbook", "#/workbook", "¶"],
     ["games", "#/appendix", "½"],
     ["settings", "#/settings", "Aa"],
   ];
@@ -272,10 +281,11 @@
   F.chrome = (meta) => {
     document.body.classList.toggle("no-dock", !!meta.noDock);
     document.body.classList.toggle("no-ribbon", !!meta.noRibbon);
+    document.body.classList.toggle("has-doors", !!meta.doors);
     document.title = (meta.title ? meta.title.replace(/<[^>]+>/g, "") + " · " : "") + "Cerno";
     // running head (mobile)
     const rh = document.getElementById("runhead");
-    rh.innerHTML = `${meta.hideWm ? "<span></span>" : `<a class="wm" href="#/contents">${F.mark()}Cerno</a>`}<div class="where">${meta.where ? `<span class="sep">/</span>${meta.where}` : ""}</div>${F.exportBtn ? F.exportBtn("xbtn") : ""}${F.langSwitch()}${F.themeBtn()}`;
+    rh.innerHTML = `${meta.doors ? meta.doors : meta.hideWm ? "<span></span>" : `<a class="wm" href="${M.empty ? "#/" : "#/contents"}">${F.mark()}Cerno</a>`}<div class="where">${meta.where ? `<span class="sep">/</span>${meta.where}` : ""}</div>${F.exportBtn ? F.exportBtn("xbtn") : ""}${F.langSwitch()}${F.themeBtn()}`;
     // dock
     const dock = document.getElementById("dock");
     const di = DOCK.findIndex(([k]) => k === meta.nav), dFrom = F._dockIdx != null && F._dockIdx >= 0 ? F._dockIdx : di;
@@ -297,6 +307,7 @@
       ...(M.sections.profile ? [["#/level", "N", F.t("lv.title"), "level"]] : []),
       ["#/clock", "I", F.t("interlude") + ": " + F.t("clk.title").toLowerCase(), "clock"],
       ["#/exercises", "", F.t("nav.exercises"), "exercises", true],
+      ["#/workbook", "", F.t("nav.workbook"), "workbook"],
       ["#/appendix", "A", F.t("toc.appA", { n: M.N }), "games"],
       ["#/method", "B", F.t("toc.appB"), "method"],
     ];
@@ -320,6 +331,18 @@
     const b = e.target.closest("[data-lang]");
     if (b) F.crossfade(() => { F.set("lang", b.dataset.lang); F._keepScroll = true; F.render(); });
   });
+  /* The head of the cover: its two halves, one press away. */
+  const atWb = () => { const d = document.querySelector(".cover .wb-door"); return !!d && d.getBoundingClientRect().top < innerHeight * 0.4; };
+  F.doors = () => { const on = atWb(); return `<nav class="doors" aria-label="Cerno"><button type="button" data-door="top" aria-current="${!on}">${F.t("cover.door.a")}</button><button type="button" data-door="wb" aria-current="${on}">${F.t("cover.door.b")}</button></nav>`; };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-door]"), wb = b && b.dataset.door === "wb", d = document.querySelector(".cover .wb-door");
+    if (!b || !d) return;
+    const behavior = F.reduced() ? "auto" : "smooth";
+    if (wb) d.scrollIntoView({ behavior, block: "start" }); else scrollTo({ top: 0, behavior });
+    const to = wb && d.querySelector("#wbdoor");
+    if (to) to.focus({ preventScroll: true });
+  });
+  window.addEventListener("scroll", () => { const on = atWb(); document.querySelectorAll("[data-door]").forEach((b) => b.setAttribute("aria-current", (b.dataset.door === "wb") === on)); }, { passive: true });
   window.addEventListener("scroll", () => { const rh = document.getElementById("runhead"); rh && rh.classList.toggle("scrolled", scrollY > 4); }, { passive: true });
 
   /* ---------- the captioned diagram ---------- */
@@ -570,7 +593,7 @@
     });
     return `<figure class="fig maia"><div class="ft"><span class="fno">${F.t("figure")} ${n}</span>${F.t("fig.maia.title")}</div>${svg}
       <div class="readout" aria-live="polite"></div>
-      <figcaption><span class="scrubhint">${F.t(dia ? "fig.maia.scrubBoard" : "fig.maia.scrub")}</span> ${F.why("fig.maia.why", { scale: F.eloScaleNote() })}</figcaption></figure>`;
+      <figcaption>${F.why("fig.maia.why", { scale: F.eloScaleNote() })}</figcaption></figure>`;
   };
   // queue of after-mount hooks used by figure builders
   F._after = [];
@@ -638,7 +661,7 @@
     if (cover) {
       ft.innerHTML = `<div class="foot foot-cover">
       <div class="checker" aria-hidden="true">${"<i></i>".repeat(32)}</div>
-      <div class="foot-end"><span>${F.t("foot.lineCover")}</span><a href="#" data-top>${F.t("foot.top")} ↑</a></div>
+      <div class="foot-end"><span>${F.t("foot.line")}</span><a href="#" data-top>${F.t("foot.top")}</a></div>
       ${F.asciiTail ? F.asciiTail({ classic: true }) : ""}
     </div>`;
       F.mountTail && F.mountTail(ft);
@@ -654,11 +677,10 @@
       : best
       ? F.t("foot.asciiCapBest", { acc: F.pctv(g.accuracy, 1), mv: Math.ceil(g.plies.length / 2), w: F.esc(g.white.name), b: F.esc(g.black.name), date: F.date(g.endTime) })
       : F.t("foot.asciiCap", { w: F.esc(g.white.name), b: F.esc(g.black.name), date: F.date(g.endTime), res: resTxt });
-    const D = M.D;
     ft.innerHTML = `<div class="foot">
       <div class="checker" aria-hidden="true">${"<i></i>".repeat(32)}</div>
       <div class="exlibris" role="button" tabindex="0" aria-label="${F.esc(cap.replace(/<[^>]+>/g, ""))}"><pre aria-hidden="true">${F.exLibris(g, fen, hl)}</pre><p class="cap">${cap}</p></div>
-      <div class="foot-end"><span>${F.t("foot.line", M.empty ? {} : { from: F.dateShort(D.sample.from), to: F.date(D.sample.to) })}</span><a href="#" data-top>${F.t("foot.top")} ↑</a></div>
+      <div class="foot-end"><span>${F.t("foot.line")}</span><a href="#" data-top>${F.t("foot.top")}</a></div>
       ${F.asciiTail ? F.asciiTail() : ""}
     </div>`;
     F.mountTail && F.mountTail(ft);

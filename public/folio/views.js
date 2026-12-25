@@ -32,6 +32,12 @@
   /* =============== Cover / entry =============== */
   F.route(/^\/?$/, () => cover());
   F.route(/^\/cover\/?(error|down)?$/, (e) => cover(e));
+  /* The second door: train without analysing. Choosing a rating opens the workbook. */
+  // Across the whole cover, under the form: analysing still comes first.
+  function wbDoor() {
+    if (!F.wbPicker || F.wbState(null) !== "ready") return `<section class="wb-door" aria-busy="true"></section>`;
+    return `<section class="wb-door" aria-labelledby="wbdoor"><div class="wb-door-l"><h2 class="wb-door-t" id="wbdoor" tabindex="-1">${t("wb.door.t")}</h2><div class="wb-door-v">${["attack", "mixed", "defense"].map(F.vignette).join("")}</div></div>${F.wbPicker(F.wbBand(), { compact: true })}</section>`;
+  }
   function cover(err) {
     const last = F.store.get("lastInput", null);
     const st = F.coverState || (F.coverState = { src: (last && last.src) || "chesscom", user: (last && last.user) || M.user, n: (last && last.n) || 100, tc: (last && last.tc) || { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" });
@@ -52,7 +58,6 @@
         ? `<div class="formerr" role="alert"><p class="et">${t("err.down.t")}</p><p>${t("err.down.b")}</p><div class="btnrow" style="margin-top:10px"><button class="btn sm" data-retry>${t("err.retry")}</button><button class="btn sm ghost" data-src="pgn">${t("err.usePgn")}</button></div></div>`
         : "";
     const html = `<div class="cover">
-      <div class="cover-tools">${F.langSwitch()}${F.themeBtn()}</div>
       <div>
         <h1 class="wm-big">${F.mark("big")}Cerno</h1>
         <hr class="rule2">
@@ -65,20 +70,23 @@
             ${["bullet", "blitz", "rapid", "daily"].map((k) => `<label><input type="checkbox" name="tc" value="${k}" ${st.tc[k] ? "checked" : ""}>${t("cover.tc." + k)}</label>`).join("")}
           </fieldset>`}
           ${loadHtml}
-          <div style="margin-top:22px" class="btnrow"><button class="btn primary" type="submit">${t("cover.go")} <span class="arr">→</span></button></div>
+          <div style="margin-top:22px" class="btnrow"><button class="btn primary" type="submit">${t("cover.go")}</button></div>
         </form>
         ${errHtml}
         ${M.empty ? "" : `<p class="assure"><a class="link" href="#/contents">${t("cover.open", { user: esc(M.user), n: M.N, date: D.sample.to ? F.date(D.sample.to) : "" })}</a></p>`}
       </div>
       <div class="cover-r">
         <p class="defn">${es() ? "<b>cernō</b>: cribar, distinguir." : "<b>cernō</b>: to sift, to discern."}</p>
-        <figure class="fig cover-grid">${M.empty ? F.blankGrid(100) : F.gameGrid({ state: () => "q", pips: false })}</figure>
+        <figure class="fig cover-col" role="img" aria-label="${t("cover.column")}"></figure>
       </div>
+      ${wbDoor()}
     </div>`;
     return {
-      html, noDock: true, noRibbon: true, noHead: true, hideWm: true, coverFoot: true, title: "Cerno", where: "",
+      html, noDock: true, noRibbon: true, noHead: true, hideWm: true, coverFoot: true, doors: F.doors(), title: "Cerno", where: "",
       after(root) {
         const form = root.querySelector("#coverForm");
+        F.column.mount(root.querySelector(".cover-col"), (box) => { box.className = "fig cover-grid"; box.removeAttribute("role"); box.innerHTML = M.empty ? F.blankGrid(100) : F.gameGrid({ state: () => "q", pips: false }); });
+        F.wbPickerEvents && F.wbPickerEvents(root, () => F.go("#/workbook"));
         root.querySelectorAll("[data-src]").forEach((b) => b.addEventListener("click", () => { F._srcChanged = !F.reduced(); F._loadChanged = false; st.src = b.dataset.src; st.err = null; F._keepScroll = true; F.render(); }));
         // Estimates follow the game count, and appear once this device has been measured.
         const showEst = () => { const l = window.CernoApp.loads(st.n); root.querySelectorAll("[data-est]").forEach((e) => (e.textContent = l[e.dataset.est].text)); };
@@ -121,7 +129,7 @@
       <div class="ed-sheet"><span class="demo-tag stamp" style="position:absolute;top:-10px;right:12px;background:var(--paper)">${t("demoTag")}</span>
         <h2 class="h2">${t("ed2.title", { n: 12, date: F.date(D.sample.to, { day: "numeric", month: "long" }) })}</h2>
         <p class="prose" style="margin-top:10px">${t("ed2.body", { old: M.N, total: M.N })}</p>
-        <div class="btnrow" style="margin-top:18px"><a class="btn primary" href="#/typesetting/second">${t("ed2.go")} <span class="arr">→</span></a></div>
+        <div class="btnrow" style="margin-top:18px"><a class="btn primary" href="#/typesetting/second">${t("ed2.go")}</a></div>
         <p class="small muted" style="margin-top:10px">${t("ed2.est")} <a class="link" href="#/typesetting">${t("ed2.full", { total: M.N })}</a></p>
       </div>
       <div class="ed-sheet old"><p class="kicker">${t("ed2.first")}</p>
@@ -167,11 +175,10 @@
     const startHref = (M.exSets[tact.area] || []).length ? `#/exercises/${tact.area}/1` : "#/exercises";
     const html = `<div class="spread">
       <div class="row"><div class="v">
-        <p class="kicker">${t("toc.title")}</p>
         <h1 class="title">${t("brand.sub", { n: M.N, user: `<em>${M.user}</em>` })}</h1>
-        <p class="meta">${t("toc.meta", { n: M.N, site: siteName, dates: dateSpan, from: F.date(D.sample.from), to: F.date(D.sample.to), tc: tcLine })} · <span class="num">${t("record", { w: rec.win, d: rec.draw, l: rec.loss })}</span></p>
+        <p class="meta">${t("toc.meta", { site: siteName, dates: dateSpan, tc: tcLine })} · <span class="num">${t("record", { w: rec.win, d: rec.draw, l: rec.loss })}</span></p>
         <p class="verdict">${t("toc.verdict", { cat: F.catName(tact.area).toLowerCase(), share: F.pct(tact.winLossShare, 1) })}</p>
-        <div class="btnrow" style="margin-top:22px"><a class="btn primary" href="${startHref}">${t("toc.start")} <span class="arr">→</span></a><a class="btn ghost" href="#/preface">${t("nav.preface")}</a></div>
+        <div class="btnrow" style="margin-top:22px"><a class="btn primary" href="${startHref}">${t("toc.start")}</a><a class="btn ghost" href="#/preface">${t("nav.preface")}</a></div>
         <div style="margin-top:30px">${F.sieveFigure(1)}</div>
       </div><div class="r">
         ${fp ? F.diagram({ p: fp, label: t("toc.frontispiece"), tap: (b, el) => F.flyTo(trainHrefFor(fp), el) }) : ""}
@@ -217,10 +224,11 @@
         <ol class="pref" style="margin-top:2px">${r.prescription.methods.map((m, i) => `<li><span class="rn">${i + 1}</span><span class="pt" style="font-size:17.5px">${F.lbl("method." + m)}</span></li>`).join("")}</ol>
         ${set.length ? `<p class="kicker" style="margin-top:20px">${t("pre.positions", { n: set.length })}</p>
         <div class="strip">${set.slice(0, 6).map((p, i) => `<a href="#/train/${r.rank}/${i + 1}">${F.diagram({ p, size: "small", caption: false, number: false })}<p class="cap"><b>${p.no}</b> ${F.mvn(p.ply, p.played.san, { cls: "bad", glyph: M.glyph(p.judgement) })}</p></a>`).join("")}</div>
-        <div class="btnrow" style="margin-top:20px"><a class="btn primary" href="#/train/${r.rank}/1">${t("pre.go", { n: set.length })} <span class="arr">→</span></a></div>` : ""}
+        <div class="btnrow" style="margin-top:20px"><a class="btn primary" href="#/train/${r.rank}/1">${t("pre.go", { n: set.length })}</a></div>` : ""}
+        ${F.wbStudy ? F.wbStudy(r.rank) : ""}
       </div><div class="r desk-only">${p0 ? F.diagram({ p: p0, tools: F.diaTools(p0) }) : ""}</div></div>`;
     }).join("");
-    const html = `<div class="spread"><div class="row"><div class="v"><p class="kicker">${t("nav.preface")}</p><h1 class="title">${es() ? "Qué trabajar" : "What to work on"}</h1><p class="lede">${t("pre.lede")}</p></div><div class="r"></div></div>${rows}</div>`;
+    const html = `<div class="spread"><div class="row"><div class="v"><h1 class="title">${es() ? "Qué trabajar" : "What to work on"}</h1></div><div class="r"></div></div>${rows}</div>`;
     return {
       html, nav: "contents", ribbon: "preface", where: t("nav.preface"), title: t("pre.title"),
       after(root) {
@@ -241,10 +249,9 @@
     const lede = t("ch.lede", { share: F.pct(c.winLossShare, 1), total, b: c.counts.blunder, m: c.counts.mistake, i: c.counts.inaccuracy, per100: n(c.errorsPer100, 1) }) + (c.decidedGames ? t("ch.decided", { cat: t("cat." + area + ".lc"), d: c.decidedGames }) : "");
     const s = c.level ? M.split(c.level, total) : null;
     const first = main[0] ? M.evidence(main[0])[0] : null;
-    const notes = area === "strategy" ? `<aside class="note" style="margin-top:20px"><span class="nt">${es() ? "Una advertencia" : "A caution"}</span>${t("ch.strategyNote")}</aside>`
-      : area === "endgames" && c.level && c.level.inScope < 25 ? `<aside class="note out" style="margin-top:20px"><span class="nt">${es() ? "Muestra pequeña" : "Small sample"}</span>${t("ch.endgameNote", { n: c.level.inScope })}</aside>` : "";
+    const notes = area === "strategy" ? `<aside class="note" style="margin-top:20px">${t("ch.strategyNote")}</aside>`
+      : area === "endgames" && c.level && c.level.inScope < 25 ? `<aside class="note out" style="margin-top:20px">${t("ch.endgameNote", { n: c.level.inScope })}</aside>` : "";
     let html = `<div class="spread"><div class="row"><div class="v">
-      <p class="kicker">${t("chapter")}</p>
       <p class="chno" aria-hidden="true">${c.no}${F.icon(area, "chico")}</p>
       <h1 class="title">${F.catName(area)}</h1>
       <p class="lede">${lede}</p>
@@ -257,12 +264,12 @@
     if (area === "openings") html += repertoireRow();
     html += main.map((f, i) => sectionRow(f, i === 0 ? M.evidence(f)[1] : null)).join("");
     if (repeated.length) {
-      html += `<div class="row full" id="repeated"><div class="v"><h2 class="h2">${t("ch.repeated")}</h2><p class="prose muted" style="margin-top:8px;max-width:40em">${t("ch.repeatedLede")}</p>
+      html += `<div class="row full" id="repeated"><div class="v"><h2 class="h2">${t("ch.repeated")}</h2>
         <div class="strip" style="margin-top:20px">${repeated.map((f) => { const p = M.evidence(f)[0]; return `<a href="${findingUrl(f)}">${F.diagram({ p, size: "small", caption: false, number: false })}<p class="cap"><b>§${M.sectionNo[f.id]}</b> ${F.san(f.params.played, { cls: "bad", glyph: "?" })} ×${f.games} · ${es() ? "mejor" : "better"} ${F.san(f.params.best)}</p></a>`; }).join("")}</div></div></div>`;
     }
     html += exercisesRow(area, c);
     const idx = M.chapters.indexOf(c), prev = M.chapters[idx - 1], next = M.chapters[idx + 1];
-    html += `<div class="row full"><div class="v"><hr class="rule"><div style="display:flex;justify-content:space-between;gap:12px">${prev ? `<a class="more" href="#/chapter/${prev.area}" style="flex-direction:row-reverse">← ${prev.no} ${F.catName(prev.area)}</a>` : `<a class="more" href="#/contents">${t("toc.title")}</a>`}${next ? `<a class="more" href="#/chapter/${next.area}">${next.no} ${F.catName(next.area)}</a>` : `<a class="more" href="#/clock">${t("interlude")}: ${t("clk.title").toLowerCase()}</a>`}</div></div></div></div>`;
+    html += `<div class="row full"><div class="v"><hr class="rule"><div style="display:flex;justify-content:space-between;gap:12px">${prev ? `<a class="more" href="#/chapter/${prev.area}" >${prev.no} ${F.catName(prev.area)}</a>` : `<a class="more" href="#/contents">${t("toc.title")}</a>`}${next ? `<a class="more" href="#/chapter/${next.area}">${next.no} ${F.catName(next.area)}</a>` : `<a class="more" href="#/clock">${t("interlude")}: ${t("clk.title").toLowerCase()}</a>`}</div></div></div></div>`;
     return {
       html, nav: "contents", ribbon: "ch:" + area, where: `${t("chapter")} ${c.no} · ${F.catName(area)}`, title: F.catName(area),
       after(root) {
@@ -289,10 +296,9 @@
     const set = M.exSets[area] || [];
     if (!set.length) return `<div class="row full"><div class="v"><div class="state"><div class="lab">${t("er.noEx")}</div><p class="small">${t("er.noExBody")}</p></div></div></div>`;
     return `<div class="row full"><div class="v"><div class="hatchrule"></div>
-      <h2 class="h2">${t("ch.exEnd")}: <em>${t("toc.exercises", { a: c.no + ".1", b: c.no + "." + set.length })}</em></h2>
-      <p class="prose muted" style="margin-top:8px">${t("ch.exLede", { k: set.length })}</p>
+      <h2 class="h2">${t("toc.exercises", { a: c.no + ".1", b: c.no + "." + set.length })}</h2>
       <div class="strip">${set.slice(0, 8).map((x, i) => `<a href="#/exercises/${area}/${i + 1}" data-fly>${F.diagram({ p: x, size: "small", caption: false, number: false, mode: "fen" })}<p class="cap"><b>${x.no}</b> · ${F.t("toPlay." + x.turn)}${exStatus(x.id) ? " · " + t("ex.status." + exStatus(x.id)) : ""}</p></a>`).join("")}</div>
-      <div class="btnrow" style="margin-top:20px"><a class="btn primary" href="#/exercises/${area}/1">${t("ch.allEx")} <span class="arr">→</span></a></div></div></div>`;
+      <div class="btnrow" style="margin-top:20px"><a class="btn primary" href="#/exercises/${area}/1">${t("ch.allEx")}</a></div></div></div>`;
   }
   function repertoireRow() {
     const rows = D.openings.map((o) => {
@@ -317,11 +323,9 @@
       ? t("clk.lede", { trouble: C.movesInTimeTrouble, normal: n(C.errorsPer100Normal, 1), inTrouble: n(C.errorsPer100InTrouble, 1), hasFinding })
       : t("clk.ledeNone", { normal: n(C.errorsPer100Normal, 1) });
     const html = `<div class="spread"><div class="row"><div class="v">
-      <p class="kicker">${t("interlude")}</p>
       <p class="chno" aria-hidden="true" style="font-size:70px">I${F.icon("clock", "chico")}</p>
       <h1 class="title">${t("clk.title")}</h1>
       <p class="lede">${lede}</p>
-      <p class="lede">${t("clk.lede2", { left: C.lostWithTimeLeft, onTime: C.lostOnTime })}</p>
       <div class="figs"><div class="red"><b>${C.lostWithTimeLeft}</b><span>${es() ? "derrotas con medio reloj o más" : "losses with half the clock or more"}</span></div><div><b>${C.fastCriticalErrors}</b><span>${es() ? "errores críticos jugados demasiado rápido" : "critical errors played too fast"}</span></div><div><b>${C.lostOnTime}</b><span>${es() ? "perdidas por tiempo" : "lost on time"}</span></div></div>
     </div><div class="r">${clockScatter()}</div></div>
     ${secs.map((f) => sectionRow(f)).join("")}</div>`;
@@ -375,6 +379,7 @@
     const show = F._evShow && F._evShow.id === id ? F._evShow.k : 6;
     const s = f.level ? M.split(f.level, f.occurrences) : null;
     const no = M.sectionNo[f.id];
+    const rec = D.recommendations.find((r) => r.findingId === id);
     const order = M.sectionOrder, i = order.indexOf(f), prev = order[i - 1], next = order[i + 1];
     let html = `<div class="spread"><div class="row"><div class="v">
       <p class="kicker"><a href="${areaUrl(f.area)}" style="text-decoration:none">${areaLabel(f.area)}</a></p>
@@ -387,8 +392,8 @@
         <div><b>${M.totalWinLoss > 0 ? F.pct(f.winLoss / M.totalWinLoss, 1) : F.pct(0, 1)}</b><span>${t("f.numbers.ofAll")}</span></div>
       </div>
       ${f.kind === "game_pattern" ? `<p class="small muted" style="margin-top:14px">${t("f.patternNote")}</p>` : ""}
-      ${f.kind === "strategy_errors" ? `<aside class="note" style="margin-top:16px"><span class="nt">${es() ? "Sin motivo inventado" : "No invented reasons"}</span>${t("ch.strategyNote")}</aside>` : ""}
       ${s ? `<p class="kicker" style="margin-top:24px">${t("f.maiaSplit")}</p>${F.splitBar(s)}` : ""}
+      ${rec && F.wbStudy ? F.wbStudy(rec.rank) : ""}
     </div><div class="r">${gamesFigure(f)}</div></div>
     <div class="row full"><div class="v"><div class="hatchrule" style="margin:8px 0 22px"></div><h2 class="h2">${t("f.evidence")}</h2>
       <p class="small muted" style="margin-top:6px">${t("f.evidenceLede", { k: ev.length, s: Math.min(show, ev.length) })}</p></div></div>`;
@@ -399,7 +404,7 @@
       <div class="r">${F.levelNote(p)}${p.curve ? `<div style="margin-top:20px">${F.maiaFigure(p, { dno: k + 1, dia: did })}</div>` : ""}</div></div>`;
     }).join("");
     if (ev.length > show) html += `<div class="row full"><div class="v"><button class="btn" data-more>${t("f.more", { k: Math.min(6, ev.length - show) })}</button></div></div>`;
-    html += `<div class="row full"><div class="v"><hr class="rule"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">${prev ? `<a class="more" href="${findingUrl(prev)}">← §${M.sectionNo[prev.id]} ${F.findingTitle(prev)}</a>` : "<span></span>"}${next ? `<a class="more" href="${findingUrl(next)}">§${M.sectionNo[next.id]} ${F.findingTitle(next)}</a>` : ""}</div></div></div></div>`;
+    html += `<div class="row full"><div class="v"><hr class="rule"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">${prev ? `<a class="more" href="${findingUrl(prev)}">§${M.sectionNo[prev.id]} ${F.findingTitle(prev)}</a>` : "<span></span>"}${next ? `<a class="more" href="${findingUrl(next)}">§${M.sectionNo[next.id]} ${F.findingTitle(next)}</a>` : ""}</div></div></div></div>`;
     return {
       html, nav: "contents", ribbon: f.area === "clock" ? "clock" : f.area === "profile" || f.area === "style" ? "level" : "ch:" + f.area, where: `§${no} · ${F.findingTitle(f)}`, title: F.findingTitle(f),
       after(root) {
@@ -416,10 +421,9 @@
     if (f.kind === "opening_line") { const o = M.openingByKey[f.params.family + ":" + f.params.color]; if (o) o.gameIds.forEach((id) => ids.add(id)); }
     if (f.kind === "game_pattern") D.games.filter((g) => g.patterns.some((p) => p.pattern === f.key)).forEach((g) => ids.add(g.id));
     return `<figure class="fig"><div class="ft"><span class="fno">${t("figure")} ${++F.figCount}</span>${es() ? "Dónde pasó" : "Where it happened"}</div>
-      <div class="grid-wrap small">${F.gameGrid({ hl: ids, link: true, pips: false })}</div>
-      <figcaption>${es() ? `En ${ids.size} de ${M.N} partidas.` : `In ${ids.size} of ${M.N} games.`}</figcaption></figure>`;
+      <div class="grid-wrap small">${F.gameGrid({ hl: ids, link: true, pips: false })}</div></figure>`;
   }
-  function notFoundPage() { return `<div class="page"><p class="kicker">${t("toc.errata")}</p><h1 class="title">${es() ? "Esta página no existe." : "This page does not exist."}</h1><a class="more" href="#/contents">${t("toc.title")}</a></div>`; }
+  function notFoundPage() { return `<div class="page"><h1 class="title">${es() ? "Esta página no existe." : "This page does not exist."}</h1><a class="more" href="#/contents">${t("toc.title")}</a></div>`; }
 
   /* =============== Appendix A: the games =============== */
   F.route(/^\/appendix(?:\/(wins|losses|draws))?$/, (filter) => {
@@ -428,9 +432,7 @@
     const byColor = (c) => M.record(D.games.filter((g) => g.color === c).map((g) => g.id));
     const rec = D.sample.results;
     const html = `<div class="spread"><div class="row"><div class="v">
-      <p class="kicker">${t("appendix")} A</p>
       <h1 class="title">${t("app.title", { n: M.N })}</h1>
-      <p class="lede">${t("app.lede")}</p>
       <div class="paren" role="group" aria-label="Filter" style="margin-top:14px">${[["", "all"], ["wins", "wins"], ["losses", "losses"], ["draws", "draws"]].map(([k, l]) => `<a href="#/appendix${k ? "/" + k : ""}" aria-current="${(filter || "") === k}">${t("app." + l)}</a>`).join("")}</div>
       <figure class="fig" style="margin-top:8px"><div class="grid-wrap big">${F.gameGrid({ link: true, hl })}</div>${F.gridLegend()}
 </figure>
@@ -507,7 +509,7 @@
       g.accuracy != null ? `${F.pctv(g.accuracy, 1)} ${t("g.accuracy")}` : "",
       t("g.errors", { b: g.errors.blunder, m: g.errors.mistake, i: g.errors.inaccuracy }),
     ].filter(Boolean).join(" · ");
-    const head = `<p class="kicker">${t("appendix")} A · ${t("g.game", { n: g.no })}</p>
+    const head = `<p class="kicker">${t("g.game", { n: g.no })}</p>
       <p class="players"><span class="${g.color === "white" ? "me" : ""}">${esc(g.white.name)}</span>${g.white.rating != null ? ` <span class="rt">${g.white.rating}</span>` : ""} – <span class="${g.color === "black" ? "me" : ""}">${esc(g.black.name)}</span>${g.black.rating != null ? ` <span class="rt">${g.black.rating}</span>` : ""} <b class="num" style="margin-left:6px">${M.pgnResult(g)}</b></p>
       <p class="meta">${metaParts}</p>`;
     const pos0 = { fen: start ? g.plies[start - 1].fen : g.startFen, orientation: g.color, turn: "w" };
@@ -612,7 +614,7 @@
         <line data-wc-cur x1="${L}" x2="${L}" y1="${T}" y2="${H - B}" style="stroke:var(--ink);stroke-width:1.5"/>
       </svg>
       <svg viewBox="0 0 ${W} 48" style="margin-top:6px" aria-hidden="true" data-draw><g class="wipe">${bars}</g><line x1="${L}" x2="${W - R}" y1="44.5" y2="44.5" style="stroke:var(--rule)"/></svg>
-      <figcaption>${t("g.curveCap")} ${t("g.timeCap")}</figcaption></figure>`;
+      <figcaption>${t("g.curveCap")}</figcaption></figure>`;
   }
 
   /* =============== Appendix B: method =============== */
@@ -624,7 +626,7 @@
     const offsetNote = L.offsetWarning && shift != null
       ? `<aside class="note out" style="margin-top:14px"><span class="nt">${t("m.offsetWarnTitle")}</span>${t("m.offsetWarn", { shift: (shift > 0 ? "+" : "") + n(shift) })}</aside>` : "";
     const html = `<div class="spread"><div class="row"><div class="v">
-      <p class="kicker">${t("appendix")} B</p><h1 class="title">${t("m.title")}</h1><p class="lede">${t("m.lede")}</p>
+      <h1 class="title">${t("m.title")}</h1>
       <h2 class="h3" style="margin-top:28px">${t("m.engine")}</h2><p class="prose" style="margin-top:6px">${t("m.engineBody", { p1: n(S.pass1Nodes), p2: n(S.pass2Nodes) })}</p>
       <h2 class="h3" style="margin-top:22px">${t("m.samples")}</h2><p class="prose" style="margin-top:6px">${t("m.samplesBody", { occ: S.minSample.occurrences, games: S.minSample.games, og: S.minSample.openingGames, rg: S.minSample.repeatedGames })}</p>
       <h2 class="h3" style="margin-top:22px">${t("m.maia")}</h2><p class="prose" style="margin-top:6px">${t("m.maiaBody", { scale, errors: L.scope.errors, inScope: L.scope.inScope, out: L.scope.errors - L.scope.inScope, share: F.pct(L.scope.outOfScopeShare, 1), clock: L.scope.outOfScope.clock || 0, tc: L.scope.outOfScope.time_class || 0, noRating: L.scope.outOfScope.no_rating || 0 })}</p>${offsetNote}
@@ -692,7 +694,7 @@
     const sets = ["merida", "cburnett", "mpchess", "kiwen-suwi", "chessnut", "fantasy", "shapes"];
     const sw = (b) => { const st = { print: ["var(--sq-light)", "repeating-linear-gradient(-45deg,var(--hatch) 0 1px,transparent 1px 3px)"], grey: ["oklch(0.93 0.004 260)", "oklch(0.74 0.006 260)"], pencil: ["var(--paper)", "color-mix(in oklch,var(--ink) 16%,var(--paper))"], wood: ["#f0d9b5", "#b58863"] }[b]; return `<span class="sw"><i style="background:${st[0]}"></i><i style="background:${st[1]}"></i><i style="background:${st[1]}"></i><i style="background:${st[0]}"></i></span>`; };
     const html = `<div class="page">
-      <p class="kicker">${t("nav.settings")}</p><h1 class="title">${t("set.title")}</h1><p class="lede">${t("set.lede")}</p>
+      <h1 class="title">${t("set.title")}</h1>
       <div class="set-group" style="margin-top:26px"><div class="lab">${t("set.lang")}</div><div class="opts">${opt("lang", "en", "English")}${opt("lang", "es", "Español")}</div></div>
       <div class="set-group"><div class="lab">${t("set.theme")}</div><div class="opts">${opt("theme", "light", t("set.theme.light"))}${opt("theme", "dark", t("set.theme.dark"))}${opt("theme", "auto", t("set.theme.auto"))}</div></div>
       <div class="set-group"><div class="lab">${t("set.pieces")}</div><div class="opts">${sets.map((s) => opt("pieces", s, s, `<img src="folio/pieces/${s}/wN.svg" alt="">`)).join("")}</div></div>

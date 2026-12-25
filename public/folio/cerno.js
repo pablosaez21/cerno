@@ -10,16 +10,16 @@
   /* ---------- strings ---------- */
   Object.assign(I.en, {
     "lv.title": "Against your opponents",
-    "lv.kicker": "Chapter N",
-    "lv.lede": "Each class of decisions, compared with your opponents in the same games. Maia-3 sets the scale: Lichess blitz players at your level.",
+    
+    "lv.lede": "Compared with your opponents in the same games, on Maia-3’s scale (Lichess blitz players at your level).",
     "lv.overall": (p) => `Overall: ${p.gap} Elo against your opponents (95 %: ${p.lo} to ${p.hi}).`,
     "lv.col.class": "Decisions", "lv.col.gap": "Elo", "lv.col.ci": "95 %", "lv.col.grade": "Grade", "lv.col.n": "Moves",
     "lv.grade": "A: confirmed. B: suggestive. C: no evidence.",
-    "lv.clock": "By clock", "lv.style": "Style", "lv.styleLede": "Moves you choose more or less often than players at your level, after discounting what your opponents do.",
+    "lv.clock": "By clock", "lv.style": "Style", "lv.styleLede": "After discounting what your opponents do.",
     "lv.noStyle": "No style trait passes the threshold.",
     "lv.repertoire": "Repertoire", "lv.repLede": "Positions you reach in three or more games before move 12.",
     "lv.col.pos": "Position", "lv.col.you": "You", "lv.col.plus": "+400 play", "lv.col.engine": "Engine", "lv.col.games": "Games",
-    "lv.none": (p) => (p.reduced ? "No profile: without WebGPU, Maia-3 only checks your judged moves." : `No profile yet: it needs ${p.min} blitz games with ratings, and this study has ${p.blitz}.`),
+    "lv.none": (p) => (p.reduced ? "No profile: without WebGPU, Maia-3 only checks your judged moves." : p.blitz < p.min ? `No profile yet: it needs ${p.min} blitz games with ratings, and this study has ${p.blitz}.` : "This study has no profile."),
     "m.maiaBody": (p) => {
       const why = [];
       if (p.tc) why.push(`${p.tc} not blitz`);
@@ -67,7 +67,7 @@
     "lvx.lead.fetch": "Reading your games.", "lvx.lead.pass1": "Stockfish reads every position.", "lvx.lead.pass2": "A second, deeper look at the costly moves.",
     "lvx.lead.cand": "Weighing what players at your level would play.", "lvx.lead.ladder": "Building the Elo ladder.", "lvx.lead.book": "Typesetting the study.",
     "lvx.lead.done": "Done.", "lvx.lead.error": "The analysis stopped.",
-    "lvx.leave": "Your computer will be busy for a few minutes; that’s normal. Keep this tab open.",
+    "lvx.leave": "Keep this tab open. Your computer will be slow for a few minutes.",
     "lvx.games": (p) => `${p.n} games`, "lvx.elapsed": "elapsed",
     "lvx.noGpu": "No WebGPU: Maia-3 runs on the processor and only checks your judged moves. No profile against your opponents.",
     "lvx.idle": "No analysis running.",
@@ -78,16 +78,16 @@
   });
   Object.assign(I.es, {
     "lv.title": "Frente a tus rivales",
-    "lv.kicker": "Capítulo N",
-    "lv.lede": "Cada tipo de decisión, comparado con tus rivales de las mismas partidas. La escala la pone Maia-3: jugadores de blitz de Lichess de tu nivel.",
+    
+    "lv.lede": "Comparado con tus rivales de las mismas partidas, en la escala de Maia-3 (jugadores de blitz de Lichess de tu nivel).",
     "lv.overall": (p) => `En conjunto: ${p.gap} de Elo frente a tus rivales (95 %: de ${p.lo} a ${p.hi}).`,
     "lv.col.class": "Decisiones", "lv.col.gap": "Elo", "lv.col.ci": "95 %", "lv.col.grade": "Grado", "lv.col.n": "Jugadas",
     "lv.grade": "A: confirmado. B: indicio. C: sin pruebas.",
-    "lv.clock": "Según el reloj", "lv.style": "Estilo", "lv.styleLede": "Jugadas que eliges más o menos que los jugadores de tu nivel, descontando lo que hacen tus rivales.",
+    "lv.clock": "Según el reloj", "lv.style": "Estilo", "lv.styleLede": "Descontando lo que hacen tus rivales.",
     "lv.noStyle": "Ningún rasgo de estilo pasa el umbral.",
     "lv.repertoire": "Repertorio", "lv.repLede": "Posiciones a las que llegas en tres partidas o más antes de la jugada 12.",
     "lv.col.pos": "Posición", "lv.col.you": "Tú", "lv.col.plus": "+400 juegan", "lv.col.engine": "Motor", "lv.col.games": "Partidas",
-    "lv.none": (p) => (p.reduced ? "Sin perfil: sin WebGPU, Maia-3 solo revisa tus jugadas marcadas." : `Aún sin perfil: hacen falta ${p.min} partidas de blitz con Elo, y este estudio tiene ${p.blitz}.`),
+    "lv.none": (p) => (p.reduced ? "Sin perfil: sin WebGPU, Maia-3 solo revisa tus jugadas marcadas." : p.blitz < p.min ? `Aún sin perfil: hacen falta ${p.min} partidas de blitz con Elo, y este estudio tiene ${p.blitz}.` : "Este estudio no tiene perfil."),
     "m.maiaBody": (p) => {
       const why = [];
       if (p.tc) why.push(`${p.tc} no son blitz`);
@@ -135,7 +135,7 @@
     "lvx.lead.fetch": "Leyendo tus partidas.", "lvx.lead.pass1": "Stockfish lee cada posición.", "lvx.lead.pass2": "Segunda mirada, más profunda, a las jugadas caras.",
     "lvx.lead.cand": "Pesando qué jugarían los de tu nivel.", "lvx.lead.ladder": "Montando la escalera de Elo.", "lvx.lead.book": "Componiendo el estudio.",
     "lvx.lead.done": "Hecho.", "lvx.lead.error": "El análisis se ha parado.",
-    "lvx.leave": "El ordenador irá cargado unos minutos; es normal. Deja esta pestaña abierta.",
+    "lvx.leave": "Deja esta pestaña abierta. El ordenador irá lento unos minutos.",
     "lvx.games": (p) => `${p.n} partidas`, "lvx.elapsed": "transcurrido",
     "lvx.noGpu": "Sin WebGPU: Maia-3 va por el procesador y solo revisa tus jugadas marcadas. Sin perfil frente a rivales.",
     "lvx.idle": "No hay ningún análisis en marcha.",
@@ -206,7 +206,7 @@
     };
     const table = (list) => `<table class="bk"><thead><tr><th>${t("lv.col.class")}</th><th class="r">${t("lv.col.gap")}</th><th class="r">${t("lv.col.ci")}</th><th class="r">${t("lv.col.grade")}</th><th class="r">${t("lv.col.n")}</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table>`;
     if (!P) {
-      return { html: `<div class="page"><p class="kicker">${t("lv.kicker")}</p><h1 class="title">${t("lv.title")}</h1><p class="lede">${t("lv.none", { reduced: D.level && D.level.mode === "reduced", min: 30, blitz: (D.sample.byTimeClass && D.sample.byTimeClass.blitz) || 0 })}</p></div>`, nav: "contents", ribbon: "level", where: t("lv.title"), title: t("lv.title") };
+      return { html: `<div class="page"><h1 class="title">${t("lv.title")}</h1><p class="lede">${t("lv.none", { reduced: D.level && D.level.mode === "reduced", min: 30, blitz: (D.sample.byTimeClass && D.sample.byTimeClass.blitz) || 0 })}</p></div>`, nav: "contents", ribbon: "level", where: t("lv.title"), title: t("lv.title") };
     }
     const o = P.overall;
     const traits = (P.style || []).filter((s) => s.trait);
@@ -215,7 +215,6 @@
     const offsetNote = L.offsetWarning && L.opponentsTotalShift != null
       ? `<aside class="note out" style="margin-top:14px"><span class="nt">${t("m.offsetWarnTitle")}</span>${t("m.offsetWarn", { shift: sign(L.opponentsTotalShift) })}</aside>` : "";
     const html = `<div class="spread"><div class="row"><div class="v">
-      <p class="kicker">${t("chapter")}</p>
       <p class="chno" aria-hidden="true">N${F.icon("level", "chico")}</p>
       <h1 class="title">${t("lv.title")}</h1>
       <p class="lede">${t("lv.lede")}</p>
@@ -290,9 +289,9 @@
     // The browser killed the page mid-run and reloaded it (src/folio/mobile.ts).
     if (L0.status === "crashed") {
       const cr = L0.crash || { stage: "stockfish", resumable: false };
-      const go = cr.resumable ? `<button type="button" class="btn primary" data-resume>${t(cr.stage === "maia" ? "lvx.crash.goNoMaia" : "lvx.crash.go")} <span class="arr">→</span></button>` : "";
+      const go = cr.resumable ? `<button type="button" class="btn primary" data-resume>${t(cr.stage === "maia" ? "lvx.crash.goNoMaia" : "lvx.crash.go")}</button>` : "";
       return {
-        html: `<div class="page"><p class="kicker">${t("lvx.title")} · ${esc(L0.user || "")}</p><h1 class="title">${t("lvx.crash.t")}</h1><p class="lede">${t(cr.stage === "maia" ? "lvx.crash.maia" : "lvx.crash.sf")}</p><div class="btnrow" style="margin-top:22px">${go}<a class="btn${go ? " ghost" : ""}" href="#/">${t("set.newRun")}</a></div></div>`,
+        html: `<div class="page"><h1 class="title">${t("lvx.crash.t")}</h1><p class="lede">${t(cr.stage === "maia" ? "lvx.crash.maia" : "lvx.crash.sf")}</p><div class="btnrow" style="margin-top:22px">${go}<a class="btn${go ? " ghost" : ""}" href="#/">${t("set.newRun")}</a></div></div>`,
         noDock: true, noRibbon: true, title: t("lvx.title"),
         after(root) {
           const b = root.querySelector("[data-resume]");
@@ -305,10 +304,9 @@
     const ctr = (k) => `<div class="ctr" data-k="${k}"><b class="num">0</b><span>${t("sv.c." + k)}</span></div>`;
     const html = `<div class="sift"><div class="col col-l">
       <div class="w-a">
-        <p class="kicker">${t("lvx.title")} · ${esc(L0.user || "")}</p>
         <h1 class="ts-lead" data-lead aria-live="polite"></h1>
         <p class="sub num"><b data-clk>0:00</b> <span data-eta></span></p>
-        <div class="done-cta" hidden><a class="btn primary" href="#/contents" data-open>${t("lvx.open")} <span class="arr">→</span></a></div>
+        <div class="done-cta" hidden><a class="btn primary" href="#/contents" data-open>${t("lvx.open")}</a></div>
       </div>
       <div class="w-d"><ol class="stages">${STG.map((k) => `<li data-st="${k}"><span class="mk">○</span><span data-lb>${t("sv.s." + k)}</span><span class="ct num" data-ct></span></li>`).join("")}</ol>
         <div class="small faint leave">${t("lvx.leave")} <span data-why></span></div>
@@ -318,7 +316,7 @@
       <div class="w-b"><div class="grid-wrap pips-off">${F.blankGrid(N)}</div><div data-legend>${F.gridLegend(false)}</div></div>
       </div><div class="col col-r">
       <figure class="w-g galley"><div class="gl-board">${F.diagram({ p: { fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", orientation: "white", turn: "w" }, size: "small", caption: false, number: false, mode: "fen", draw: false, animMs: 0 })}</div>
-        <figcaption><span class="gk">${t("ts.galley")}</span><span data-gcap>${t("sv.gwait")}</span></figcaption></figure>
+        <figcaption><span data-gcap>${t("sv.gwait")}</span></figcaption></figure>
       <div class="w-k counters">${["games", "moves", "judged", "mist", "pat", "train"].map(ctr).join("")}</div>
       <div class="w-f"><ul class="feed" aria-label="${t("sv.found")}"></ul></div>
       </div>

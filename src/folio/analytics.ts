@@ -11,6 +11,11 @@ export interface PostHogClient {
 }
 
 const AREAS = new Set(["tactics", "strategy", "openings", "endgames"]);
+/** Workbook (public/folio/workbook.js): its categories, how an exercise was reached, and the first answer. */
+const WB_CATEGORIES = new Set(["attack", "defense", "endgame", "mixed", "strategy", "opening"]);
+const WB_MODES = new Set(["first", "study", "review", "practice", "pass"]);
+const WB_OUTCOMES = new Set(["right", "wrong", "revealed"]);
+const WB_BANDS = new Set(["600-800", "800-1000", "1000-1200", "1200-1400", "1400-1600", "1600-1800", "1800-2000"]);
 const STATIC_HASH_ROUTES = new Set([
   "card",
   "contents",
@@ -43,6 +48,12 @@ export function normalizeRoute(pathname: string, hash: string): string {
   if (head === "train") return "/#/train";
   if (head === "chapter") return parts[1] && AREAS.has(parts[1]) ? `/#/chapter/${parts[1]}` : "/#/chapter";
   if (head === "exercises") return parts[1] && AREAS.has(parts[1]) ? `/#/exercises/${parts[1]}` : "/#/exercises";
+  if (head === "workbook") {
+    if (parts[1] === "study") return "/#/workbook/study";
+    if (!WB_BANDS.has(parts[1])) return "/#/workbook";
+    const what = parts[2] === "review" || WB_CATEGORIES.has(parts[2]) ? `/${parts[2]}` : "";
+    return `/#/workbook/${parts[1]}${what}`;
+  }
   if (STATIC_HASH_ROUTES.has(head)) return `/#/${head}`;
   return "/#/other";
 }
@@ -129,6 +140,15 @@ export function trackFolioEvent(event: string, properties?: Record<string, unkno
     const outcome = properties?.outcome === "solved" || properties?.outcome === "revealed" ? properties.outcome : undefined;
     if (!outcome) return;
     track("exercise_completed", { category, outcome });
+  }
+  if (event === "workbook_answered") {
+    const allowed = (set: Set<string>, v: unknown) => (typeof v === "string" && set.has(v) ? v : undefined);
+    const band = allowed(WB_BANDS, properties?.band);
+    const category = allowed(WB_CATEGORIES, properties?.category);
+    const outcome = allowed(WB_OUTCOMES, properties?.outcome);
+    const mode = allowed(WB_MODES, properties?.mode);
+    if (!band || !category || !outcome || !mode) return;
+    track("workbook_answered", { band, category, outcome, mode });
   }
 }
 
