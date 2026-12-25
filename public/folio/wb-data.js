@@ -95,5 +95,25 @@
   const hidesSource = (it, low) => it.category === "mixed" || (!low && !!it.source && it.source.kind === "classic");
   /** A position with nothing to find: how many of its legal moves are right ("most" from two thirds, "many" from one third). */
   const howMany = (n, of) => (n * 3 >= of * 2 ? "most" : n * 3 >= of ? "many" : "several");
-  root.WBData = { createLoader, prepare, howMany, hidesSource, mixedKinds, scheduleMiss, reviewResult, due, passStart, passRecord, passResult, MASTERY, REVIEW_DAYS, REVIEW_DONE, DAY };
+  /* ---------- the exercises beside each recommendation of a study (src/core/workbook-plan.ts `sets`) ---------- */
+  const STUDY = { size: 6, themed: 4 };
+  /** n items spread evenly over a list, so that a short set still runs from easy to hard. */
+  const spread = (xs, n) => (xs.length <= n ? xs : Array.from({ length: n }, (_, i) => xs[Math.floor(((i + 0.5) * xs.length) / n)]));
+  /** Defence is tagged by what the game's move allowed; the rest, by its solution. */
+  const themeOf = (it) => (it.category === "defense" ? it.refutationTags : it.tags) || [];
+  /** rank -> its exercises. At most STUDY.themed share the finding's theme, so the theme does not give the answer
+   *  away; no exercise is in two sets; the same study and band always give the same sets. */
+  function studySets(file, sets) {
+    const out = {}, used = new Set();
+    for (const s of sets || []) {
+      const pool = (file.categories[s.category] || []).filter((it) => !used.has(it.id));
+      const themed = spread(pool.filter((it) => themeOf(it).some((x) => s.tags.includes(x))), STUDY.themed);
+      const list = [...themed, ...spread(pool.filter((it) => !themeOf(it).some((x) => s.tags.includes(x))), STUDY.size - themed.length)].sort((a, b) => a.k - b.k);
+      if (!list.length) continue;
+      list.forEach((it) => used.add(it.id));
+      out[s.rank] = list;
+    }
+    return out;
+  }
+  root.WBData = { createLoader, prepare, howMany, hidesSource, mixedKinds, scheduleMiss, reviewResult, due, studySets, STUDY, passStart, passRecord, passResult, MASTERY, REVIEW_DAYS, REVIEW_DONE, DAY };
 })(typeof window !== "undefined" ? window : globalThis);

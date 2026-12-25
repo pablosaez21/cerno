@@ -254,12 +254,14 @@
   });
 
   Object.assign(I.en, {
+    "wb.study": "From the workbook", "wb.studyTitle": "From your analysis",
     "wb.pick.src": "You play on", "wb.pick.tc": "Pace", "wb.pick.elo": "Your rating", "wb.pick.ref": "Approximate conversion: ChessGoals",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Pawn", "Passed pawn", "Knight", "Bishop", "Rook", "Queen", "King"],
     "wb.sheet": "Your scoresheet", "wb.sheetGave": "looked",
   });
   Object.assign(I.es, {
+    "wb.study": "Del cuaderno", "wb.studyTitle": "De tu análisis",
     "wb.pick.src": "Juegas en", "wb.pick.tc": "Ritmo", "wb.pick.elo": "Tu Elo", "wb.pick.ref": "Conversión aproximada: ChessGoals",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Peón", "Peón pasado", "Caballo", "Alfil", "Torre", "Dama", "Rey"],
@@ -625,6 +627,36 @@
     const area = OWN[c], list = M.exSets[area] || [];
     return list.length ? `<a class="more small wb-own" href="#/exercises/${area}/1">${t("wb.ownEx", { n: list.length })}</a>` : "";
   }
+
+  /* ---------- in the analysis: the workbook exercises that train a recommendation ---------- */
+  /** The six exercises of a recommendation in the reader's band, or null (no study, no band, file not here yet). */
+  function studySet(rank) {
+    const P = plan(), band = currentBand();
+    if (!P || !P.sets || !P.sets.some((s) => s.rank === rank)) return null;
+    if (state(band) !== "ready" || !band) return null; // the page is drawn again when the file arrives
+    const list = WBData.studySets(WB.bands[band], P.sets)[rank];
+    return list ? { band, cat: list[0].category, list } : null;
+  }
+  F.wbStudy = (rank) => {
+    const s = studySet(rank);
+    if (!s) return "";
+    const base = `#/workbook/study/${rank}/`, i = s.list.findIndex((it) => !first(it)), begun = s.list.some(first);
+    // the six done, it goes on where that section of the workbook was left
+    const href = i >= 0 ? base + (i + 1) : `#/workbook/${s.band}/${s.cat}/${nextTodo(WB.bands[s.band].categories[s.cat]).k}`;
+    return `<section class="wb-study" aria-label="${t("wb.study")}">
+      <a class="wb-cat-v" href="${href}" tabindex="-1" aria-hidden="true">${F.vignette(s.cat)}</a>
+      <div class="wb-study-b"><p class="kicker">${t("wb.study")}</p><p class="wb-study-n"><a href="${href}">${t("wb.cat." + s.cat)}</a></p>
+        <div class="wb-s"><span class="dots">${s.list.map((it, j) => `<a href="${base}${j + 1}" class="${dotCls(it)}" aria-label="${j + 1}"></a>`).join("")}</span></div></div>
+      <a class="btn" href="${href}">${t(begun ? "wb.continue" : "wb.start")}</a></section>`;
+  };
+  F.route(/^\/workbook\/study\/(\d)\/(\d+)$/, (rank, iStr) => {
+    const band = currentBand(), w = band && ready(band);
+    if (w) return w;
+    const s = studySet(+rank), i = Math.max(1, +iStr);
+    if (!s || i > s.list.length) return emptyPage();
+    const it = s.list[i - 1];
+    return trainer({ band, cat: s.cat, mode: "first", s: seriesOf(it.k), list: s.list, i, title: t("wb.studyTitle"), href: (j) => `#/workbook/study/${rank}/${j}`, doneHref: `#/preface#rec${rank}` }, it);
+  });
 
   /* ---------- the trainer ---------- */
   const CATS = "(attack|defense|endgame|mixed|strategy|opening)";

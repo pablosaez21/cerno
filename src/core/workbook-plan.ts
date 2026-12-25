@@ -3,13 +3,13 @@
 // recommended finding to one workbook category by a fixed rule (`categoryFor`), never a model.
 // Without a mapped recommendation the band's default order stays. The band itself comes from the
 // study's latest rating through a declared conversion; the player can always change it.
-import { bandById, bandFor, categoriesFor, CHESSCOM_RAPID_TO_LICHESS_RAPID, defaultOrder, LIBRARY_BANDS, lichessRapidFor, lichessWindow, type Band, type LibraryCategory } from "./library";
+import { bandById, bandFor, categoriesFor, CHESSCOM_RAPID_TO_LICHESS_RAPID, defaultOrder, LIBRARY_BANDS, lichessRapidFor, lichessWindow, type Band, type LibraryCategory, type LibraryTag } from "./library";
 import type { Profile, ProfileClass } from "./profile";
 import type { EvidenceRef, Finding, LevelSummary, Recommendation, RecommendationBasis } from "./report";
 import type { Source, TimeClass } from "./types";
 
 /** Bump when the plan's shape or rules change, so saved studies recompute it on load. */
-export const WORKBOOK_PLAN_VERSION = 2;
+export const WORKBOOK_PLAN_VERSION = 3;
 
 /** Tactic tags whose positions the defence category trains (the move allowed something). */
 export const DEFENSE_TAGS: readonly string[] = ["hanging_piece", "allowed_tactic", "allowed_mate"];
@@ -49,6 +49,39 @@ export function categoryFor(f: Pick<Finding, "kind" | "key" | "area">, tauOf: (c
   if (f.kind === "opening_line" || f.kind === "repertoire_leak") return "opening";
   if (f.kind === "endgame_type" || f.kind === "strategy_errors") return "not_personal";
   return undefined;
+}
+
+/** Computed tags of the exercises that train a tactic finding: on the solution in attack, on what the game's move allowed in defence. */
+const FINDING_TAGS: Readonly<Record<string, readonly LibraryTag[]>> = {
+  missed_mate: ["mate", "back_rank_mate"],
+  missed_capture: ["free_piece"],
+  missed_tactic: ["fork", "material", "promotion"],
+  allowed_mate: ["mate", "back_rank_mate"],
+  hanging_piece: ["free_piece"],
+  allowed_tactic: ["fork", "material", "promotion"],
+};
+const ENDING_TAGS: Readonly<Record<string, readonly LibraryTag[]>> = { pawn: ["pawn_ending"], rook: ["rook_ending"], minor: ["minor_ending"], queen: ["queen_ending"] };
+
+/** The workbook exercises that train one recommendation of the report: a category and, when they can be told apart, their tags. */
+export interface WorkbookSet {
+  rank: number;
+  findingId: string;
+  category: LibraryCategory;
+  /** Which exercises go first; empty when the finding has no matching tag. */
+  tags: readonly LibraryTag[];
+}
+
+/**
+ * What the report's page offers next to a recommendation it already makes. Wider than the picks: it
+ * claims nothing about the player, so endgame and strategy findings (level-typical) have their
+ * exercises too; a class without real spread (`"no_spread"`) still has none.
+ */
+export function setFor(f: Pick<Finding, "id" | "kind" | "key" | "area">, rank: number, tauOf: (classId: string) => number | null | undefined): WorkbookSet | undefined {
+  const cat = categoryFor(f, tauOf);
+  if (cat === undefined || cat === "no_spread" || cat === "repertoire") return undefined;
+  const category = cat !== "not_personal" ? cat : f.kind === "endgame_type" ? "endgame" : "strategy";
+  const tags = (f.kind === "tactic_tag" ? FINDING_TAGS[f.key] : f.kind === "endgame_type" ? ENDING_TAGS[f.key] : undefined) ?? [];
+  return { rank, findingId: f.id, category, tags };
 }
 
 export interface WorkbookPick {
@@ -117,6 +150,8 @@ export interface WorkbookPlan {
   /** Mapped recommendations in the report's order, one per category. Every band's categories; the page keeps the band's. */
   picks: WorkbookPick[];
   skipped: WorkbookSkip[];
+  /** The exercises to offer beside each recommendation, in its order. The page keeps those whose category the band has. */
+  sets: WorkbookSet[];
 }
 
 /**
@@ -207,7 +242,7 @@ export function workbookPlan(
   input: { recommendations?: Recommendation[]; findings?: Finding[]; profile?: Profile },
   rating: { value: number; source: Source; timeClass: TimeClass } | undefined,
 ): WorkbookPlan {
-  const plan: WorkbookPlan = { version: WORKBOOK_PLAN_VERSION, picks: [], skipped: [] };
+  const plan: WorkbookPlan = { version: WORKBOOK_PLAN_VERSION, picks: [], skipped: [], sets: [] };
   const band = guessBand(rating);
   if (band) plan.band = band;
   const classes = new Map<string, ProfileClass>((input.profile?.classes ?? []).map((c) => [c.id, c]));
@@ -218,6 +253,8 @@ export function workbookPlan(
     const f = findings.get(r.findingId);
     if (!f) continue;
     const base = { findingId: f.id, rank: r.rank, basis: r.basis };
+    const set = setFor(f, r.rank, tauOf);
+    if (set) plan.sets.push(set);
     const cat = categoryFor(f, tauOf);
     if (cat === undefined) { plan.skipped.push({ ...base, reason: "no_category" }); continue; }
     if (cat === "no_spread" || cat === "not_personal") { plan.skipped.push({ ...base, reason: cat, ...(f.kind === "profile_gap" ? { classId: f.key } : {}) }); continue; }

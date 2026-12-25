@@ -184,3 +184,18 @@ describe("plan from the report's recommendations", () => {
     expect(plan.band?.id).toBe("1000-1200");
   });
 });
+
+describe("exercises beside each recommendation", () => {
+  it("every recommendation the workbook trains has its set, duplicates and level-typical ones too, and the picks stay as they were", () => {
+    const fs = [finding("tactic_tag", "allowed_tactic"), finding("tactic_tag", "hanging_piece"), finding("strategy_errors", "errors"), finding("endgame_type", "rook"), finding("tactic_tag", "missed_mate")];
+    const plan = planOf(fs, { band: 1500 });
+    expect(plan.sets.map((s) => [s.rank, s.category, s.tags])).toEqual([
+      [1, "defense", ["fork", "material", "promotion"]], [2, "defense", ["free_piece"]], [3, "strategy", []], [4, "endgame", ["rook_ending"]], [5, "attack", ["mate", "back_rank_mate"]],
+    ]);
+    expect(plan.picks.map((p) => p.category)).toEqual(["defense", "attack"]);
+  });
+  it("nothing is offered for a class without real spread or a finding the workbook does not train", () => {
+    const plan = planOf([finding("profile_gap", "phase:endgame"), finding("profile_gap", "demand:quiet"), finding("clock", "fast_critical")], { band: 1500 });
+    expect(plan.sets).toEqual([]);
+  });
+});

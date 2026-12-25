@@ -218,6 +218,31 @@ describe("wb-data.js mastery (bands below 1200)", () => {
   });
 });
 
+describe("wb-data.js, the exercises beside a recommendation", () => {
+  const DIR = path.join(ROOT, "public/folio/library");
+  const D2 = D as unknown as { studySets: (f: LibraryBandFile, s: unknown[]) => Record<string, (LibraryBandFile["categories"]["attack"] & object)>; STUDY: { size: number; themed: number }; prepare: (f: unknown) => LibraryBandFile };
+  const sets = [
+    { rank: 1, category: "defense", tags: ["fork", "material", "promotion"] }, { rank: 2, category: "defense", tags: ["free_piece"] },
+    { rank: 3, category: "attack", tags: ["mate", "back_rank_mate"] }, { rank: 4, category: "strategy", tags: [] },
+  ];
+  for (const f of fs.readdirSync(DIR).filter((x) => /^\d/.test(x))) it(`${f}: six each, theme first but never only the theme, easy to hard, none twice`, () => {
+    const file = D2.prepare(JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")));
+    const out = D2.studySets(file, sets);
+    expect(Object.keys(out)).toEqual(file.categories.strategy?.length ? ["1", "2", "3", "4"] : ["1", "2", "3"]);
+    const ids = Object.values(out).flat().map((x) => x.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const list of Object.values(out)) {
+      expect(list).toHaveLength(D2.STUDY.size);
+      const ks = list.map((x) => (x as unknown as { k: number }).k);
+      expect(ks).toEqual([...ks].sort((a, b) => a - b));
+    }
+    expect(out[3].filter((x) => x.tags.some((g) => g === "mate" || g === "back_rank_mate")).length).toBeLessThanOrEqual(D2.STUDY.themed);
+    expect(out[3].some((x) => x.tags.includes("mate"))).toBe(true);
+    expect(out[1].some((x) => x.refutationTags?.some((g) => ["fork", "material", "promotion"].includes(g)))).toBe(true);
+    expect(D2.studySets(file, sets)).toEqual(out);
+  });
+});
+
 describe("workbook.js texts", () => {
   const src = fs.readFileSync(path.join(ROOT, "public/folio/workbook.js"), "utf8");
   const keys = (lang: string) => new Set([...src.matchAll(new RegExp(`Object\\.assign\\(I\\.${lang}, \\{([\\s\\S]*?)\\n  \\}\\);`, "g"))].flatMap((b) => [...b[1].matchAll(/"(wb\.[\w.:]+)":/g)].map((m) => m[1])));

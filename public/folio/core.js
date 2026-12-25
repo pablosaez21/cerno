@@ -223,7 +223,7 @@
     const prev = F._lastPath;
     const samePage = prev === path;
     // a step inside one set (next exercise, appendix filter, another game) is not a new page: no entrance stagger
-    const fam = (x) => { const m = /^\/(exercises|train|appendix|game|position|workbook\/[\d-]+\/\w+)\b/.exec(x || ""); return m && m[1]; };
+    const fam = (x) => { const m = /^\/(exercises|train|appendix|game|position|workbook\/(?:study\/\d|[\d-]+\/\w+))\b/.exec(x || ""); return m && m[1]; };
     const step = !samePage && prev != null && fam(prev) && fam(prev) === fam(path);
     // A view transition swaps a frame later. If the page is rendered again before that (its data arrived),
     // the older swap must not land on top of the newer one; its scroll to the top still counts.

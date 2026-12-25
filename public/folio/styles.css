@@ -1291,8 +1291,8 @@ html.mo .wbp-tcs::after, html.mo .wbp-rank:not(.still)::before { transition: tra
 .wbp-rank button:last-child .wbp-sq { box-shadow: inset 0 1px 0 var(--ink), inset 0 -1px 0 var(--ink), inset -1px 0 0 var(--ink); }
 .wbp-sq.l, .vg i.l { background-color: var(--vg-l); }
 .wbp-sq.d, .vg i.d { background: var(--vg-d); }
-.wb, .wb-door { --vg-l: var(--sq-light); --vg-d: var(--sq-light) repeating-linear-gradient(-45deg, var(--hatch) 0 1px, transparent 1px 5px); }
-:root[data-theme="dark"] :is(.wb, .wb-door) { --vg-l: oklch(0.74 0.012 250); --vg-d: oklch(0.55 0.02 252); }
+.wb, .wb-door, .wb-study { --vg-l: var(--sq-light); --vg-d: var(--sq-light) repeating-linear-gradient(-45deg, var(--hatch) 0 1px, transparent 1px 5px); }
+:root[data-theme="dark"] :is(.wb, .wb-door, .wb-study) { --vg-l: oklch(0.74 0.012 250); --vg-d: oklch(0.55 0.02 252); }
 .rkp { position: absolute; z-index: 2; inset: 5%; width: 90%; height: 90%; transition: transform 320ms var(--ease-out); }
 .wbp-sq .pp { position: absolute; z-index: 2; right: 7%; top: 9%; width: 20%; height: 32%; }
 .wbp-n > span { display: inline-block; }
@@ -1363,6 +1363,15 @@ html.mo .wbh.wait :is(.wb-cats, .wbh-cap) { transition-delay: 220ms; }
 /* the category whose turn it is: same paper, larger print, and the list's only red button */
 .wb-cat.up { grid-template-columns: 148px minmax(0, 1fr); }
 .wb-cat.up .wb-cat-n { font-size: 32px; }
+
+/* in the analysis, beside a recommendation: the workbook exercises that train it */
+.wb-study { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; gap: 14px 18px; margin-top: 34px; padding: 18px 0; border: 1px solid var(--ink); border-width: 1px 0; }
+.wb-study .kicker { margin: 0; }
+.wb-study-n { margin: 2px 0 10px; font: 400 25px/1.12 var(--serif); letter-spacing: -.015em; }
+.wb-study-n a { text-decoration: none; }
+.wb-study .dots { grid-template-columns: repeat(6, 24px); }
+.wb-study .btn { justify-self: start; }
+@media (min-width: 700px) { .wb-study { grid-template-columns: 132px minmax(0, 1fr) auto; } }
 
 /* vignettes: a corner of a board, one red pencil stroke */
 .vg { display: block; }

@@ -225,6 +225,7 @@
         ${set.length ? `<p class="kicker" style="margin-top:20px">${t("pre.positions", { n: set.length })}</p>
         <div class="strip">${set.slice(0, 6).map((p, i) => `<a href="#/train/${r.rank}/${i + 1}">${F.diagram({ p, size: "small", caption: false, number: false })}<p class="cap"><b>${p.no}</b> ${F.mvn(p.ply, p.played.san, { cls: "bad", glyph: M.glyph(p.judgement) })}</p></a>`).join("")}</div>
         <div class="btnrow" style="margin-top:20px"><a class="btn primary" href="#/train/${r.rank}/1">${t("pre.go", { n: set.length })}</a></div>` : ""}
+        ${F.wbStudy ? F.wbStudy(r.rank) : ""}
       </div><div class="r desk-only">${p0 ? F.diagram({ p: p0, tools: F.diaTools(p0) }) : ""}</div></div>`;
     }).join("");
     const html = `<div class="spread"><div class="row"><div class="v"><h1 class="title">${es() ? "Qué trabajar" : "What to work on"}</h1></div><div class="r"></div></div>${rows}</div>`;
@@ -378,6 +379,7 @@
     const show = F._evShow && F._evShow.id === id ? F._evShow.k : 6;
     const s = f.level ? M.split(f.level, f.occurrences) : null;
     const no = M.sectionNo[f.id];
+    const rec = D.recommendations.find((r) => r.findingId === id);
     const order = M.sectionOrder, i = order.indexOf(f), prev = order[i - 1], next = order[i + 1];
     let html = `<div class="spread"><div class="row"><div class="v">
       <p class="kicker"><a href="${areaUrl(f.area)}" style="text-decoration:none">${areaLabel(f.area)}</a></p>
@@ -391,6 +393,7 @@
       </div>
       ${f.kind === "game_pattern" ? `<p class="small muted" style="margin-top:14px">${t("f.patternNote")}</p>` : ""}
       ${s ? `<p class="kicker" style="margin-top:24px">${t("f.maiaSplit")}</p>${F.splitBar(s)}` : ""}
+      ${rec && F.wbStudy ? F.wbStudy(rec.rank) : ""}
     </div><div class="r">${gamesFigure(f)}</div></div>
     <div class="row full"><div class="v"><div class="hatchrule" style="margin:8px 0 22px"></div><h2 class="h2">${t("f.evidence")}</h2>
       <p class="small muted" style="margin-top:6px">${t("f.evidenceLede", { k: ev.length, s: Math.min(show, ev.length) })}</p></div></div>`;

@@ -62,7 +62,7 @@
     box.querySelectorAll("details.why").forEach((d) => { const b = d.querySelector(".why-b"); if (b) d.replaceWith(b); else d.remove(); });
     box.querySelectorAll("details").forEach((d) => (d.open = true));
     // what only works on screen goes, and so does a row left with nothing to show (the chapter's prev/next links)
-    box.querySelectorAll("[data-gprev], .btnrow, .more, .paren, .dia-tools, .dia-line").forEach((el) => el.remove());
+    box.querySelectorAll("[data-gprev], .btnrow, .more, .paren, .dia-tools, .dia-line, .wb-study").forEach((el) => el.remove());
     box.querySelectorAll(".row").forEach((row) => { if (!row.textContent.trim() && !row.querySelector("svg, .dia, img, .cell")) row.remove(); });
     return { meta: r, box, dias };
   }
