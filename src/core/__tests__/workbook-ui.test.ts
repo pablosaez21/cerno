@@ -235,6 +235,13 @@ describe("workbook.js texts", () => {
   it("where the task is not to lose anything, the prompt says only who is to move", () => {
     for (const c of ["defense", "opening", "mixed"]) expect([...src.matchAll(new RegExp(`"wb\\.prompt\\.${c}": "([^"]*)"`, "g"))].map((m) => m[1]), c).toEqual(["{toPlay}.", "{toPlay}."]);
   });
+  it("the front page links to the notes, and both speak of the same band when none is chosen", () => {
+    const front = src.slice(src.indexOf("function frontPage()"), src.indexOf("F.route(/^\\/workbook\\/notes$/"));
+    const notes = src.slice(src.indexOf("F.route(/^\\/workbook\\/notes$/"));
+    expect(front).toContain('href="#/workbook/notes"');
+    expect(front).toContain("band = mine || PREVIEW");
+    expect(notes).toContain("currentBand() || PREVIEW");
+  });
   it("every text the code asks for by its full name exists", () => {
     const STORED = ["wb.band", "wb.scale"]; // what the page remembers, not texts
     const asked = new Set([...src.matchAll(/"(wb\.[\w.]*\w)"(?!:)/g)].map((m) => m[1]).filter((k) => !STORED.includes(k)));

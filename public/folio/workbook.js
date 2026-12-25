@@ -549,6 +549,7 @@
       ${mine ? review : ""}
       <ol class="wb-cats">${cats.map(row).join("")}</ol>
       ${P ? skipBlock(P, picks) : ""}
+      <a class="more" href="#/workbook/notes">${t("wb.notes")}</a>
     </div>`;
     const wire = (root) => {
       // the pieces of the next position, afloat; the printed diagram stays where there is no WebGL
@@ -694,7 +695,7 @@
   F.route(/^\/workbook\/notes$/, () => {
     const ix = state(null);
     if (ix !== "ready") return statePage(ix, null);
-    const nb = currentBand() || (bands().find((b) => b.built) || {}).id;
+    const nb = currentBand() || PREVIEW; // the band the front page is showing
     const st = state(nb);
     if (st !== "ready") return statePage(st, nb);
     const file = WB.bands[nb];
