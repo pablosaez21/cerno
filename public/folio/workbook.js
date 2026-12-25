@@ -254,15 +254,15 @@
   });
 
   Object.assign(I.en, {
-    "wb.study": "From the workbook", "wb.studyTitle": "From your analysis",
-    "wb.pick.src": "You play on", "wb.pick.tc": "Pace", "wb.pick.elo": "Your rating", "wb.pick.ref": "Approximate conversion: ChessGoals",
+    "wb.go": "Train", "wb.study": "From the workbook", "wb.studyTitle": "From your analysis",
+    "wb.pick.src": "You play on", "wb.pick.tc": "Pace", "wb.pick.elo": "Your rating", "wb.pick.ref": "Approx., by ChessGoals",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Pawn", "Passed pawn", "Knight", "Bishop", "Rook", "Queen", "King"],
     "wb.sheet": "Your scoresheet", "wb.sheetGave": "looked",
   });
   Object.assign(I.es, {
-    "wb.study": "Del cuaderno", "wb.studyTitle": "De tu análisis",
-    "wb.pick.src": "Juegas en", "wb.pick.tc": "Ritmo", "wb.pick.elo": "Tu Elo", "wb.pick.ref": "Conversión aproximada: ChessGoals",
+    "wb.go": "Entrenar", "wb.study": "Del cuaderno", "wb.studyTitle": "De tu análisis",
+    "wb.pick.src": "Juegas en", "wb.pick.tc": "Ritmo", "wb.pick.elo": "Tu Elo", "wb.pick.ref": "Aprox., según ChessGoals",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Peón", "Peón pasado", "Caballo", "Alfil", "Torre", "Dama", "Rey"],
     "wb.sheet": "Tu planilla", "wb.sheetGave": "mirada",
@@ -369,7 +369,7 @@
         }).join("")}
       </div>
       <div class="wbp-end">${opts.compact ? "" : `<p class="wbp-me" aria-live="polite">${i < 0 ? "" : `<b>${wordAt("wb.rank", i)}</b> <span class="num">${range(cur)}</span>`}</p>`}
-        <a class="wbp-ref link${currentScale() === "chesscom_rapid" ? " off" : ""}" href="https://chessgoals.com/rating-comparison/" target="_blank" rel="noopener">${t("wb.pick.ref")} ↗</a></div>
+        <a class="wbp-ref link${currentScale() === "chesscom_rapid" ? " off" : ""}" href="https://chessgoals.com/rating-comparison/" target="_blank" rel="noopener">${t("wb.pick.ref")} ↗</a>${opts.compact ? `<button type="button" class="btn primary wbp-go" data-pick-go ${i < 0 ? "disabled" : ""}>${t("wb.go")}</button>` : ""}</div>
     </section>`;
   }
   /** The picker already on the page takes the new choice: the marker slides, the ring is drawn on the new
@@ -397,6 +397,8 @@
     if (first) { void rank.offsetWidth; rank.classList.remove("still"); }
     rank.classList.toggle("none", nr.classList.contains("none"));
     box.querySelector(".wbp-ref").classList.toggle("off", next.content.querySelector(".wbp-ref").classList.contains("off"));
+    const goBtn = box.querySelector("[data-pick-go]");
+    if (goBtn) goBtn.disabled = next.content.querySelector("[data-pick-go]").disabled;
     const me = box.querySelector(".wbp-me"), nm = next.content.querySelector(".wbp-me");
     if (me && me.innerHTML !== nm.innerHTML) {
       const old = [...me.children].map((x) => x.textContent);
@@ -404,8 +406,8 @@
       [...me.children].forEach((x, i) => x.textContent !== old[i] && F.swapIn(x));
     }
   }
-  /** Clicks and arrow keys on the picker. The page stays as it is until the band's file is in memory; then
-   *  `go` runs (the cover opens the workbook) or the front page takes the new band in place. */
+  /** Clicks and arrow keys on the picker. On the cover (`go`) a level is only chosen: the button beside it
+   *  leaves the page. On the front page the new band is taken in place once its file is in memory. */
   function pickerEvents(root, go) {
     const box = root.querySelector(".wbp");
     if (!box) return;
@@ -418,11 +420,12 @@
         if (!F.store.get("wb.scale", null)) F.store.set("wb.scale", currentScale());
         F.store.set("wb.band", k);
         retune(box, k);
+        F.playRank(box.querySelector(`[data-pick-band="${k}"]`), bandNo(k));
+        if (go) { fetchBand(k); return; }
         const page = root.querySelector(".wbh");
         const settled = () => {
           if (!box.isConnected || currentBand() !== k) return; // another choice, or another page, came first
           page && page.classList.remove("wait");
-          if (go) return go(k);
           if (WB.bands[k]) { refresh(root); near(k); } else { F._keepScroll = true; F.render(); } // it failed: the error page, with its retry
         };
         if (WB.bands[k]) return settled();
@@ -430,6 +433,12 @@
         L.load(k).then(settled);
       },
     };
+    const goBtn = box.querySelector("[data-pick-go]");
+    if (go && goBtn) {
+      fetchBand(currentBand());
+      // the box itself travels to its place on the next page, so what was chosen is never lost from sight
+      goBtn.addEventListener("click", () => { const h = document.documentElement; h.classList.add("vt-pick"); setTimeout(() => h.classList.remove("vt-pick"), 1200); go(); });
+    }
     // the files one step away are fetched ahead, and any other as soon as it is pointed at
     const near = (id) => { const i = bandNo(id); [i - 1, i + 1].forEach((j) => bands()[j] && fetchBand(bands()[j].id)); };
     if (!go) setTimeout(() => box.isConnected && near(currentBand() || PREVIEW), 600);

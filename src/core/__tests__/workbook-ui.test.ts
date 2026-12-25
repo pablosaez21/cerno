@@ -533,3 +533,38 @@ describe("motion.js, the solution", () => {
     expect(c.cls).toEqual(["key"]);
   });
 });
+
+describe("wb-art.js, a level is chosen", () => {
+  const anims: { frames: { offset?: number; transform: string }[]; opts: { duration: number; id?: string } }[] = [];
+  const F: Record<string, unknown> = { motionOK: () => true, piecePath: () => "" };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio/wb-art.js"), "utf8"), { window: { F }, F, navigator: {}, setTimeout: () => 0 });
+  const moves = F.rankMoves as { ms: number; land: number; steps: number[][] }[];
+  const piece = () => ({ animate: (frames: never, opts: never) => { anims.push({ frames, opts }); return {}; }, getAnimations: () => [] });
+  const row = Array.from({ length: 7 }, () => { const p = piece(); return { p, classList: { add() {}, remove() {} }, querySelectorAll: () => [], querySelector: (q: string) => (q === ".rkp" ? p : { insertAdjacentHTML() {}, remove() {} }), parentNode: null as unknown }; });
+  row.forEach((b) => (b.parentNode = { children: row }));
+  const play = F.playRank as (b: unknown, i: number) => void;
+  it("each of the seven pieces has its own move, in order, short, and lands before it ends", () => {
+    expect(moves).toHaveLength(7);
+    expect(new Set(moves.map((m) => JSON.stringify(m.steps))).size).toBe(7);
+    for (const m of moves) {
+      const at = m.steps.map((s) => s[0]);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+      expect(m.ms).toBeLessThan(900);
+      expect(at).toContain(m.land);
+    }
+  });
+  it("every move ends at rest, and the other six feel it", () => {
+    for (let i = 0; i < 7; i++) {
+      anims.length = 0;
+      play(row[i], i);
+      expect(anims).toHaveLength(7);
+      expect(anims[0].frames.at(-1)!.transform).toBe("translate(0%, -7%) rotate(0deg) scale(1.1, 1.1)");
+    }
+  });
+  it("without motion nothing moves", () => {
+    F.motionOK = () => false;
+    anims.length = 0;
+    play(row[0], 0);
+    expect(anims).toHaveLength(0);
+  });
+});

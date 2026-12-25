@@ -668,6 +668,8 @@ html.mo .ribbon { view-transition-name: ribbon; }
 html.vt-fade .dock, html.vt-fade .ribbon { view-transition-name: none; }
 html.vt-fade::view-transition-old(root) { animation: none; }
 html.vt-fade::view-transition-new(root) { animation: vtIn 440ms var(--ease-out) both; }
+html.vt-pick .wbp { view-transition-name: picker; }
+::view-transition-group(picker) { animation-duration: 520ms; animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
 ::view-transition-group(dia) { animation-duration: 460ms; animation-timing-function: cubic-bezier(.32,.72,0,1); }
 @media (prefers-reduced-motion: reduce) {
   main.fade { animation: none; }
@@ -1302,11 +1304,21 @@ html.mo .wbp-tcs::after, html.mo .wbp-rank:not(.still)::before { transition: tra
 :root[data-theme="dark"] .wbp .pp path { stroke: #bf2c24; }
 :root[data-theme="dark"] .tcico { --tc-g: #1b1d22; --tc-t: #f5efe3; }
 .wbp-rank .on .rkp { transform: translateY(-7%) scale(1.1); }
+.wbp-rank button:active .rkp { transform: translateY(3%) scale(1.04, .92); transition-duration: 90ms; }
+.wbp-rank .playing .rkp { z-index: 4; } /* only the piece: raising its square would hide the red marker */
+.wbp-sq .rk-pop { inset: 0 !important; width: 100% !important; height: 100% !important; z-index: 1; }
+.wbp-sq .rk-pop path { stroke-width: 4.5 !important; vector-effect: none !important; stroke-dasharray: .45 2; stroke-dashoffset: .46; animation: rkPop 460ms cubic-bezier(.2, .7, .3, 1) var(--at) both; }
+@keyframes rkPop { from { stroke-dashoffset: .46; opacity: 1; } 70% { opacity: 1; } to { stroke-dashoffset: -1; opacity: 0; } }
+/* leaving the cover: off until a level is chosen, then the one red thing in the box */
+.wbp-go { margin-top: 12px; min-width: 132px; }
+.btn.primary.wbp-go[disabled] { opacity: 1; background: transparent; border-color: var(--ink-3); color: var(--ink-3); transform: none; }
+html.mo .wbp-go { transition: transform var(--dur-fast) var(--ease-out), background-color 260ms var(--ease-out) 180ms, border-color 260ms var(--ease-out) 180ms, color 200ms 180ms; }
 .wbp-me { margin-top: 14px; min-height: 36px; font-size: 18px; line-height: 1.35; }
 .wbp-me b { font: 500 25px/1 var(--serif); margin-right: 6px; }
 /* the bands are Chess.com rapid: on any other scale their numbers come from ChessGoals' table */
 .wbp-end { display: flex; align-items: baseline; justify-content: space-between; gap: 0 16px; }
-.wbp-ref { margin-top: 10px; font-size: 14.5px; color: var(--ink-2); }
+.wbp-ref { margin-top: 10px; font-size: 14.5px; color: var(--ink-2); white-space: nowrap; }
+.wbp-end .wbp-me { white-space: nowrap; }
 .wbp-ref.off { visibility: hidden; }
 .wbp-me .num { color: var(--ink-2); }
 @media (hover: hover) {
@@ -1399,6 +1411,8 @@ html.mo .wbh.wait :is(.wb-cats, .wbh-cap) { transition-delay: 220ms; }
 .wbp.compact .wbp-t .tcico { width: 36px; height: 36px; }
 .wbp.compact .wbp-t b { font-size: 21px; }
 .wbp.compact .wbp-tcs { margin: 6px 0 12px; }
+.wbp.compact .wbp-end { align-items: center; }
+.wbp.compact .wbp-ref { margin-top: 12px; }
 
 /* =================== Workbook: scoresheet and result =================== */
 .wb-sheet { display: none; }
@@ -1511,6 +1525,7 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
   .wbp-rank { order: 2; margin-top: 6px; }
   .wbp-end { display: contents; }
   .wbp-ref { order: 3; grid-column: 1 / -1; margin-top: 8px; font-size: 14px; }
+  .wbp-go { order: 4; grid-column: 1 / -1; width: 100%; }
   .wbp-ref.off { display: none; }
   .wbh-sc canvas { aspect-ratio: auto; height: clamp(210px, calc(100svh - var(--head-h) - var(--wb-rest)), 256px); }
   /* the note stands beside the machine, never on it */
@@ -1542,7 +1557,8 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
   body:not(.no-dock) .wbh-sc canvas { height: 190px; }
   body:not(.no-dock) .wbh-cap { margin-top: 4px; }
 }
-@media (max-width: 380px) { .wbp-l { font-size: 15px; } .wbp-src { gap: 0 6px; } .wbp-s { font-size: 18.5px; } .wbp-s > span { padding: 7px 8px; } }
+@media (min-width: 1000px) and (max-width: 1120px) { .wbp-end { gap: 0 8px; } .wbp-me { font-size: 15px; } .wbp-me b { font-size: 19px; margin-right: 3px; } .wbp-ref { font-size: 13px; } }
+@media (max-width: 380px) { .wbp-me { font-size: 15px; } .wbp-me b { font-size: 18px; margin-right: 3px; } .wbp-l { font-size: 15px; } .wbp-src { gap: 0 6px; } .wbp-s { font-size: 18.5px; } .wbp-s > span { padding: 7px 8px; } }
 /* nothing to point with: the machine is named from the start */
 @media (hover: none) { .wbh-stage .wbh-tag { opacity: 1; } }
 /* =================== Reading the solution: the board stays in view =================== */
