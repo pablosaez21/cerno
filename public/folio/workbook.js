@@ -663,7 +663,7 @@
     const s = studySet(+rank), i = Math.max(1, +iStr);
     if (!s || i > s.list.length) return emptyPage();
     const it = s.list[i - 1];
-    return trainer({ band, cat: s.cat, mode: "first", s: seriesOf(it.k), list: s.list, i, title: t("wb.studyTitle"), href: (j) => `#/workbook/study/${rank}/${j}`, doneHref: `#/preface#rec${rank}` }, it);
+    return trainer({ band, cat: s.cat, mode: "first", study: true, s: seriesOf(it.k), list: s.list, i, title: t("wb.studyTitle"), href: (j) => `#/workbook/study/${rank}/${j}`, doneHref: `#/preface#rec${rank}` }, it);
   });
 
   /* ---------- the trainer ---------- */
@@ -744,6 +744,9 @@
     const timed = lowBand(band) && (ctx.mode === "pass" || (ctx.mode === "first" && !first(it)));
     let tried = ""; // the first move tried, in SAN
     const record = (v) => {
+      // counted once per answer, and a first attempt once ever; no exercise id is sent (src/folio/analytics.ts)
+      if (!recorded && !(ctx.mode === "first" && first(it)) && window.CernoApp && window.CernoApp.track)
+        window.CernoApp.track("workbook_answered", { band, category: cat, outcome: v, mode: ctx.study ? "study" : ctx.mode });
       if (timed && !recorded) WBData.passRecord(F.store, band, cat, ctx.s, it.id, v === "right", (Date.now() - t0) / 1000);
       if (ctx.mode === "first") { setFirst(it, v, tried); refreshSheet(it); }
       else if (ctx.mode === "review" && !recorded) WBData.reviewResult(F.store, band, it.id, v === "right", Date.now());

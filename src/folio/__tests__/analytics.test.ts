@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   classifyError,
@@ -136,6 +138,33 @@ describe("initAnalytics & tracking", () => {
     expect(capture).toHaveBeenCalledTimes(2);
     expect(capture).toHaveBeenNthCalledWith(1, "exercise_completed", { category: "tactics", outcome: "solved" });
     expect(capture).toHaveBeenNthCalledWith(2, "exercise_completed", { category: "other", outcome: "revealed" });
+  });
+
+  it("tells the workbook's pages apart without exercise numbers or untrusted text", () => {
+    const at = (h: string) => normalizeRoute("/", h);
+    expect(at("#/workbook")).toBe("/#/workbook");
+    expect(at("#/workbook/1200-1400")).toBe("/#/workbook/1200-1400");
+    expect(at("#/workbook/1200-1400/attack/17")).toBe("/#/workbook/1200-1400/attack");
+    expect(at("#/workbook/1200-1400/attack/done/2")).toBe("/#/workbook/1200-1400/attack");
+    expect(at("#/workbook/600-800/review/3")).toBe("/#/workbook/600-800/review");
+    expect(at("#/workbook/study/1/4")).toBe("/#/workbook/study");
+    expect(at("#/workbook/some_player/attack/1")).toBe("/#/workbook");
+    expect(at("#/workbook/600-800/some_player")).toBe("/#/workbook/600-800");
+  });
+
+  it("sends a workbook answer only with known values, and nothing else", () => {
+    const { client, capture } = mockClient();
+    initAnalytics({ key: "phc_test_key", client });
+    const ok = { band: "1200-1400", category: "attack", outcome: "right", mode: "study" };
+    trackFolioEvent("workbook_answered", { ...ok, id: "abc", user: "some_player" });
+    for (const k of Object.keys(ok)) trackFolioEvent("workbook_answered", { ...ok, [k]: "some_player" });
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(capture).toHaveBeenCalledWith("workbook_answered", ok);
+  });
+
+  it("knows every band the workbook has", () => {
+    const index = JSON.parse(readFileSync(path.join(__dirname, "../../../public/folio/library/index.json"), "utf8")) as { bands: { id: string }[] };
+    for (const b of index.bands) expect(normalizeRoute("/", `#/workbook/${b.id}`)).toBe(`/#/workbook/${b.id}`);
   });
 
   it("swallows errors thrown by the underlying client (e.g. adblockers)", () => {
