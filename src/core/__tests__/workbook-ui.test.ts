@@ -543,3 +543,15 @@ describe("wb-art.js, the piece that names a level", () => {
     for (const [w, b] of names) expect([w[0], b[0], w[1]]).toEqual(["w", "b", b[1]]);
   });
 });
+
+describe("cerno.js, a study without a profile", () => {
+  const src = fs.readFileSync(path.join(ROOT, "public/folio/cerno.js"), "utf8");
+  const [en, es] = [...src.matchAll(/"lv\.none": (\(p\) => .*),\n/g)].map((m) => vm.runInNewContext(m[1]) as (p: object) => string);
+  it("asks for more games only when they are really missing", () => {
+    for (const f of [en, es]) {
+      expect(f({ min: 30, blitz: 12 })).toMatch(/30.*12/);
+      for (const blitz of [30, 96]) expect(f({ min: 30, blitz })).not.toMatch(/\d/);
+      expect(f({ min: 30, blitz: 96, reduced: true })).toContain("WebGPU");
+    }
+  });
+});

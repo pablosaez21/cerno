@@ -254,14 +254,14 @@
   });
 
   Object.assign(I.en, {
-    "wb.go": "Train", "wb.study": "From the workbook", "wb.studyTitle": "From your analysis",
+    "wb.go": "Train", "wb.why.ai": "Explanation written by an AI.", "wb.study": "From the workbook", "wb.studyTitle": "From your analysis",
     "wb.pick.src": "You play on", "wb.pick.tc": "Pace", "wb.pick.elo": "Your rating", "wb.pick.ref": "Approx., by ChessGoals",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Pawn", "Passed pawn", "Knight", "Bishop", "Rook", "Queen", "King"],
     "wb.sheet": "Your scoresheet", "wb.sheetGave": "looked",
   });
   Object.assign(I.es, {
-    "wb.go": "Entrenar", "wb.study": "Del cuaderno", "wb.studyTitle": "De tu análisis",
+    "wb.go": "Entrenar", "wb.why.ai": "Explicación escrita por una IA.", "wb.study": "Del cuaderno", "wb.studyTitle": "De tu análisis",
     "wb.pick.src": "Juegas en", "wb.pick.tc": "Ritmo", "wb.pick.elo": "Tu Elo", "wb.pick.ref": "Aprox., según ChessGoals",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Peón", "Peón pasado", "Caballo", "Alfil", "Torre", "Dama", "Rey"],
@@ -982,7 +982,8 @@
     return `<p class="why-idea">${prose(w.idea)}</p>
       <ol class="why" aria-label="${t("wb.why.line")}">${li.join("")}</ol>
       ${no.length ? `<div class="why-no"><p class="kicker">${t("wb.why.wrong")}</p><ul class="why">${no.join("")}</ul></div>` : ""}
-      <details class="wb-how why-data"><summary>${t("wb.why.data")}</summary>${solutionText(it, true)}</details>`;
+      <details class="wb-how why-data"><summary>${t("wb.why.data")}</summary>${solutionText(it, true)}</details>
+      <p class="why-ai">${t("wb.why.ai")}</p>`;
   }
 
   /* What was computed: the line, the theme, the evidence. `figures`: without the line and the game's move, which the words already tell. */

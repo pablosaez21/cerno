@@ -19,7 +19,7 @@
     "lv.noStyle": "No style trait passes the threshold.",
     "lv.repertoire": "Repertoire", "lv.repLede": "Positions you reach in three or more games before move 12.",
     "lv.col.pos": "Position", "lv.col.you": "You", "lv.col.plus": "+400 play", "lv.col.engine": "Engine", "lv.col.games": "Games",
-    "lv.none": (p) => (p.reduced ? "No profile: without WebGPU, Maia-3 only checks your judged moves." : `No profile yet: it needs ${p.min} blitz games with ratings, and this study has ${p.blitz}.`),
+    "lv.none": (p) => (p.reduced ? "No profile: without WebGPU, Maia-3 only checks your judged moves." : p.blitz < p.min ? `No profile yet: it needs ${p.min} blitz games with ratings, and this study has ${p.blitz}.` : "This study has no profile."),
     "m.maiaBody": (p) => {
       const why = [];
       if (p.tc) why.push(`${p.tc} not blitz`);
@@ -87,7 +87,7 @@
     "lv.noStyle": "Ningún rasgo de estilo pasa el umbral.",
     "lv.repertoire": "Repertorio", "lv.repLede": "Posiciones a las que llegas en tres partidas o más antes de la jugada 12.",
     "lv.col.pos": "Posición", "lv.col.you": "Tú", "lv.col.plus": "+400 juegan", "lv.col.engine": "Motor", "lv.col.games": "Partidas",
-    "lv.none": (p) => (p.reduced ? "Sin perfil: sin WebGPU, Maia-3 solo revisa tus jugadas marcadas." : `Aún sin perfil: hacen falta ${p.min} partidas de blitz con Elo, y este estudio tiene ${p.blitz}.`),
+    "lv.none": (p) => (p.reduced ? "Sin perfil: sin WebGPU, Maia-3 solo revisa tus jugadas marcadas." : p.blitz < p.min ? `Aún sin perfil: hacen falta ${p.min} partidas de blitz con Elo, y este estudio tiene ${p.blitz}.` : "Este estudio no tiene perfil."),
     "m.maiaBody": (p) => {
       const why = [];
       if (p.tc) why.push(`${p.tc} no son blitz`);

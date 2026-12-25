@@ -1377,6 +1377,8 @@ html.mo .wbh.wait :is(.wb-cats, .wbh-cap) { transition-delay: 220ms; }
 .wb-cat.up { grid-template-columns: 148px minmax(0, 1fr); }
 .wb-cat.up .wb-cat-n { font-size: 32px; }
 
+.why-ai { margin-top: 12px; font-size: 13.5px; color: var(--ink-3); }
+
 /* in the analysis, beside a recommendation: the workbook exercises that train it */
 .wb-study { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; gap: 14px 18px; margin-top: 34px; padding: 18px 0; border: 1px solid var(--ink); border-width: 1px 0; }
 .wb-study .kicker { margin: 0; }
