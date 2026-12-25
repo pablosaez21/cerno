@@ -273,7 +273,6 @@
   const DOCK = [
     ["contents", "#/contents", "§"],
     ["exercises", "#/exercises", "fgN"],
-    ["workbook", "#/workbook", "¶"],
     ["games", "#/appendix", "½"],
     ["settings", "#/settings", "Aa"],
   ];
@@ -283,9 +282,10 @@
     document.body.classList.toggle("no-ribbon", !!meta.noRibbon);
     document.body.classList.toggle("has-doors", !!meta.doors);
     document.title = (meta.title ? meta.title.replace(/<[^>]+>/g, "") + " · " : "") + "Cerno";
-    // running head (mobile)
+    // running head (mobile). A standalone page (the workbook) is not part of the study: it leads to the cover,
+    // exports nothing and, in place of a chapter, may carry a way back to the study (meta.back)
     const rh = document.getElementById("runhead");
-    rh.innerHTML = `${meta.doors ? meta.doors : meta.hideWm ? "<span></span>" : `<a class="wm" href="${M.empty ? "#/" : "#/contents"}">${F.mark()}Cerno</a>`}<div class="where">${meta.where ? `<span class="sep">/</span>${meta.where}` : ""}</div>${F.exportBtn ? F.exportBtn("xbtn") : ""}${F.langSwitch()}${F.themeBtn()}`;
+    rh.innerHTML = `${meta.doors ? meta.doors : meta.hideWm ? "<span></span>" : `<a class="wm" href="${M.empty || meta.standalone ? "#/" : "#/contents"}">${F.mark()}Cerno</a>`}<div class="where">${meta.back || (meta.where ? `<span class="sep">/</span>${meta.where}` : "")}</div>${F.exportBtn && !meta.standalone ? F.exportBtn("xbtn") : ""}${F.langSwitch()}${F.themeBtn()}`;
     // dock
     const dock = document.getElementById("dock");
     const di = DOCK.findIndex(([k]) => k === meta.nav), dFrom = F._dockIdx != null && F._dockIdx >= 0 ? F._dockIdx : di;
@@ -307,7 +307,6 @@
       ...(M.sections.profile ? [["#/level", "N", F.t("lv.title"), "level"]] : []),
       ["#/clock", "I", F.t("interlude") + ": " + F.t("clk.title").toLowerCase(), "clock"],
       ["#/exercises", "", F.t("nav.exercises"), "exercises", true],
-      ["#/workbook", "", F.t("nav.workbook"), "workbook"],
       ["#/appendix", "A", F.t("toc.appA", { n: M.N }), "games"],
       ["#/method", "B", F.t("toc.appB"), "method"],
     ];
@@ -656,7 +655,8 @@
     const ft = document.getElementById("colophon");
     // The cover comes before any analysis: no ex libris of a study, and the tail lettered with the classic game.
     const cover = !!meta.coverFoot;
-    const g = meta.footGame || M.bestGame || (M.empty ? F.classicGame() : null);
+    const own = !M.empty && !meta.standalone; // a standalone page closes with the classic game, not with the study
+    const g = meta.footGame || (own ? M.bestGame : F.classicGame());
     if (meta.noFooter || (!g && !cover)) { ft.innerHTML = ""; return; }
     if (cover) {
       ft.innerHTML = `<div class="foot foot-cover">
@@ -681,7 +681,7 @@
       <div class="checker" aria-hidden="true">${"<i></i>".repeat(32)}</div>
       <div class="exlibris" role="button" tabindex="0" aria-label="${F.esc(cap.replace(/<[^>]+>/g, ""))}"><pre aria-hidden="true">${F.exLibris(g, fen, hl)}</pre><p class="cap">${cap}</p></div>
       <div class="foot-end"><span>${F.t("foot.line")}</span><a href="#" data-top>${F.t("foot.top")}</a></div>
-      ${F.asciiTail ? F.asciiTail() : ""}
+      ${F.asciiTail ? F.asciiTail({ classic: !own }) : ""}
     </div>`;
     F.mountTail && F.mountTail(ft);
     const ex = ft.querySelector(".exlibris"), pre = ex.querySelector("pre");

@@ -17,7 +17,7 @@
     "wb.againGo": (p) => `Try the ${p.n === 1 ? "missed one" : `${p.n} missed`} again`,
     "wb.againTitle": "Series {k}, again",
     "wb.title": "Exercises for your rating",
-    "wb.toWorkbook": "Open the workbook",
+    "wb.toWorkbook": "Open the whole workbook", "wb.toStudy": "Your study",
     "wb.turk": "The Turk, 1770", "wb.turk.a": "Its story, on\u00a0the\u00a0BBC", "wb.turk.url": "https://www.bbc.com/news/magazine-21876120",
     "wb.tryThis": "Try this one",
     "wb.soon": "soon",
@@ -94,7 +94,6 @@
     "wb.via.chesscom_rapid": () => "",
     "wb.rating.chesscom": (p) => `Chess.com ${p.tc} ${p.v}`, "wb.rating.lichess": (p) => `Lichess ${p.tc} ${p.v}`,
     "wb.whyBand": "Why this band?",
-    "wb.here": "start here", "wb.then": "then",
     "wb.plan.pos": "positions",
     "wb.plan.nums": "Numbers",
     "wb.plan.short": (p) => `${p.n} times in ${p.g} of ${p.N} games`,
@@ -113,7 +112,6 @@
     "wb.skip.no_spread": (p) => `${p.what}${p.gap ? ` (${p.gap} Elo behind your opponents, grade ${p.grade})` : ""}: across players this gap is mostly noise, so it is not a personal recommendation.`,
     "wb.skip.not_personal": (p) => `${p.what}: typical of your level, not shown to be yours.`,
     "wb.cls.phase:endgame": "Endgames", "wb.cls.demand:forcing": "Captures and checks",
-    "wb.ownEx": (p) => `Your own mistakes: ${p.n} exercises`,
     "wb.passTitle": "Series {k}, repeat",
     "wb.mastered": "mastered",
     "wb.score": (p) => `${p.right} <small>of ${p.n}</small>`, "wb.res.ok": "right", "wb.res.no": "missed",
@@ -140,7 +138,7 @@
     "wb.againGo": (p) => `Repetir ${p.n === 1 ? "la fallada" : `las ${p.n} falladas`}`,
     "wb.againTitle": "Serie {k}, otra vez",
     "wb.title": "Ejercicios para tu Elo",
-    "wb.toWorkbook": "Abrir el cuaderno",
+    "wb.toWorkbook": "Abrir el cuaderno completo", "wb.toStudy": "Tu estudio",
     "wb.turk": "El Turco, 1770", "wb.turk.a": "Su historia, en\u00a0la\u00a0BBC", "wb.turk.url": "https://www.bbc.com/mundo/noticias-50508973",
     "wb.tryThis": "Prueba esta",
     "wb.soon": "pronto",
@@ -217,7 +215,6 @@
     "wb.via.chesscom_rapid": () => "",
     "wb.rating.chesscom": (p) => `${p.tc} de Chess.com ${p.v}`, "wb.rating.lichess": (p) => `${p.tc} de Lichess ${p.v}`,
     "wb.whyBand": "¿Por qué este tramo?",
-    "wb.here": "empieza aquí", "wb.then": "después",
     "wb.plan.pos": "posiciones",
     "wb.plan.nums": "Cifras",
     "wb.plan.short": (p) => `${p.n} veces en ${p.g} de ${p.N} partidas`,
@@ -236,7 +233,6 @@
     "wb.skip.no_spread": (p) => `${p.what}${p.gap ? ` (tus rivales te sacan ${p.gap} Elo, nota ${p.grade})` : ""}: entre jugadores esta diferencia es casi todo ruido, así que no es una recomendación personal.`,
     "wb.skip.not_personal": (p) => `${p.what}: típico de tu nivel; tu estudio no permite decir que sea cosa tuya.`,
     "wb.cls.phase:endgame": "Finales", "wb.cls.demand:forcing": "Capturas y jaques",
-    "wb.ownEx": (p) => `Tus propios errores: ${p.n} ejercicios`,
     "wb.passTitle": "Serie {k}, repetición",
     "wb.mastered": "dominada",
     "wb.score": (p) => `${p.right} <small>de ${p.n}</small>`, "wb.res.ok": "bien", "wb.res.no": "fallada",
@@ -254,14 +250,18 @@
   });
 
   Object.assign(I.en, {
-    "wb.go": "Train", "wb.why.ai": "Explanation written by an AI.", "wb.study": "From the workbook", "wb.studyTitle": "From your analysis",
+    "wb.go": "Train", "wb.why.ai": "Explanation written by an AI.", "wb.study": (p) => `${p.n} workbook ${p.n === 1 ? "exercise" : "exercises"} for this`,
+    "wb.recs": "Workbook exercises for you", "wb.recs.band": "Choose your rating in the workbook and the ones you should do will be here.",
+    "wb.study.see": "Result", "wb.study.next": "Next: {cat}", "wb.study.back": "All your exercises", "wb.study.more": "More in the workbook: {cat}",
     "wb.pick.src": "You play on", "wb.pick.tc": "Pace", "wb.pick.elo": "Your rating", "wb.pick.ref": "Approx., by ChessGoals",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Pawn", "Passed pawn", "Knight", "Bishop", "Rook", "Queen", "King"],
     "wb.sheet": "Your scoresheet", "wb.sheetGave": "looked",
   });
   Object.assign(I.es, {
-    "wb.go": "Entrenar", "wb.why.ai": "Explicación escrita por una IA.", "wb.study": "Del cuaderno", "wb.studyTitle": "De tu análisis",
+    "wb.go": "Entrenar", "wb.why.ai": "Explicación escrita por una IA.", "wb.study": (p) => `${p.n} ${p.n === 1 ? "ejercicio" : "ejercicios"} del cuaderno para esto`,
+    "wb.recs": "Ejercicios del cuaderno para ti", "wb.recs.band": "Elige tu Elo en el cuaderno y aquí saldrán los que te conviene hacer.",
+    "wb.study.see": "Resultado", "wb.study.next": "Siguiente: {cat}", "wb.study.back": "Todos tus ejercicios", "wb.study.more": "Más en el cuaderno: {cat}",
     "wb.pick.src": "Juegas en", "wb.pick.tc": "Ritmo", "wb.pick.elo": "Tu Elo", "wb.pick.ref": "Aprox., según ChessGoals",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Peón", "Peón pasado", "Caballo", "Alfil", "Torre", "Dama", "Rey"],
@@ -292,8 +292,6 @@
   const plan = () => (!M.empty && M.D && M.D.workbook) || null;
   const studyBand = () => (plan() && plan().band) || null;
   const fromStudy = (band) => !F.store.get("wb.band", null) && studyBand() && studyBand().id === band;
-  /** Own-mistake exercise area for a workbook category (train.js). */
-  const OWN = { attack: "tactics", defense: "tactics", mixed: "tactics", endgame: "endgames", opening: "openings", strategy: "strategy" };
   /* The scale the player reads the bands on: where they play and at what pace. The bands never move,
    * only the numbers on them (index.json `scales`, from src/core/workbook-plan.ts bandEdgesOn). */
   const SCALES = ["chesscom_rapid", "chesscom_blitz", "lichess_rapid", "lichess_blitz"];
@@ -333,22 +331,33 @@
   const dotCls = (it) => ({ right: "solved", wrong: "missed", revealed: "revealed" }[first(it)] || "");
   const nextTodo = (items) => items.find((it) => !first(it)) || items[0];
 
-  /* ---------- chrome without an analysis ---------- */
+  /* ---------- chrome: the workbook is a place of its own, never a chapter of the study ---------- */
+  const toStudy = () => (M.empty ? "" : `<a class="wb-tostudy" href="#/contents">${t("wb.toStudy")}</a>`);
   function meta(o) {
-    const base = { nav: "workbook", ribbon: "workbook", where: t("wb.name"), title: o.title || t("wb.name") };
-    if (M.empty) Object.assign(base, { noDock: true, noRibbon: true, noHead: true, standalone: true });
-    return Object.assign(base, o);
+    return Object.assign({ noDock: true, noRibbon: true, noHead: true, standalone: true, where: t("wb.name"), back: toStudy(), title: t("wb.name") }, o);
   }
-  const topbar = () => (M.empty ? `<div class="wb-top"><a class="wb-home" href="#/">${F.mark()}Cerno</a><span class="wb-top-r">${F.langSwitch()}${F.themeBtn()}</span></div>` : "");
+  const topbar = () => `<div class="wb-top"><a class="wb-home" href="#/">${F.mark()}Cerno</a><span class="wb-top-r">${toStudy()}${F.langSwitch()}${F.themeBtn()}</span></div>`;
+  /** The exercises the analysis recommends (#/workbook/study/…) are pages of the study: its frame, under Exercises. */
+  const studyMeta = (o) => Object.assign({ nav: "exercises", ribbon: "exercises", where: t("nav.exercises"), title: t("nav.exercises") }, o);
+  const frame = (study) => (study ? { meta: studyMeta, top: "" } : { meta, top: topbar() });
 
-  function statePage(st, band) {
-    if (st === "loading") return meta({ html: `${topbar()}<div class="page wb"><p class="lede faint">${t("wb.loading")}</p></div>` });
+  function statePage(st, band, study) {
+    const { meta, top } = frame(study);
+    if (st === "loading") return meta({ html: `${top}<div class="page wb"><p class="lede faint">${t("wb.loading")}</p></div>` });
     return meta({
-      html: `${topbar()}<div class="page wb"><h1 class="title">${t("wb.loadErr")}</h1>
-        <p class="lede">${t("wb.loadErrHint")}</p><div class="btnrow" style="margin-top:20px"><button type="button" class="btn ghost" data-retry>${t("wb.retry")}</button></div></div>`,
-      after(root) { root.querySelector("[data-retry]").addEventListener("click", () => { L.retry(); if (band) L.retry(band); F.render(); }); },
+      html: `${top}<div class="page wb"><h1 class="title">${t("wb.loadErr")}</h1>
+        <p class="lede">${t("wb.loadErrHint")}</p><div class="btnrow" style="margin-top:20px">${retryBtn(band)}</div></div>`,
     });
   }
+  const retryBtn = (band) => `<button type="button" class="btn ghost" data-wb-retry="${band || ""}">${t("wb.retry")}</button>`;
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-wb-retry]");
+    if (!b) return;
+    L.retry();
+    if (b.dataset.wbRetry) L.retry(b.dataset.wbRetry);
+    F._keepScroll = true;
+    F.render();
+  });
 
   /* ---------- the picker: where you play, at what pace, and your rating. A rank of seven squares, a piece
    * on each, the chosen one ringed in red pencil ---------- */
@@ -469,10 +478,8 @@
   function frontPage() {
     const mine = currentBand(), band = mine || PREVIEW;
     const file = WB.bands[band];
-    const P = mine ? plan() : null;
     const has = (c) => (file.categories[c] || []).length;
-    const picks = P ? P.picks.filter((p) => has(p.category)) : [];
-    const cats = [...picks.map((p) => p.category), ...order(file).filter((c) => !picks.some((p) => p.category === c))].filter(has);
+    const cats = order(file).filter(has);
     const doneIn = (c) => file.categories[c].filter(first).length;
     const upCat = cats.find((c) => doneIn(c) < has(c)) || cats[0];
     const up = nextTodo(file.categories[upCat]);
@@ -488,11 +495,9 @@
 
     const row = (c) => {
       const items = file.categories[c];
-      const pk = picks.find((p) => p.category === c), pi = picks.indexOf(pk);
       const done = doneIn(c), right = items.filter((it) => first(it) === "right").length;
       const nxt = nextTodo(items);
       const label = !done ? t("wb.start") : done === items.length ? t("wb.again") : t("wb.continue");
-      const here = pk ? t(pi === 0 ? "wb.here" : "wb.then") : "";
       const series = Array.from({ length: Math.ceil(items.length / SERIES) }, (_, i) => {
         const s = i + 1, xs = seriesItems(items, s), full = xs.every(first), ok = xs.filter((x) => first(x) === "right").length;
         return `<div class="wb-s"><span class="dots">${xs.map((it) => `<a href="${urlOf(it)}" class="${dotCls(it)}" aria-label="${t("wb.series", { k: s })} · ${it.k}"></a>`).join("")}</span>${full ? `<a class="wb-seal ring" href="#/workbook/${band}/${c}/done/${s}" aria-label="${t("wb.series", { k: s })}: ${ok}/${xs.length}">${ok}${F.ringSvg(s + ok)}</a>` : ""}${lowBand(band) && masteredSeries(band, c, items, s) ? `<span class="wb-mast small">${t("wb.mastered")}</span>` : ""}</div>`;
@@ -500,10 +505,8 @@
       return `<li class="wb-cat${c === upCat ? " up" : ""}" data-cat="${c}">
         <a class="wb-cat-v" href="${urlOf(nxt)}" tabindex="-1" aria-hidden="true">${F.vignette(c)}</a>
         <div class="wb-cat-b">
-          <h2 class="wb-cat-n"><a href="${urlOf(nxt)}">${t("wb.cat." + c)}</a>${here ? ` <span class="wb-here">${here}</span>` : ""}</h2>
-          ${pk ? recLine(pk) : ""}
+          <h2 class="wb-cat-n"><a href="${urlOf(nxt)}">${t("wb.cat." + c)}</a></h2>
           ${c === "mixed" ? `<p class="wb-one">${mixedKinds(items)}</p>` : ""}
-          ${ownLink(c)}
         </div>
         <div class="wb-cat-p">
           <div class="wb-series">${series}</div>
@@ -519,11 +522,9 @@
       <div class="wbh-top"><div class="wbh-l">
         <h1 class="title">${t("wb.title")}</h1>
         ${picker(mine)}
-        ${mine ? bandNote(band) : ""}
       </div><div class="wbh-r">${hero}</div></div>
       ${mine ? review : ""}
       <ol class="wb-cats">${cats.map(row).join("")}</ol>
-      ${P ? skipBlock(P, picks) : ""}
     </div>`;
     const wire = (root) => {
       // the pieces of the next position, afloat; the printed diagram stays where there is no WebGL
@@ -558,9 +559,6 @@
     const sc = o.querySelector(".wbh-sc"), flat = !sc.classList.contains("on") && look(sc.querySelector(".dia") || sc);
     [...sc.children].forEach((x) => x.tagName !== "CANVAS" && x.remove());
     sc.append(...n.querySelector(".wbh-sc").children);
-    // the note under the picker
-    page.querySelectorAll(".wbh-l > .wb-how").forEach((x) => x.remove());
-    page.querySelector(".wbh-l").append(...next.querySelectorAll(".wbh-l > .wb-how"));
     // the categories: a row that is still there keeps its drawing
     const list = page.querySelector(".wb-cats"), have = [...list.children];
     const rows = [...next.querySelectorAll(".wb-cat")].map((li) => {
@@ -604,7 +602,7 @@
   }
   const findingOf = (id) => id && (M.D.findings || []).find((f) => f.id === id);
   const whatOf = (s) => { const f = findingOf(s.findingId); return f ? F.findingTitle(f) : s.classId ? t("wb.cls." + s.classId) : ""; };
-  /** A recommended category's row: the basis, one line of evidence and its positions; the other numbers folded. */
+  /** Under a recommendation's exercises: the basis, one line of evidence and its positions; the other numbers folded. */
   function recLine(p) {
     const short = p.gap !== undefined ? t("wb.plan.shortGap", { gap: Math.abs(Math.round(p.gap)) }) : t("wb.plan.short", { n: p.occurrences, g: p.games, N: p.gamesAnalysed });
     const pos = (p.positions || []).map((e, i) => `<a class="link num" href="#/game/${encodeURIComponent(e.gameId)}/${+e.ply}">${i + 1}</a>`).join(" ");
@@ -617,11 +615,12 @@
     return `<p class="wb-rec small">${p.basis ? `<em class="wb-basis">${t("wb.basisShort." + p.basis)}</em> · ` : ""}${short}${pos ? ` · <span class="muted">${t("wb.plan.pos")}</span> ${pos}` : ""}</p>
           <details class="wb-how"><summary>${t("wb.plan.nums")}</summary><p>${nums.join(" ")}</p></details>`;
   }
-  /** What the study could not support (no spread, level-typical only, opening outside the band), folded under one line. */
-  function skipBlock(P, picks) {
+  /** What the study could not support (no spread, level-typical only, opening outside the band), folded under one line.
+   *  `shown`: the recommendations that do have their exercises on the page. */
+  function skipBlock(P, shown) {
     const seen = new Set();
     const rows = (P.skipped || [])
-      .filter((s) => s.reason === "repertoire" || s.reason === "not_personal" || (s.reason === "no_spread" && (s.classId === "phase:endgame" || s.classId === "demand:forcing")))
+      .filter((s) => !shown.includes(s.rank) && (s.reason === "repertoire" || s.reason === "not_personal" || (s.reason === "no_spread" && (s.classId === "phase:endgame" || s.classId === "demand:forcing"))))
       .map((s) => {
         const w = whatOf(s);
         if (!w || seen.has(s.reason + w)) return "";
@@ -629,11 +628,6 @@
         return `<li>${t("wb.skip." + s.reason, { what: w, rank: s.rank, gap: s.gap !== undefined && Math.abs(Math.round(s.gap)), grade: s.grade })}</li>`;
       }).filter(Boolean);
     return rows.length ? `<details class="wb-how wb-skip"><summary>${t("wb.plan.skipH", { n: rows.length })}</summary><ul class="small muted">${rows.join("")}</ul></details>` : "";
-  }
-  function ownLink(c) {
-    if (M.empty || !M.exSets) return "";
-    const area = OWN[c], list = M.exSets[area] || [];
-    return list.length ? `<a class="more small wb-own" href="#/exercises/${area}/1">${t("wb.ownEx", { n: list.length })}</a>` : "";
   }
 
   /* ---------- in the analysis: the workbook exercises that train a recommendation ---------- */
@@ -645,31 +639,85 @@
     const list = WBData.studySets(WB.bands[band], P.sets)[rank];
     return list ? { band, cat: list[0].category, list } : null;
   }
-  F.wbStudy = (rank) => {
+  const GRADED = ["A", "B"];
+  const recOf = (rank) => (M.D.recommendations || []).find((r) => r.rank === rank);
+  const recName = (rank) => { const f = findingOf((recOf(rank) || {}).findingId); return f ? I.recTitle[F.state.lang][f.key] || F.findingTitle(f) : ""; };
+  /** A recommendation's basis and numbers: the plan's pick, or the same fields read from the report when another one took its category. */
+  function evidenceOf(rank) {
+    const pick = plan().picks.find((p) => p.rank === rank), r = recOf(rank);
+    if (pick || !r) return pick;
+    const f = findingOf(r.findingId), g = f && f.kind === "profile_gap" && GRADED.includes(f.params.grade) ? f.params : null;
+    return { findingId: r.findingId, basis: r.basis, ...r.reason, positions: r.prescription.positions.slice(0, 6), ...(g ? { gap: +g.gap, ci95: [+g.ciLow, +g.ciHigh], grade: g.grade, detectableGap: g.detectableGap && +g.detectableGap } : {}) };
+  }
+  /** One recommendation's exercises. Beside the recommendation (preface, finding) it only counts them;
+   *  in the list of #/exercises (`listed`) it also names the recommendation and says what it rests on. */
+  F.wbStudy = (rank, listed) => {
     const s = studySet(rank);
     if (!s) return "";
     const base = `#/workbook/study/${rank}/`, i = s.list.findIndex((it) => !first(it)), begun = s.list.some(first);
-    // the six done, it goes on where that section of the workbook was left
-    const href = i >= 0 ? base + (i + 1) : `#/workbook/${s.band}/${s.cat}/${nextTodo(WB.bands[s.band].categories[s.cat]).k}`;
-    return `<section class="wb-study" aria-label="${t("wb.study")}">
+    const href = base + (i >= 0 ? i + 1 : "done"), label = t("wb.study", { n: s.list.length }), e = listed && evidenceOf(rank);
+    return `<section class="wb-study" aria-label="${label}">
       <a class="wb-cat-v" href="${href}" tabindex="-1" aria-hidden="true">${F.vignette(s.cat)}</a>
-      <div class="wb-study-b"><p class="kicker">${t("wb.study")}</p><p class="wb-study-n"><a href="${href}">${t("wb.cat." + s.cat)}</a></p>
+      <div class="wb-study-b"><p class="kicker">${listed ? `<a class="wb-crumb" href="#/preface#rec${rank}">${recName(rank)}</a>` : label}</p><p class="wb-study-n"><a href="${href}">${t("wb.cat." + s.cat)}</a></p>
+        ${e ? recLine(e) : ""}
         <div class="wb-s"><span class="dots">${s.list.map((it, j) => `<a href="${base}${j + 1}" class="${dotCls(it)}" aria-label="${j + 1}"></a>`).join("")}</span></div></div>
-      <a class="btn" href="${href}">${t(begun ? "wb.continue" : "wb.start")}</a></section>`;
+      <a class="btn" href="${href}">${t(i < 0 ? "wb.study.see" : begun ? "wb.continue" : "wb.start")}</a></section>`;
   };
-  F.route(/^\/workbook\/study\/(\d)\/(\d+)$/, (rank, iStr) => {
-    const band = currentBand(), w = band && ready(band);
-    if (w) return w;
-    const s = studySet(+rank), i = Math.max(1, +iStr);
-    if (!s || i > s.list.length) return emptyPage();
-    const it = s.list[i - 1];
-    return trainer({ band, cat: s.cat, mode: "first", study: true, s: seriesOf(it.k), list: s.list, i, title: t("wb.studyTitle"), href: (j) => `#/workbook/study/${rank}/${j}`, doneHref: `#/preface#rec${rank}` }, it);
+  /** The recommendations that have exercises in the reader's band, in the report's order. */
+  const studyRanks = () => ((plan() || {}).sets || []).map((s) => s.rank).filter(studySet);
+  /** #/exercises: the workbook exercises the study recommends, and the way to the whole workbook. */
+  F.wbRecommended = () => {
+    const P = plan(), more = `<a class="more" href="#/workbook">${t("wb.toWorkbook")}</a>`;
+    if (!P || !P.sets.length) return more;
+    const box = (sub, body) => `<section class="wb-recs" aria-labelledby="wbrecs"><h2 class="ex-sec" id="wbrecs">${t("wb.recs")}</h2>${sub}${body}${more}</section>`;
+    const ix = state(null), band = ix === "ready" ? currentBand() : null, st = band ? state(band) : ix;
+    if (st === "loading") return box("", `<p class="faint">${t("wb.loading")}</p>`);
+    if (st === "error") return box("", `<p>${t("wb.loadErr")}</p><div class="btnrow" style="margin-top:12px">${retryBtn(band)}</div>`);
+    if (!band) return box("", `<p>${t("wb.recs.band")}</p>`);
+    const ranks = studyRanks(), skip = skipBlock(P, ranks);
+    if (!ranks.length) return skip + more;
+    return box(`<p class="muted">${rankName(band)} <span class="num">${range(band)}</span></p>${bandNote(band)}`, ranks.map((r) => F.wbStudy(r, true)).join("") + skip);
+  };
+  /** The set of a study page, or the page to show instead while its data is on the way. */
+  function studyPage(rank) {
+    const ix = state(null);
+    if (ix !== "ready") return { page: statePage(ix, null, !M.empty) };
+    const band = currentBand(), st = band ? state(band) : "ready";
+    if (st !== "ready") return { page: statePage(st, band, !M.empty) };
+    const s = studySet(rank);
+    if (!s) location.replace(M.empty ? "#/workbook" : "#/exercises");
+    return s ? { s } : { page: emptyPage(!M.empty) };
+  }
+  const studyCrumb = (rank) => `<a class="wb-crumb" href="#/exercises">${t("nav.exercises")}</a> · <a class="wb-crumb" href="#/preface#rec${rank}">${recName(rank)}</a>`;
+  F.route(/^\/workbook\/study\/(\d)\/(\d+)$/, (r, iStr) => {
+    const rank = +r, { page, s } = studyPage(rank), i = Math.max(1, +iStr);
+    if (page) return page;
+    if (i > s.list.length) return studyDone(rank, s);
+    const it = s.list[i - 1], base = `#/workbook/study/${rank}/`;
+    return trainer({ band: s.band, cat: s.cat, mode: "first", study: rank, s: seriesOf(it.k), list: s.list, i, title: t("wb.cat." + s.cat), href: (j) => base + j, doneHref: base + "done" }, it);
   });
+  F.route(/^\/workbook\/study\/(\d)\/done$/, (r) => {
+    const { page, s } = studyPage(+r);
+    return page || studyDone(+r, s);
+  });
+  /** A recommendation's exercises, finished: the result, the next recommendation's and the way back to the study. */
+  function studyDone(rank, s) {
+    const right = s.list.filter((x) => first(x) === "right").length;
+    const todo = (r) => studySet(r).list.some((x) => !first(x)), ranks = studyRanks();
+    const next = [...ranks.filter((r) => r > rank), ...ranks.filter((r) => r < rank)].find(todo);
+    const cat = t("wb.cat." + s.cat);
+    const html = `<div class="page wb wb-res"><p class="kicker">${studyCrumb(rank)} · ${cat}</p>
+      <h1 class="wb-score">${t("wb.score", { right, n: s.list.length })}</h1>
+      <div class="wb-rank six">${rankSquares(s.band, s.list, (x) => first(x) === "right", missed, (x, i) => `#/workbook/study/${rank}/${i + 1}`)}</div>
+      <div class="btnrow">${next ? `<a class="btn primary" href="#/workbook/study/${next}/${studySet(next).list.findIndex((x) => !first(x)) + 1}">${t("wb.study.next", { cat: t("wb.cat." + studySet(next).cat) })}</a>` : ""}<a class="btn ${next ? "ghost" : "primary"}" href="#/exercises">${t("wb.study.back")}</a></div>
+      <a class="more" href="#/workbook/${s.band}/${s.cat}/${nextTodo(WB.bands[s.band].categories[s.cat]).k}">${t("wb.study.more", { cat })}</a></div>`;
+    return studyMeta({ html, title: cat });
+  }
 
   /* ---------- the trainer ---------- */
   const CATS = "(attack|defense|endgame|mixed|strategy|opening)";
   const ready = (band) => { const st = state(band); return st === "ready" ? null : statePage(st, band); };
-  const emptyPage = () => meta({ html: `${topbar()}<div class="page wb"><h1 class="title">${t("wb.empty")}</h1><a class="more" href="#/workbook">${t("wb.back")}</a></div>` });
+  const emptyPage = (study) => frame(study).meta({ html: `${frame(study).top}<div class="page wb"><h1 class="title">${t("wb.empty")}</h1><a class="more" href="#/workbook">${t("wb.back")}</a></div>` });
   // a category, in series of ten
   F.route(new RegExp(`^/workbook/([\\d-]+)/${CATS}/(\\d+)$`), (band, cat, kStr) => {
     const w = ready(band); if (w) return w;
@@ -757,8 +805,10 @@
     const p = { fen: it.fen, orientation: orient, turn: it.fen.split(" ")[1], key: it.id };
     const dia = F.diagram({ p, caption: false, number: false, draw: false, pencil: {}, aria: t("exercise") + " " + ctx.i });
     const choice = it.format === "choice";
-    const html = `${topbar()}<div class="spread wb-tr${ctx.mode === "first" ? " has-sheet" : ""}"><div class="row"><div class="v">
-      <div class="ex-head"><div><p class="kicker"><a class="wb-crumb" href="#/workbook">${t("wb.name")}</a><span class="wb-crumb-b"> · ${rankName(band)} ${range(band)}</span> · ${t("wb.cat." + cat)}</p><p class="ex-no">${ctx.title}</p></div><p class="small muted num" style="text-align:right">${ctx.i} / ${list.length}</p></div>
+    const { meta, top } = frame(ctx.study);
+    const crumb = ctx.study ? studyCrumb(ctx.study) : `<a class="wb-crumb" href="#/workbook">${t("wb.name")}</a><span class="wb-crumb-b"> · ${rankName(band)} ${range(band)}</span> · ${t("wb.cat." + cat)}`;
+    const html = `${top}<div class="spread wb-tr${ctx.mode === "first" ? " has-sheet" : ""}"><div class="row"><div class="v">
+      <div class="ex-head"><div><p class="kicker">${crumb}</p><p class="ex-no">${ctx.title}</p></div><p class="small muted num" style="text-align:right">${ctx.i} / ${list.length}</p></div>
       <p class="prose" style="margin-top:10px"><span class="sc">${prompt(it)}</span></p>
       ${lowBand(band) && cat !== "mixed" ? themeLine(it) : ""}
       <div class="ex-board" style="margin-top:16px">${dia}</div>
@@ -778,7 +828,7 @@
       </section>
     </div></div></div>`;
     return meta({
-      html, title: `${t("wb.cat." + cat)} · ${it.k}`,
+      html, title: `${t("wb.cat." + cat)} · ${ctx.study ? ctx.i : it.k}`,
       after(root) {
         const b = F.boards[0];
         const msg = root.querySelector(".ex-msg"), sol = root.querySelector(".sol");
@@ -1064,6 +1114,15 @@
     if (dot && c) dot.classList.add(c);
   }
 
+  /** One square per position: the band's piece stands where `ok`, lies on its side where `fell`. */
+  function rankSquares(band, list, ok, fell, href) {
+    const piece = F.rankPiece(Math.max(0, bandNo(band)));
+    return list.map((x, i) => {
+      const st = ok(x) ? "ok" : fell(x) ? "no" : "";
+      return `<a href="${href(x, i)}" class="${st}" style="--i:${i}" aria-label="${i + 1}${st ? ", " + t("wb.res." + st) : ""}"><span class="wbp-sq ${i % 2 ? "l" : "d"}">${st ? piece : ""}</span><span class="wbp-n">${i + 1}</span></a>`;
+    }).join("");
+  }
+
   /**
    * A finished series: the count, and a rank of the board with one square per position. The band's piece
    * stands where the first move was right and lies on its side where it was not; each square opens its position.
@@ -1078,11 +1137,8 @@
     const fell = (x) => (pass ? !ok(x) : missed(x));
     const right = list.filter(ok).length, miss = list.filter(missed).length;
     const nextS = s < Math.ceil(items.length / SERIES) ? s + 1 : null;
-    const base = `#/workbook/${band}/${cat}/`, piece = F.rankPiece(Math.max(0, bandNo(band)));
-    const squares = list.map((x, i) => {
-      const st = ok(x) ? "ok" : fell(x) ? "no" : "";
-      return `<a href="${base}${x.k}" class="${st}" style="--i:${i}" aria-label="${i + 1}${st ? ", " + t("wb.res." + st) : ""}"><span class="wbp-sq ${i % 2 ? "l" : "d"}">${st ? piece : ""}</span><span class="wbp-n">${i + 1}</span></a>`;
-    }).join("");
+    const base = `#/workbook/${band}/${cat}/`;
+    const squares = rankSquares(band, list, ok, fell, (x) => base + x.k);
     const goal = pass ? `<p class="prose wb-goal">${t(pass.mastered ? "wb.goalMet" : "wb.goal", { fast: pass.fast, need: pass.need, secs: WBData.MASTERY.seconds })}</p>` : "";
     const again = low && !pr.mastered; // the goal is still ahead: repeating is the next step
     const redo = low ? `<button type="button" class="btn ${again ? "primary" : "ghost"}" data-repeat>${t("wb.repeat")}</button>` : miss ? `<a class="btn ${nextS ? "ghost" : "primary"}" href="${base}again/${s}/1">${t("wb.againGo", { n: miss })}</a>` : "";
