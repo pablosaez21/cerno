@@ -163,7 +163,7 @@
 
   /* ---------- picker: a listbox on a slip of paper (replaces the native <select>) ----------
    * Button opens a list; the chosen value carries the red pencil ring, redrawn on change.
-   * Keys: ↑ ↓ Home End move, Enter/Space choose, Esc/Tab close. Click outside closes. */
+   * Keys: arrows, Home and End move, Enter/Space choose, Esc/Tab close. Click outside closes. */
   F.picker = (el, onPick) => {
     if (!el) return;
     const btn = el.querySelector(".pick-b"), list = el.querySelector(".pick-l"), hid = el.querySelector("input[type=hidden]");
@@ -184,8 +184,8 @@
     opts.forEach((o, i) => { o.addEventListener("click", () => choose(i)); o.addEventListener("pointermove", () => mark(i)); });
     list.addEventListener("keydown", (e) => {
       const k = e.key, n = opts.length;
-      if (k === "ArrowDown") mark(Math.min(n - 1, act + 1));
-      else if (k === "ArrowUp") mark(Math.max(0, act - 1));
+      if (k === "ArrowDown" || k === "ArrowRight") mark(Math.min(n - 1, act + 1));
+      else if (k === "ArrowUp" || k === "ArrowLeft") mark(Math.max(0, act - 1));
       else if (k === "Home") mark(0);
       else if (k === "End") mark(n - 1);
       else if (k === "Enter" || k === " ") choose(act);

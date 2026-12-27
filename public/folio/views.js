@@ -43,37 +43,67 @@
     const st = F.coverState || (F.coverState = { src: (last && last.src) || "chesscom", user: (last && last.user) || M.user, n: (last && last.n) || 100, tc: (last && last.tc) || { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" });
     const loads = window.CernoApp.loads(st.n);
     if (!st.load) st.load = loads.initial;
-    const loadBtn = (k) => `<button type="button" data-load="${k}" aria-pressed="${st.load === k}" class="${st.load === k && F._loadChanged ? "draw" : ""}">${t("cover.load." + k)}<span class="est" data-est="${k}">${loads[k].text}</span>${st.load === k ? F.ringSvg(k.length + 3) : ""}</button>`;
+    const loadBtn = (k) => `<button type="button" data-load="${k}" aria-pressed="${st.load === k}">${t("cover.load." + k)}<span class="est" data-est="${k}">${loads[k].text}</span>${st.load === k ? F.ringSvg(k.length + 3) : ""}</button>`;
     // One worker count for both (small machines): nothing to choose.
-    const loadHtml = loads.soft.workers === loads.full.workers ? "" : `<div class="loadrow">${t("cover.load")} <span class="paren" role="group" aria-label="${t("cover.load")}">${loadBtn("soft")}${loadBtn("full")}</span></div>`;
+    const loadHtml = loads.soft.workers === loads.full.workers ? "" : `<div class="loadrow paren" role="group" aria-label="${t("cover.load")}">${loadBtn("soft")}${loadBtn("full")}</div>`;
     if (err === "error") st.err = "notfound";
     if (err === "down") st.err = "down";
-    const srcBtn = (k, label) => `<button type="button" data-src="${k}" aria-pressed="${st.src === k}" class="${st.src === k && F._srcChanged ? "draw" : ""}">${label}${st.src === k ? F.ringSvg(k.length) : ""}</button>`;
+    const isPgn = st.src === "pgn";
+    const srcBtn = (k, label) => `<button type="button" data-src="${k}" aria-pressed="${st.src === k}">${label}</button>`;
     const srcName = { chesscom: "Chess.com", lichess: "Lichess", pgn: "PGN" }[st.src];
     const errHtml = st.err === "notfound"
-      ? `<div class="formerr" role="alert"><p class="et">${t("err.notfound.t", { user: esc(st.user), src: srcName })}</p><p>${t("err.notfound.b")}</p></div>`
+      ? `<p class="et">${t("err.notfound.t", { user: esc(st.user), src: srcName })}</p><p>${t("err.notfound.b")}</p>`
       : st.err === "run"
-        ? `<div class="formerr" role="alert"><p class="et">${t("err.run.t")}</p><p>${esc(st.msg)}</p></div>`
+        ? `<p class="et">${t("err.run.t")}</p><p>${esc(st.msg)}</p>`
       : st.err === "down"
-        ? `<div class="formerr" role="alert"><p class="et">${t("err.down.t")}</p><p>${t("err.down.b")}</p><div class="btnrow" style="margin-top:10px"><button class="btn sm" data-retry>${t("err.retry")}</button><button class="btn sm ghost" data-src="pgn">${t("err.usePgn")}</button></div></div>`
+        ? `<p class="et">${t("err.down.t")}</p><p>${t("err.down.b")}</p><div class="btnrow" style="margin-top:10px"><button class="btn sm" data-retry>${t("err.retry")}</button><button class="btn sm ghost" data-src="pgn">${t("err.usePgn")}</button></div>`
         : "";
     const html = `<div class="cover">
       <div>
         <h1 class="wm-big">${F.mark("big")}Cerno</h1>
         <hr class="rule2">
-        <form class="madlib" id="coverForm" autocomplete="off" novalidate>
-          ${t("cover.title.a")} <span class="fld pick" data-pick><span class="vh" id="cnl">${t("cover.games")}</span><button type="button" class="pick-b" id="cn" aria-haspopup="listbox" aria-expanded="false" aria-controls="cnlist" aria-labelledby="cnl cn"><span class="pick-v">${st.n}</span><svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg></button><input type="hidden" name="n" value="${st.n}"><ul class="pick-l" role="listbox" id="cnlist" aria-labelledby="cnl" tabindex="-1">${[25, 50, 100, 200].map((v) => `<li role="option" id="cn-${v}" data-v="${v}" aria-selected="${v === st.n}"><span class="ring">${v}${v === st.n ? F.ringSvg(v) : ""}</span></li>`).join("")}</ul></span>
-          ${t("cover.title.b")} <span class="fld"><label class="vh" for="cu">${t("cover.user.ph")}</label><input id="cu" name="user" type="text" value="${esc(st.user)}" placeholder="${t("cover.user.ph")}" spellcheck="false" autocapitalize="off"></span>
-          ${t("cover.title.c")} <span class="paren" role="group" aria-label="Source">${srcBtn("chesscom", "Chess.com")}${srcBtn("lichess", "Lichess")}${srcBtn("pgn", "PGN")}</span>
-          ${st.src === "pgn" ? `<label class="small muted" for="pgn" style="display:block;margin-top:8px;font-style:normal">${t("cover.pgn.label")}</label><textarea id="pgn" class="pgn-area" placeholder="${esc(t("cover.pgn.ph"))}"></textarea>` : `
-          <fieldset class="tcs" style="border:0;padding:0;margin:8px 0 0"><legend class="vh">${t("cover.tc")}</legend>
-            ${["bullet", "blitz", "rapid", "daily"].map((k) => `<label><input type="checkbox" name="tc" value="${k}" ${st.tc[k] ? "checked" : ""}>${t("cover.tc." + k)}</label>`).join("")}
-          </fieldset>`}
-          ${loadHtml}
-          <div style="margin-top:22px" class="btnrow"><button class="btn primary" type="submit">${t("cover.go")}</button></div>
+        <form class="cover-form" id="coverForm" autocomplete="off" novalidate>
+          <div class="cover-sites" role="group" aria-label="${t("cover.source")}">
+            ${srcBtn("chesscom", "Chess.com")}${srcBtn("lichess", "Lichess")}
+          </div>
+          <button type="button" class="cover-paste" data-src="pgn" aria-controls="pgn-field" aria-expanded="${isPgn}">
+            ${F.icon("paste")}<span>${t(isPgn ? "cover.pgn.close" : "cover.pgn.paste")}</span>
+          </button>
+          <label class="cover-user" for="cu">
+            <span class="vh">${t("cover.user.ph")}</span>
+            <input id="cu" name="user" type="text" value="${esc(st.user)}" placeholder="${t("cover.user.ph")}" spellcheck="false" autocapitalize="off">
+            ${F.icon("edit")}
+          </label>
+          <label class="cover-pgn" id="pgn-field" for="pgn" ${isPgn ? "" : "hidden"}>
+            ${t("cover.pgn.label")}
+            <textarea id="pgn" class="pgn-area" placeholder="${esc(t("cover.pgn.ph"))}"></textarea>
+          </label>
+          <div class="cover-scope">
+            <div class="pick" data-pick>
+              <button type="button" class="pick-b" id="cn" aria-haspopup="listbox" aria-expanded="false" aria-controls="cnlist">
+                <span><span class="pick-v">${st.n}</span> ${t("cover.games")}</span>
+                <svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg>
+              </button>
+              <input type="hidden" name="n" value="${st.n}">
+              <ul class="pick-l" role="listbox" id="cnlist" aria-orientation="horizontal" aria-label="${t("cover.games")}" tabindex="-1">
+                ${[25, 50, 100, 200].map((v) => `<li role="option" id="cn-${v}" data-v="${v}" aria-selected="${v === st.n}"><span class="ring">${v}${v === st.n ? F.ringSvg(v) : ""}</span></li>`).join("")}
+              </ul>
+            </div>
+            <fieldset class="tcs" ${isPgn ? "hidden disabled" : ""}><legend class="vh">${t("cover.tc")}</legend>
+              ${["bullet", "blitz", "rapid", "daily"].map((k) => `<label><input class="vh" type="checkbox" name="tc" value="${k}" ${st.tc[k] ? "checked" : ""}><span>${t("cover.tc." + k)}</span></label>`).join("")}
+            </fieldset>
+          </div>
+          <div class="cover-actions">
+            <button class="btn primary" type="submit">${t("cover.go")}${F.icon("arrow")}</button>
+            ${loadHtml}
+          </div>
         </form>
-        ${errHtml}
-        ${M.empty ? "" : `<p class="assure"><a class="link" href="#/contents">${t("cover.open", { user: esc(M.user), n: M.N, date: D.sample.to ? F.date(D.sample.to) : "" })}</a></p>`}
+        <div class="formerr" role="alert" ${errHtml ? "" : "hidden"}>${errHtml}</div>
+        ${M.empty ? "" : `<a class="cover-last" href="#/contents">
+          <span>${F.icon("book")}${t("cover.open")}</span>
+          <span class="num">${esc(M.user)} · ${M.N} ${t("cover.games")}${D.sample.to ? " · " + F.date(D.sample.to) : ""}</span>
+          ${F.icon("open")}
+        </a>`}
       </div>
       <div class="cover-r">
         <p class="defn">${es() ? "<b>cernō</b>: cribar, distinguir." : "<b>cernō</b>: to sift, to discern."}</p>
@@ -87,32 +117,81 @@
         const form = root.querySelector("#coverForm");
         F.column.mount(root.querySelector(".cover-col"), (box) => { box.className = "fig cover-grid"; box.removeAttribute("role"); box.innerHTML = M.empty ? F.blankGrid(100) : F.gameGrid({ state: () => "q", pips: false }); });
         F.wbPickerEvents && F.wbPickerEvents(root, () => F.go("#/workbook"));
-        root.querySelectorAll("[data-src]").forEach((b) => b.addEventListener("click", () => { F._srcChanged = !F.reduced(); F._loadChanged = false; st.src = b.dataset.src; st.err = null; F._keepScroll = true; F.render(); }));
+        // Keep the form mounted: a mode or source change must not erase a pasted game.
+        const paste = form.querySelector(".cover-paste");
+        const pgn = form.querySelector("#pgn");
+        const rhythms = form.querySelector(".tcs");
+        const error = root.querySelector(".formerr");
+        const clearError = () => { st.err = null; error.hidden = true; };
+        const warn = (key, field) => {
+          error.textContent = t(key);
+          error.hidden = false;
+          field.focus();
+        };
+        root.querySelectorAll("[data-src]").forEach((b) => b.addEventListener("click", () => {
+          if (b.dataset.src === "pgn" && st.src !== "pgn") st.previousSite = st.src;
+          st.src = b === paste && st.src === "pgn" ? st.previousSite || "chesscom" : b.dataset.src;
+          const showPgn = st.src === "pgn";
+          form.querySelectorAll(".cover-sites button").forEach((btn) => btn.setAttribute("aria-pressed", btn.dataset.src === st.src));
+          paste.setAttribute("aria-expanded", showPgn);
+          paste.querySelector("span").textContent = t(showPgn ? "cover.pgn.close" : "cover.pgn.paste");
+          form.querySelector("#pgn-field").hidden = !showPgn;
+          rhythms.hidden = rhythms.disabled = showPgn;
+          clearError();
+          if (showPgn) pgn.focus();
+        }));
+        pgn.addEventListener("dragover", (e) => e.preventDefault());
+        pgn.addEventListener("drop", async (e) => {
+          const file = e.dataTransfer.files[0];
+          if (!file) return;
+          e.preventDefault();
+          if (!/\.pgn$/i.test(file.name)) return warn("err.pgnFile", pgn);
+          try {
+            pgn.value = await file.text();
+            clearError();
+          } catch { warn("err.pgnFile", pgn); }
+        });
         // Estimates follow the game count, and appear once this device has been measured.
         const showEst = () => { const l = window.CernoApp.loads(st.n); root.querySelectorAll("[data-est]").forEach((e) => (e.textContent = l[e.dataset.est].text)); };
         F.picker(root.querySelector("[data-pick]"), (v) => { st.n = v; showEst(); });
-        const setLoad = (k) => { F._loadChanged = !F.reduced(); F._srcChanged = false; st.load = k; F._keepScroll = true; F.render(); };
         // "Flat out" is asked every time: it is never remembered, and the computer suffers for it.
         root.querySelectorAll("[data-load]").forEach((b) => b.addEventListener("click", async () => {
           const k = b.dataset.load;
           if (k === st.load) return;
           if (k === "full" && !(await F.confirmSheet({ text: t("cover.full.warn"), yes: t("cover.full.yes"), no: t("cover.full.no") }))) return;
-          setLoad(k);
+          const previous = form.querySelector('[data-load][aria-pressed="true"]');
+          previous.setAttribute("aria-pressed", "false");
+          previous.classList.remove("draw");
+          previous.querySelector("svg").remove();
+          st.load = k;
+          b.setAttribute("aria-pressed", "true");
+          b.insertAdjacentHTML("beforeend", F.ringSvg(k.length + 3));
+          b.classList.toggle("draw", F.motionOK());
         }));
         if (root.querySelector("[data-est]")) window.CernoApp.calibrate().then((fresh) => fresh && root.isConnected && showEst());
-        form.addEventListener("input", () => { st.user = form.user ? form.user.value : st.user; form.querySelectorAll("[name=tc]").forEach((c) => (st.tc[c.value] = c.checked)); });
+        form.addEventListener("input", (e) => {
+          clearError();
+          st.user = form.user.value;
+          if (e.target.name === "tc") {
+            if (!rhythms.querySelector(":checked")) {
+              e.target.checked = true;
+              return warn("err.lastTimeClass", e.target);
+            }
+            st.tc[e.target.value] = e.target.checked;
+          }
+        });
         const retry = root.querySelector("[data-retry]");
         retry && retry.addEventListener("click", () => { st.err = null; F._keepScroll = true; F.render(); });
         form.addEventListener("submit", (e) => {
           e.preventDefault();
-          const u = (form.user ? form.user.value : "").trim();
-          const pgn = form.querySelector("#pgn");
-          if (!u) { st.err = "notfound"; st.user = u; F._keepScroll = true; F.render(); return; }
-          if (st.src === "pgn" && !(pgn && pgn.value.trim())) { st.err = "run"; st.msg = t("err.noPgn"); F._keepScroll = true; F.render(); return; }
+          const u = form.user.value.trim();
+          const text = st.src === "pgn" ? pgn.value : "";
+          if (!u) return warn("err.noUser", form.user);
+          if (st.src === "pgn" && !text.trim()) return warn("err.noPgn", pgn);
           st.err = null; st.user = u;
           F.store.set("lastInput", { src: st.src, user: u, n: st.n, tc: st.tc, load: st.load });
-          const tcs = Object.keys(st.tc).filter((k) => st.tc[k]);
-          window.CernoApp.start({ src: st.src, user: u, n: st.n, timeClasses: tcs, pgn: pgn ? pgn.value : "", load: st.load });
+          const timeClasses = new FormData(form).getAll("tc");
+          window.CernoApp.start({ src: st.src, user: u, n: st.n, timeClasses, pgn: text, load: st.load });
           F.go("#/analysing");
         });
       },

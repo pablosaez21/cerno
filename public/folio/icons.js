@@ -8,6 +8,11 @@
   const mesh = `<rect x="3.5" y="3.5" width="17" height="17" ${ink}/><path class="m" d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/>`;
   const fine = [1, 2, 3, 4].map((i) => { const v = (3.5 + (i * 17) / 5).toFixed(2); return `M${v} 3.5v17M3.5 ${v}h17`; }).join("");
   const ICONS = {
+    paste: `<path d="M8 5H5a1 1 0 0 0-1 1v15h16V6a1 1 0 0 0-1-1h-3M8 3h8v4H8zM8 12h8M8 16h6" ${ink}/>`,
+    edit: `<path d="m4 15 12-12 5 5L9 20l-6 1zM14 5l5 5M4 15l5 5" ${ink}/>`,
+    arrow: `<path d="M3 12h17m-7-7 7 7-7 7" ${ink}/>`,
+    book: `<path d="M12 6C8.5 4 6 4 2 4.5v14C5 18 9 18 12 20c3-2 7-2 10-1.5v-14C18 4 15 4 12 6zm0 0v14" ${ink}/>`,
+    open: `<path d="M5 19 19 5M5 5h14v14" ${ink}/>`,
     contents: `${mesh}<rect class="rf" x="9.9" y="15.5" width="4.2" height="4.2"/>`,
     card: `<path d="M12 3.5l8.1 5.9-3.1 9.6H7L3.9 9.4z" ${ink}/><path d="M12 8.6l3.6 2.6-1.4 4.3H9.8l-1.4-4.3z" ${red}/>`,
     preface: `<path d="M6 3.5h12v17l-6-4-6 4z" ${ink}/><path d="M12 7.2v4.6M9.7 9.5h4.6" ${red}/>`,
