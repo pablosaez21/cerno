@@ -25,7 +25,7 @@ import {
 } from "@/core/cloud-sync";
 import { FOLIO_DATA_VERSION } from "@/core/folio-data";
 import type { SavedStudy } from "@/folio/host";
-import { getSupabaseClient, isCloudConfigured } from "./client";
+import { getSupabaseClient, isCloudConfigured, supabaseConfig } from "./client";
 import { gunzipJson, gzipJson, toArrayBuffer, validateSavedStudy } from "./gzip";
 import {
   bumpLocalExEpoch,
@@ -74,6 +74,8 @@ export interface CloudConflict {
 
 export interface CloudState {
   enabled: boolean;
+  /** Automatically detected from Supabase `/auth/v1/settings` (`external.google`). */
+  googleEnabled: boolean;
   status: CloudStatus;
   user?: { id: string; email?: string; provider?: string };
   handles: { chesscom?: string; lichess?: string };
@@ -136,6 +138,7 @@ export function createCloudController(deps: CloudDeps) {
 
   const state: CloudState = {
     enabled,
+    googleEnabled: false,
     status: enabled ? "loading" : "disabled",
     handles: {
       chesscom: initialHandles.chesscom ?? undefined,
@@ -230,6 +233,21 @@ export function createCloudController(deps: CloudDeps) {
     } else {
       state.status = "signed_out";
       emit();
+    }
+
+    // Probe enabled auth providers (public endpoint) so Google button appears only when enabled.
+    const cfg = supabaseConfig();
+    if (cfg && typeof fetch === "function") {
+      void fetch(`${cfg.url}/auth/v1/settings`, { headers: { apikey: cfg.key } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { external?: { google?: boolean } } | null) => {
+          const g = Boolean(j?.external?.google);
+          if (g !== state.googleEnabled) {
+            state.googleEnabled = g;
+            emit();
+          }
+        })
+        .catch(() => {});
     }
 
     if (typeof window !== "undefined") {
@@ -648,9 +666,11 @@ export function createCloudController(deps: CloudDeps) {
       if (!sb) throw new Error("Cloud sync is not configured");
       const clean = email.trim();
       if (!clean) throw new Error("Email required");
+      const emailRedirectTo =
+        typeof window !== "undefined" ? window.location.origin + window.location.pathname : undefined;
       const { error } = await sb.auth.signInWithOtp({
         email: clean,
-        options: { shouldCreateUser: true },
+        options: { shouldCreateUser: true, emailRedirectTo },
       });
       if (error) throw error;
     },

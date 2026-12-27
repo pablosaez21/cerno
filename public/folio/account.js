@@ -10,10 +10,11 @@
     "acct.optional": "Optional",
     "acct.intro": "Analysis still runs in your browser (Stockfish and Maia stay local). Sign in to sync your active study, summary history, preferences, and exercise/workbook progress across devices.",
     "acct.google": "Continue with Google",
-    "acct.orEmail": "Or sign in with a 6-digit email code",
+    "acct.orEmail": "Or sign in by email",
+    "acct.emailOnly": "Sign in by email",
     "acct.emailPh": "you@example.com",
-    "acct.sendCode": "Send code",
-    "acct.codeSent": "Code sent. Check your inbox and enter the 6-digit code:",
+    "acct.sendCode": "Continue",
+    "acct.codeSent": "Email sent. Open the sign-in link in your inbox, or enter the 6-digit code:",
     "acct.codePh": "123456",
     "acct.verify": "Verify code",
     "acct.resend": "Use another email",
@@ -53,10 +54,11 @@
     "acct.optional": "Opcional",
     "acct.intro": "El análisis sigue corriendo en tu navegador (Stockfish y Maia se quedan en local). Inicia sesión para sincronizar tu estudio activo, el historial ligero, tus ajustes y el progreso de ejercicios y del cuaderno entre dispositivos.",
     "acct.google": "Continuar con Google",
-    "acct.orEmail": "O entra con un código de 6 dígitos por correo",
+    "acct.orEmail": "O entra con tu correo",
+    "acct.emailOnly": "Entra con tu correo",
     "acct.emailPh": "tu@correo.com",
-    "acct.sendCode": "Enviar código",
-    "acct.codeSent": "Código enviado. Revisa tu correo e introduce el código de 6 dígitos:",
+    "acct.sendCode": "Continuar",
+    "acct.codeSent": "Correo enviado. Abre el enlace de acceso en tu bandeja o introduce el código de 6 dígitos:",
     "acct.codePh": "123456",
     "acct.verify": "Verificar código",
     "acct.resend": "Usar otro correo",
@@ -158,14 +160,13 @@
     }
 
     if (!st.user) {
+      const showGoogle = Boolean(st.googleEnabled);
       return `<div class="acct-card">
         <p class="small muted">${esc(t("acct.intro"))}</p>
         ${errBox}
-        <div class="btnrow" style="margin-top:14px">
-          <button type="button" class="btn sm primary" data-acct-google ${busy ? "disabled" : ""}>${esc(t("acct.google"))}</button>
-        </div>
-        <div class="acct-otp">
-          <p class="small muted">${esc(otpStep ? t("acct.codeSent") : t("acct.orEmail"))}</p>
+        ${showGoogle ? `<div class="btnrow" style="margin-top:14px"><button type="button" class="btn sm primary" data-acct-google ${busy ? "disabled" : ""}>${esc(t("acct.google"))}</button></div>` : ""}
+        <div class="acct-otp"${showGoogle ? "" : ' style="margin-top:14px;padding-top:0;border-top:0"'}>
+          <p class="small muted">${esc(otpStep ? t("acct.codeSent") : t(showGoogle ? "acct.orEmail" : "acct.emailOnly"))}</p>
           ${
             !otpStep
               ? `<form class="acct-form" data-acct-send>
