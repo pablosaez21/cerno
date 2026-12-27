@@ -14,7 +14,7 @@ type BoardInput = { onMove: (from: string, to: string) => void };
 function openPage(lang: string, game?: SingleGame, study = false, seat?: string) {
   function element() {
     return {
-      innerHTML: "", style: {}, dataset: {}, value: "", hidden: false, getBoundingClientRect: () => ({ top: 0, bottom: 1, height: 1 }), onclick: () => {}, setAttribute() {}, removeAttribute() {},
+      innerHTML: "", style: {}, dataset: {}, value: "", hidden: false, getBoundingClientRect: () => ({ top: 0, bottom: 1, height: 1 }), onclick: () => {}, onsubmit: (() => {}) as (e: unknown) => void, replaceChildren() {}, elements: { username: {} }, setAttribute() {}, removeAttribute() {},
       classList: { add() {}, toggle() {}, replace() {}, contains: () => false }, addEventListener() {},
       querySelector: (q: string) => at(q), querySelectorAll: () => [],
     };
@@ -25,8 +25,9 @@ function openPage(lang: string, game?: SingleGame, study = false, seat?: string)
     return elements.get(q)!;
   }
   const location = { hash: "#/single", search: "?lang=" + lang, replace(hash: string) { this.hash = hash; } };
+  const app: Record<string, unknown> = {};
   const ctx: Record<string, unknown> = {
-    CERNO_SINGLE: game, CERNO_DATA: study ? sampleStudy() : null, CernoApp: {}, URLSearchParams, setTimeout, clearTimeout,
+    CERNO_SINGLE: game, CERNO_DATA: study ? sampleStudy() : null, CernoApp: app, URLSearchParams, AbortController, scrollTo() {}, setTimeout, clearTimeout,
     navigator: { language: lang }, location, addEventListener() {},
     document: { documentElement: element(), getElementById: at, addEventListener() {}, removeEventListener() {}, querySelector: () => null },
     localStorage: { getItem: (key: string) => key === "cernod.singleSeat" && seat ? JSON.stringify(seat) : null },
@@ -37,6 +38,7 @@ function openPage(lang: string, game?: SingleGame, study = false, seat?: string)
   const files = ["vendor/chess.min.js", "labels.js", "board-folio.js", "i18n.js", "model.js", "core.js", "icons.js", "views.js", "single.js", "wb-data.js", "workbook.js"];
   for (const f of FOLIO_SCRIPTS.filter((f) => files.includes(f))) vm.runInContext(script(f), ctx, { filename: f });
   const F = ctx.F as {
+    lbl: (key: string) => string; render: () => void;
     routes: [RegExp, (...args: string[]) => Page][]; boards: unknown[]; store: { get: (name: string) => unknown };
     coverState?: { user: string; n: number; src: string };
   };
@@ -52,7 +54,7 @@ function openPage(lang: string, game?: SingleGame, study = false, seat?: string)
     throw new Error("Missing route " + route);
   };
   const dict = ctx.FOLIO_I18N as Record<string, Record<string, string>>;
-  return { page, at, F, dict, location, move: (uci: string) => input!.onMove(uci.slice(0, 2), uci.slice(2, 4)) };
+  return { page, at, F, dict, app, label: F.lbl, location, move: (uci: string) => input!.onMove(uci.slice(0, 2), uci.slice(2, 4)) };
 }
 
 describe("standalone single-game pages", () => {
@@ -117,12 +119,44 @@ describe("standalone single-game pages", () => {
     });
   }
 
+  for (const lang of ["en", "es"]) {
+    it("marks each recent game with its result and colour, in words too, in " + lang, async () => {
+      const { page, at, F, dict, app, label } = openPage(lang);
+      F.store.get = () => ({ user: "Alice", src: "lichess" });
+      const entry = (result: string, playerColor: string, name: string) => ({
+        opening: { eco: "C41", name: "<b>Philidor</b>" },
+        game: { result, playerColor, white: { name, rating: 1500 }, black: { name, rating: 1500 }, timeControl: { base: 180, increment: 2 }, endTime: 0 },
+      });
+      const list = [entry("win", "white", "<img src=x>"), entry("draw", "black", "Bob"), entry("loss", "black", "Carol"), entry("loss", "white", "Dan")];
+      app.recentGames = async () => list;
+      F.render = () => {}; // The page is read from its route below; there is no DOM to swap.
+      page("/single").after(at("main"));
+      at("[data-recent]").onsubmit({ preventDefault() {} });
+      await new Promise((r) => setTimeout(r));
+      const html = page("/single").html;
+      const rows = html.match(/<button class="sg-row"[\s\S]*?<\/button>/g)!;
+      expect(rows).toHaveLength(4);
+      rows.forEach((row, i) => {
+        const { result, playerColor } = list[i].game;
+        expect(row).toContain(`class="sg-tile ${result}" aria-hidden="true">${{ win: "1", draw: "½", loss: "0" }[result]}<`);
+        expect(row).toContain(`<span class="vh">${label("result." + result)}. </span>`);
+        expect(row).toContain(`class="sg-pawn ${playerColor}"`);
+        expect(row).toContain(`<span class="vh">${dict[lang][playerColor]}. </span>`);
+      });
+      expect(html).toContain(`<b class="num">2</b> ${dict[lang]["app.losses"]}`);
+      expect(html).toContain(`<b class="num">1</b> ${label("result.win").toLowerCase()}`);
+      expect(html).not.toMatch(/<img|<b>Philidor|undefined|NaN/);
+    });
+  }
+
   it("reloads the selected colour's trainer and leaves the original game result intact", () => {
     const g = buildSingleGame(singleFixture());
     const { page, at, move } = openPage("en", g, false, "black");
     const review = page("/single");
     expect(review.html).toContain('data-seat="black" aria-pressed="true"');
     expect(review.html).toContain("0–1");
+    // White lost: its hatched 0 stays with White although Black is selected.
+    expect(review.html).toMatch(/data-seat="white"[\s\S]*sg-tile loss[\s\S]*data-seat="black"[\s\S]*sg-tile win/);
     const trainer = page("/single/train/1");
     trainer.after(at("main"));
     move("d8d5");

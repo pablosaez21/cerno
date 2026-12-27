@@ -8,6 +8,24 @@
   const time = (tc, speed) => tc ? `${F.n(tc.base / 60, tc.base % 60 ? 1 : 0)}+${F.n(tc.increment)}` : speed === "daily" ? sg("daily") : "–";
   const opening = (o) => [o.eco, o.name].filter(Boolean).map(esc).join(" · ");
   const player = (p) => `${esc(p.name)}${p.rating ? ` <small class="num muted">${esc(p.rating)}</small>` : ""}`;
+  // Crosstable marks: a win is inked, a draw is shaded, a loss is hatched as in the games grid. The word stays for
+  // screen readers and on hover.
+  const POINTS = { win: "1", draw: "½", loss: "0" };
+  const chip = (result) => `<b class="sg-tile ${result}" aria-hidden="true">${POINTS[result]}</b>`;
+  const tile = (result) => `<span title="${F.lbl("result." + result)}">${chip(result)}<span class="vh">${F.lbl("result." + result)}. </span></span>`;
+  const PAWN = "M22.5 9a4 4 0 0 0-3.22 6.38 6.48 6.48 0 0 0-.87 10.65c-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47a6.46 6.46 0 0 0-.87-10.65A4.01 4.01 0 0 0 22.5 9z";
+  const pawn = (c) => `<svg class="sg-pawn ${c}" viewBox="8 6 29 36" aria-hidden="true" focusable="false"><path d="${PAWN}"/></svg>`;
+  const seatMark = (c) => `<span class="sg-seatmark" title="${t(c)}">${pawn(c)}<span class="vh">${t(c)}. </span></span>`;
+  const marks = (result, c) => `<span class="sg-marks">${result ? tile(result) : ""}${seatMark(c)}</span>`;
+  const flip = { win: "loss", draw: "draw", loss: "win" };
+  // The saved result belongs to the original player's colour, not to the selected one.
+  const outcome = (g, c) => g.result ? (c === g.color ? g.result : flip[g.result]) : "";
+  const gameRow = ({ game: g, opening: o }) => `${marks(g.result, g.playerColor)}
+      <span class="sg-rival">${player(g[other(g.playerColor)])}</span>
+      <span class="sg-tc num">${time(g.timeControl, g.timeClass)}</span>
+      <span class="sg-op">${opening(o)}</span>
+      <span class="sg-date num">${F.dateShort(g.endTime)}</span>`;
+  const details = (g) => [opening(g.opening), time(g.tc, g.timeClass), F.date(g.endTime)].filter(Boolean);
   const position = (g, e) => M.posFromError(e, g, g.ladder?.positions[g.id + "#" + e.ply]);
   const frame = (html, after) => ({
     noDock: true, noRibbon: true, noHead: true, standalone: true, noFooter: true, doors: F.doors("single"), title: sg("title"),
@@ -41,7 +59,7 @@
   async function request(input) {
     if (busy) return;
     const ctl = new AbortController();
-    busy = { ctl, phase: input ? "fetch" : "fetching", fraction: 0 };
+    busy = { ctl, entry: input?.entry, phase: input ? "fetch" : "fetching", fraction: 0 };
     form.error = "";
     render();
     try {
@@ -74,6 +92,7 @@
 
   function waiting() {
     return frame(`<section class="sg-wait"><h1 class="title">${sg("title")}</h1>
+      ${busy.entry ? `<div class="sg-row">${gameRow(busy.entry)}</div>` : ""}
       <p class="lede" role="status" data-sg-phase>${sg(busy.phase)}</p>
       <progress data-sg-progress max="1" ${busy.fraction ? `value="${busy.fraction}"` : ""} aria-label="${sg("title")}"></progress>
       <button class="btn ghost" data-cancel>${sg("cancel")}</button></section>`, (root) => {
@@ -83,13 +102,13 @@
   }
 
   function recentList() {
-    return form.list.map(({ game: g, opening: o }, i) => `<li><button data-game="${i}">
-      <span class="sg-outcome ${g.result}">${F.lbl("result." + g.result)}</span>
-      <span class="sg-rival">${player(g[other(g.playerColor)])}</span>
-      <span class="num">${time(g.timeControl, g.timeClass)}</span>
-      <span class="muted">${t(g.playerColor)}</span><span class="muted">${opening(o)}</span>
-      <span class="muted num">${F.dateShort(g.endTime)}</span>
-    </button></li>`).join("");
+    if (!form.list.length) return "";
+    const tally = [["win", "wins"], ["draw", "draws"], ["loss", "losses"]].map(([result, many]) => {
+      const n = form.list.filter(({ game: g }) => g.result === result).length;
+      return n ? `<li>${chip(result)} <b class="num">${n}</b> ${n === 1 ? F.lbl("result." + result).toLowerCase() : t("app." + many)}</li>` : "";
+    }).join("");
+    return `<ul class="sg-tally">${tally}</ul>
+      <ol class="sg-recent">${form.list.map((entry, i) => `<li><button class="sg-row" data-game="${i}">${gameRow(entry)}${F.icon("arrow")}</button></li>`).join("")}</ol>`;
   }
 
   function picker() {
@@ -105,16 +124,16 @@
             <div class="cover-sites" role="group" aria-label="${t("cover.source")}">${site("chesscom")}${site("lichess")}</div>
             <label class="cover-user"><span class="vh">${t("cover.user.ph")}</span>
               <input required name="username" value="${esc(form.user)}" placeholder="${esc(t("cover.user.ph"))}" autocapitalize="off" spellcheck="false">${F.icon("edit")}</label>
-            <button type="submit" class="btn ink">${sg("find")}${F.icon("arrow")}</button>
+            <button type="submit" class="btn ink sg-find">${sg("find")}${F.icon("arrow")}</button>
           </form>
-          <ol class="sg-recent">${recentList()}</ol>
+          <div data-found>${recentList()}</div>
         </section>
         <section>
           <form data-paste>
             <h2 class="h2"><label for="sg-pgn">${sg("paste")}</label></h2>
             <textarea required id="sg-pgn" class="pgn-area" spellcheck="false" autocapitalize="off" placeholder="1. e4 e5 2. Nf3 …&#10;https://lichess.org/…">${esc(form.text)}</textarea>
             <p class="small muted">${sg("pasteHint")}</p>
-            <div class="sg-seat"><span class="seg" role="group" aria-label="${sg("seat")}">${colours.map((c) => `<button type="button" data-side="${c}" aria-pressed="${form.side === c}">${t(c)}</button>`).join("")}</span>
+            <div class="sg-seat"><span class="seg" role="group" aria-label="${sg("seat")}">${colours.map((c) => `<button type="button" data-side="${c}" aria-pressed="${form.side === c}">${pawn(c)}${t(c)}</button>`).join("")}</span>
               <span class="small muted">${sg("match")}</span></div>
             <button type="submit" class="btn primary">${t("cover.go")}${F.icon("arrow")}</button>
           </form>
@@ -123,7 +142,7 @@
       const back = root.querySelector("[data-back]");
       if (back) back.onclick = () => { picking = false; form.error = ""; render(); };
       const recent = root.querySelector("[data-recent]"), paste = root.querySelector("[data-paste]");
-      const clearList = () => { form.list = []; root.querySelector(".sg-recent").replaceChildren(); };
+      const clearList = () => { form.list = []; root.querySelector("[data-found]").replaceChildren(); };
       recent.elements.username.oninput = (e) => { form.user = e.target.value; clearList(); };
       paste.querySelector("textarea").oninput = (e) => { form.text = e.target.value; };
       for (const key of ["src", "side"]) {
@@ -136,7 +155,10 @@
       }
       recent.onsubmit = (e) => { e.preventDefault(); if (form.user.trim()) request(); };
       paste.onsubmit = (e) => { e.preventDefault(); request({ text: form.text, side: form.side, user: form.user }); };
-      root.querySelectorAll("[data-game]").forEach((b) => b.onclick = () => request({ game: form.list[+b.dataset.game].game }));
+      root.querySelectorAll("[data-game]").forEach((b) => b.onclick = () => {
+        const entry = form.list[+b.dataset.game];
+        request({ game: entry.game, entry });
+      });
     });
   }
 
@@ -182,8 +204,9 @@
   function summary(g, c) {
     const s = g.sides[c];
     return `<button type="button" class="sg-side" data-seat="${c}" aria-pressed="${c === side}">
-      <span class="sg-accuracy">${t(c)} <b class="num">${F.pctv(s.accuracy, 1)}</b><small>${t("g.accuracy")}</small></span>
-      <span class="sg-counts">${["blunder", "mistake", "inaccuracy"].map((k) => `<span><b class="num">${s.errors[k]}</b> ${sg(k)}</span>`).join("")}</span>
+      ${marks(outcome(g, c), c)}
+      <span class="sg-accuracy"><span aria-hidden="true">${t(c)}</span> <b class="num">${F.pctv(s.accuracy, 1)}</b> <small>${t("g.accuracy")}</small></span>
+      <span class="sg-counts">${["blunder", "mistake", "inaccuracy"].map((k) => `<span${s.errors[k] ? "" : ' class="none"'}><b class="num">${s.errors[k]}</b> ${sg(k)}</span>`).join("")}</span>
     </button>`;
   }
   function review(g) {
@@ -192,13 +215,13 @@
     const exercises = g.sides[side].exercises;
     ply ??= g.sides[side].decisivePly || exercises[0] || g.sides[other(side)].decisivePly || errs[0]?.ply || 1;
     const diagram = F.diagram({ p: { fen: g.plies[ply - 1]?.fen || g.startFen, orientation: side }, mode: "fen", draw: false, caption: false, number: false, aria: sg("title") });
-    const details = [opening(g.opening), time(g.tc, g.timeClass), F.date(g.endTime)].filter(Boolean);
-    if (/^https?:\/\//i.test(g.url || "")) details.push(`<a class="link" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">${t("g.onSite")} ↗</a>`);
+    const facts = details(g);
+    if (/^https?:\/\//i.test(g.url || "")) facts.push(`<a class="link" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">${t("g.onSite")} ↗</a>`);
     return frame(`<div class="sg-line">
         <h1 class="sg-players">${player(g.white)} – ${player(g.black)} ${g.result ? `<b class="num">${M.pgnResult(g)}</b>` : ""}</h1>
         <button class="linkbtn" data-another>${sg("another")}</button>
       </div>
-      <p class="sg-details small muted">${details.join(" · ")}</p>
+      <p class="sg-details small muted">${facts.join(" · ")}</p>
       ${saved ? "" : `<p class="formerr">${sg("unsaved")}</p>`}
       <div class="sg-summary" role="group" aria-label="${sg("seat")}">${colours.map((c) => summary(g, c)).join("")}</div>
       <div class="sg-columns sg-review">
@@ -207,7 +230,7 @@
           <div class="sg-curve">${F.winCurve(g, errs, true)}</div>
         </div>
         <div class="sg-right">
-          <div class="sg-practice">${exercises.length ? `<a class="btn primary" href="#/single/train/1">${sg("practise", { n: exercises.length })}</a>` : `<p class="muted">${sg("clean", { side: t(side) })}</p>`}</div>
+          <div class="sg-practice">${exercises.length ? `<a class="btn primary" href="#/single/train/1">${sg("practise", { n: exercises.length })}${F.icon("arrow")}</a>` : `<p class="muted">${sg("clean", { side: t(side) })}</p>`}</div>
           <div class="sg-score"><h2 class="h3">${t("g.score")}</h2><div class="score">${F.gameScore(g, byPly, true)}</div></div>
           <section class="sg-inspect"></section>
         </div>
@@ -270,6 +293,8 @@
         </div>
         <section>
           <div class="dots" aria-label="${t("ex.set")}">${list.map((_, i) => `<a class="${i + 1 === number ? "cur" : ""}" href="#/single/train/${i + 1}">${i + 1}</a>`).join("")}</div>
+          <div class="sg-table">${colours.map((c) => `<p class="${c === side ? "me" : ""}">${marks(outcome(g, c), c)}<span>${player(g[c])}</span></p>`).join("")}</div>
+          <p class="sg-details small muted">${details(g).join(" · ")}</p>
           <div class="sg-inspect"></div>
         </section>
       </div>`, (root) => {
