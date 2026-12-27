@@ -12,7 +12,7 @@ import { defaultPoolSize, type EnginePool, type LoadMode } from "@/core/engine";
 import { classifyError, initAnalytics, track, trackFolioEvent } from "./analytics";
 import { calibrateRamp } from "./calibrate";
 import { Diag } from "./diag";
-import { liveCurve, liveDone, type LiveGame } from "./live";
+import { liveDone, livePass1, type LiveGame } from "./live";
 import { LiveFindings } from "./live-findings";
 import { blockMaia, clearRun, isSmallDevice, maiaBlocked, markRun, markStage, takeCrash, unblockMaia, type RunStage } from "./mobile";
 import { calibrated, current, DEFAULT_LOAD, estimates, formatSecs, learn, workersFor, type Pace } from "./pace";
@@ -249,7 +249,7 @@ function createApp() {
             if (!isShown()) return;
             const lg = live.byId[game.game.id];
             if (!lg) return;
-            if (pass === 1) Object.assign(lg, { state: "c", curve: liveCurve(game) });
+            if (pass === 1) Object.assign(lg, livePass1(game), { state: "c" });
             else {
               Object.assign(lg, liveDone(game), { state: "d" });
               findings.add(game);

@@ -3,7 +3,7 @@ import type { AnalyzedGame } from "@/core/analyze";
 import { classifyGame } from "@/core/classify";
 import { parseGameMoves } from "@/core/game";
 import type { GameRecord, PositionEval, Score } from "@/core/types";
-import { liveCurve, liveDone } from "../live";
+import { liveCurve, liveDone, livePass1 } from "../live";
 
 // 1.e4 e5 2.Qh5 Nc6 3.Bc4 Nf6?? 4.Qxf7#: Black's third move throws the game away.
 const rec: GameRecord = {
@@ -28,6 +28,15 @@ describe("live view of a game", () => {
     expect(c).toHaveLength(8);
     expect(c[0]).toBeLessThan(50); // +0.20 for White is under 50 % for Black
     expect(c[6]).toBeLessThan(5); // mate in 1 against the player
+  });
+
+  it("reports pass-1 curve and player move count matching pass-2", () => {
+    const a = analyzed();
+    const p1 = livePass1(a);
+    const p2 = liveDone(a);
+    expect(p1.curve).toEqual(p2.curve);
+    expect(p1.playerMoves).toBe(p2.playerMoves);
+    expect(p1.playerMoves).toBe(3);
   });
 
   it("counts judged moves and mistakes as the report does", () => {

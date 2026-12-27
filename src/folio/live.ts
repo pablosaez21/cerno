@@ -51,6 +51,13 @@ export function liveCurve(a: AnalyzedGame): number[] {
   return a.evals.map((ev) => r1(winPercentFor(ev.score, a.game.playerColor)));
 }
 
+/** The pass-1 summary of a game: its win % curve and how many moves the player made. */
+export function livePass1(a: AnalyzedGame): Pick<LiveGame, "curve" | "playerMoves"> {
+  let playerMoves = 0;
+  for (const p of a.parsed.plies) if (p.color === a.game.playerColor) playerMoves++;
+  return { curve: liveCurve(a), playerMoves };
+}
+
 function liveMove(m: MoveAnalysis): LiveMove {
   return { ply: m.ply, color: m.color, fen: m.fenBefore, played: m.played, best: m.best, refutation: m.refutation, loss: r1(m.loss), judgement: m.judgement };
 }
