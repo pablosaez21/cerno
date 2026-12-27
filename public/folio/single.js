@@ -7,7 +7,14 @@
   const sites = { chesscom: "Chess.com", lichess: "Lichess" };
   const time = (tc, speed) => tc ? `${F.n(tc.base / 60, tc.base % 60 ? 1 : 0)}+${F.n(tc.increment)}` : speed === "daily" ? sg("daily") : "–";
   const opening = (o) => [o.eco, o.name].filter(Boolean).map(esc).join(" · ");
-  const player = (p) => `${esc(p.name)}${p.rating ? ` <small class="num muted">${esc(p.rating)}</small>` : ""}`;
+  const playerName = (g, c) => {
+    const name = g[c].name?.trim();
+    return name && name !== "?" ? esc(name) : t(c);
+  };
+  const player = (g, c) => {
+    const p = g[c];
+    return `${playerName(g, c)}${p.rating ? ` <small class="num muted">${esc(p.rating)}</small>` : ""}`;
+  };
   // Crosstable marks: a win is inked, a draw is shaded, a loss is hatched as in the games grid. The word stays for
   // screen readers and on hover.
   const POINTS = { win: "1", draw: "½", loss: "0" };
@@ -21,7 +28,7 @@
   // The saved result belongs to the original player's colour, not to the selected one.
   const outcome = (g, c) => g.result ? (c === g.color ? g.result : flip[g.result]) : "";
   const gameRow = ({ game: g, opening: o }) => `${marks(g.result, g.playerColor)}
-      <span class="sg-rival">${player(g[other(g.playerColor)])}</span>
+      <span class="sg-rival">${player(g, other(g.playerColor))}</span>
       <span class="sg-tc num">${time(g.timeControl, g.timeClass)}</span>
       <span class="sg-op">${opening(o)}</span>
       <span class="sg-date num">${F.dateShort(g.endTime)}</span>`;
@@ -29,8 +36,8 @@
   const position = (g, e) => M.posFromError(e, g, g.ladder?.positions[g.id + "#" + e.ply]);
   const frame = (html, after) => ({
     noDock: true, noRibbon: true, noHead: true, standalone: true, noFooter: true, doors: F.doors("single"), title: sg("title"),
-    html: `<div class="sg"><div class="sg-head"><a href="#/" class="sg-home">${F.mark()}Cerno</a>
-      ${M.empty ? "" : `<a class="wb-tostudy" href="#/contents">${t("wb.toStudy")}</a>`}</div>${html}</div>`,
+    back: M.empty ? "" : `<a class="wb-tostudy sg-study" href="#/contents" aria-label="${sg("toStudy")}">${F.icon("book")}<span>${sg("toStudy")}</span></a>`,
+    html: `<div class="sg">${html}</div>`,
     after,
   });
 
@@ -43,7 +50,7 @@
   const initialForm = () => {
     const last = F.store.get("lastInput", {}) || {};
     const src = last.src || (!M.empty && M.eloScale.shown);
-    return { src: src === "lichess" ? "lichess" : "chesscom", user: last.user || M.user || "", text: "", side: "white", list: [] };
+    return { src: src === "lichess" ? "lichess" : "chesscom", user: last.user || M.user || "", text: "", paste: false, list: [] };
   };
   const render = () => { F.render(); window.scrollTo(0, 0); };
   const cancel = () => { busy?.ctl.abort(); busy = null; };
@@ -107,54 +114,63 @@
       const n = form.list.filter(({ game: g }) => g.result === result).length;
       return n ? `<li>${chip(result)} <b class="num">${n}</b> ${n === 1 ? F.lbl("result." + result).toLowerCase() : t("app." + many)}</li>` : "";
     }).join("");
-    return `<ul class="sg-tally">${tally}</ul>
+    return `<ul class="sg-tally" aria-label="${sg("recent")}">${tally}</ul>
       <ol class="sg-recent">${form.list.map((entry, i) => `<li><button class="sg-row" data-game="${i}">${gameRow(entry)}${F.icon("arrow")}</button></li>`).join("")}</ol>`;
   }
 
   function picker() {
     form ||= initialForm();
-    const site = (k) => `<button type="button" data-src="${k}" aria-pressed="${form.src === k}">${sites[k]}</button>`;
-    return frame(`<div class="sg-line"><h1 class="title">${sg("title")}</h1>
-      ${game ? `<button class="linkbtn" data-back>${sg("back")}</button>` : ""}</div>
+    const paste = form.paste;
+    const site = (k) => `<button type="button" data-src="${k}" aria-pressed="${!paste && form.src === k}">${sites[k]}</button>`;
+    return frame(`<div class="sg-picker">
+      <div class="sg-line"><h1 class="title">${sg("title")}</h1>
+        ${game ? `<button class="linkbtn" data-back>${sg("back")}</button>` : ""}</div>
+      <p class="lede muted">${sg("subtitle")}</p>
+      <form class="cover-form" ${paste ? "data-paste" : "data-recent"} autocomplete="off">
+        <div class="cover-sites" role="group" aria-label="${t("cover.source")}">${site("chesscom")}${site("lichess")}</div>
+        <button type="button" class="cover-paste" aria-controls="sg-field" aria-expanded="${paste}">
+          ${F.icon("paste")}<span>${sg(paste ? "close" : "paste")}</span>
+        </button>
+        ${paste ? `<label class="cover-pgn" id="sg-field">
+          <span class="vh">${sg("paste")}</span>
+          <textarea required id="sg-pgn" class="pgn-area" spellcheck="false" autocapitalize="off" placeholder="1. e4 e5 2. Nf3 …&#10;https://lichess.org/…" aria-describedby="sg-hint">${esc(form.text)}</textarea>
+          <span id="sg-hint">${sg("pasteHint")}</span>
+        </label>` : `<label class="cover-user" id="sg-field"><span class="vh">${t("cover.user.ph")}</span>
+          <input required name="username" value="${esc(form.user)}" placeholder="${esc(t("cover.user.ph"))}" autocapitalize="off" spellcheck="false">${F.icon("edit")}</label>`}
+        <div class="cover-actions">
+          <button type="submit" class="btn primary">${paste ? t("cover.go") : sg("find")}${F.icon("arrow")}</button>
+        </div>
+      </form>
       ${form.error ? `<p class="formerr" role="alert">${sg(form.error)}</p>` : ""}
-      <div class="sg-columns sg-picker">
-        <section>
-          <h2 class="h2">${sg("recent")}</h2>
-          <form data-recent autocomplete="off">
-            <div class="cover-sites" role="group" aria-label="${t("cover.source")}">${site("chesscom")}${site("lichess")}</div>
-            <label class="cover-user"><span class="vh">${t("cover.user.ph")}</span>
-              <input required name="username" value="${esc(form.user)}" placeholder="${esc(t("cover.user.ph"))}" autocapitalize="off" spellcheck="false">${F.icon("edit")}</label>
-            <button type="submit" class="btn ink sg-find">${sg("find")}${F.icon("arrow")}</button>
-          </form>
-          <div data-found>${recentList()}</div>
-        </section>
-        <section>
-          <form data-paste>
-            <h2 class="h2"><label for="sg-pgn">${sg("paste")}</label></h2>
-            <textarea required id="sg-pgn" class="pgn-area" spellcheck="false" autocapitalize="off" placeholder="1. e4 e5 2. Nf3 …&#10;https://lichess.org/…">${esc(form.text)}</textarea>
-            <p class="small muted">${sg("pasteHint")}</p>
-            <div class="sg-seat"><span class="seg" role="group" aria-label="${sg("seat")}">${colours.map((c) => `<button type="button" data-side="${c}" aria-pressed="${form.side === c}">${pawn(c)}${t(c)}</button>`).join("")}</span>
-              <span class="small muted">${sg("match")}</span></div>
-            <button type="submit" class="btn primary">${t("cover.go")}${F.icon("arrow")}</button>
-          </form>
-        </section>
-      </div>`, (root) => {
+      ${paste ? "" : `<div data-found>${recentList()}</div>`}
+    </div>`, (root) => {
       const back = root.querySelector("[data-back]");
       if (back) back.onclick = () => { picking = false; form.error = ""; render(); };
-      const recent = root.querySelector("[data-recent]"), paste = root.querySelector("[data-paste]");
-      const clearList = () => { form.list = []; root.querySelector("[data-found]").replaceChildren(); };
-      recent.elements.username.oninput = (e) => { form.user = e.target.value; clearList(); };
-      paste.querySelector("textarea").oninput = (e) => { form.text = e.target.value; };
-      for (const key of ["src", "side"]) {
-        const buttons = root.querySelectorAll(`[data-${key}]`);
-        buttons.forEach((b) => b.onclick = () => {
-          if (key === "src" && form.src !== b.dataset.src) clearList();
-          form[key] = b.dataset[key];
-          buttons.forEach((x) => x.setAttribute("aria-pressed", x === b));
-        });
-      }
-      recent.onsubmit = (e) => { e.preventDefault(); if (form.user.trim()) request(); };
-      paste.onsubmit = (e) => { e.preventDefault(); request({ text: form.text, side: form.side, user: form.user }); };
+      const switchMode = (showPaste, src = form.src) => {
+        if (src !== form.src) form.list = [];
+        form.src = src;
+        form.paste = showPaste;
+        form.error = "";
+        F.render();
+        root.querySelector(showPaste ? "#sg-pgn" : "[name=username]").focus();
+      };
+      root.querySelector(".cover-paste").onclick = () => switchMode(!paste);
+      root.querySelectorAll("[data-src]").forEach((b) => b.onclick = () => switchMode(false, b.dataset.src));
+      const field = root.querySelector(paste ? "#sg-pgn" : "[name=username]");
+      field.oninput = () => {
+        if (form.error) { form.error = ""; root.querySelector(".formerr").remove(); }
+        if (paste) form.text = field.value;
+        else {
+          form.user = field.value;
+          form.list = [];
+          root.querySelector("[data-found]").replaceChildren();
+        }
+      };
+      root.querySelector(".cover-form").onsubmit = (e) => {
+        e.preventDefault();
+        if (paste) request({ text: form.text, side: "white", user: form.user });
+        else if (form.user.trim()) request();
+      };
       root.querySelectorAll("[data-game]").forEach((b) => b.onclick = () => {
         const entry = form.list[+b.dataset.game];
         request({ game: entry.game, entry });
@@ -203,10 +219,15 @@
 
   function summary(g, c) {
     const s = g.sides[c];
+    const count = (k) => {
+      const n = s.errors[k];
+      return `<span${n ? "" : ' class="none"'}><b class="num">${n}</b> ${n === 1 ? F.lbl("judg." + k) : sg(k)}</span>`;
+    };
     return `<button type="button" class="sg-side" data-seat="${c}" aria-pressed="${c === side}">
       ${marks(outcome(g, c), c)}
-      <span class="sg-accuracy"><span aria-hidden="true">${t(c)}</span> <b class="num">${F.pctv(s.accuracy, 1)}</b> <small>${t("g.accuracy")}</small></span>
-      <span class="sg-counts">${["blunder", "mistake", "inaccuracy"].map((k) => `<span${s.errors[k] ? "" : ' class="none"'}><b class="num">${s.errors[k]}</b> ${sg(k)}</span>`).join("")}</span>
+      <span class="sg-name">${playerName(g, c)}</span>
+      <span class="sg-accuracy"><b class="num">${F.pctv(s.accuracy, 1)}</b> <small>${t("g.accuracy")}</small></span>
+      <span class="sg-counts">${["blunder", "mistake", "inaccuracy"].map(count).join("")}</span>
     </button>`;
   }
   function review(g) {
@@ -218,7 +239,7 @@
     const facts = details(g);
     if (/^https?:\/\//i.test(g.url || "")) facts.push(`<a class="link" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">${t("g.onSite")} ↗</a>`);
     return frame(`<div class="sg-line">
-        <h1 class="sg-players">${player(g.white)} – ${player(g.black)} ${g.result ? `<b class="num">${M.pgnResult(g)}</b>` : ""}</h1>
+        <h1 class="sg-players">${player(g, "white")} – ${player(g, "black")} ${g.result ? `<b class="num">${M.pgnResult(g)}</b>` : ""}</h1>
         <button class="linkbtn" data-another>${sg("another")}</button>
       </div>
       <p class="sg-details small muted">${facts.join(" · ")}</p>
@@ -293,7 +314,7 @@
         </div>
         <section>
           <div class="dots" aria-label="${t("ex.set")}">${list.map((_, i) => `<a class="${i + 1 === number ? "cur" : ""}" href="#/single/train/${i + 1}">${i + 1}</a>`).join("")}</div>
-          <div class="sg-table">${colours.map((c) => `<p class="${c === side ? "me" : ""}">${marks(outcome(g, c), c)}<span>${player(g[c])}</span></p>`).join("")}</div>
+          <div class="sg-table">${colours.map((c) => `<p class="${c === side ? "me" : ""}">${marks(outcome(g, c), c)}<span>${player(g, c)}</span></p>`).join("")}</div>
           <p class="sg-details small muted">${details(g).join(" · ")}</p>
           <div class="sg-inspect"></div>
         </section>

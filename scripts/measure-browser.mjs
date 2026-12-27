@@ -29,6 +29,7 @@ async function measureSingle() {
     return route.fulfill({ path: file, contentType: file.endsWith(".mjs") ? "text/javascript" : undefined });
   });
   await page.goto("https://cerno.test/#/single");
+  await page.locator(".sg-picker .cover-paste").click();
   await page.locator("#sg-pgn").fill(readFileSync(games, "utf8"));
   const start = Date.now();
   await page.locator("[data-paste] .btn").click();
