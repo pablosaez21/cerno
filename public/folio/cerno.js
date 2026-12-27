@@ -247,6 +247,8 @@
     "lvx.grid": (p) => `Your ${p.n} games, one square each`,
     "lvx.eta": "· ~{t} left", "lvx.maiaOff": "Maia-3 · not available",
     "lvx.t.maia": "Asking <em>Maia</em> what players at your rating play.",
+    "lvx.t.p2": "Checking the <em>costly moves</em>.",
+    "lvx.gwaitPass1": "fast pass first; mistakes appear next",
     "lvx.noMaia": "Maia-3 did not run: no level labels. The rest is complete.",
     "lvx.whyWait": (p) => `${p.w} Stockfish workers take the games in order: a fast pass on every move, a deep one on the costly moves. Then Maia-3 looks at your mistakes. Each game is saved as soon as it is done.`,
     "lvx.done": (p) => (p.n ? `Sifted. <em>${["One", "Two", "Three", "Four", "Five"][p.n - 1] || p.n}</em> ${p.n === 1 ? "thing" : "things"} to train.` : "Sifted."),
@@ -256,6 +258,8 @@
     "lvx.grid": (p) => `Tus ${p.n} partidas, un cuadro cada una`,
     "lvx.eta": "· quedan ~{t}", "lvx.maiaOff": "Maia-3 · no disponible",
     "lvx.t.maia": "Preguntando a <em>Maia</em> qué juegan los de tu Elo.",
+    "lvx.t.p2": "Revisando a fondo las <em>jugadas caras</em>.",
+    "lvx.gwaitPass1": "primera pasada; los errores salen después",
     "lvx.noMaia": "Maia-3 no se ha ejecutado: sin etiquetas de nivel. Lo demás está completo.",
     "lvx.whyWait": (p) => `${p.w} procesos de Stockfish toman las partidas en orden: una pasada rápida en cada jugada y otra profunda en las caras. Después Maia-3 mira tus errores. Cada partida se guarda al terminar.`,
     "lvx.done": (p) => (p.n ? `Cribado. <em>${["Una", "Dos", "Tres", "Cuatro", "Cinco"][p.n - 1] || p.n}</em> ${p.n === 1 ? "cosa" : "cosas"} que entrenar.` : "Cribado."),
@@ -301,7 +305,7 @@
     }
     if (!mem || mem.run !== L0.startedAt) mem = { run: L0.startedAt, lines: [], seen: new Set(), pats: new Set(), galley: null, galleyAt: 0, drawn: new Set(), final: false };
     const N = L0.max || 100;
-    const ctr = (k) => `<div class="ctr" data-k="${k}"><b class="num">0</b><span>${t("sv.c." + k)}</span></div>`;
+    const ctr = (k) => `<div class="ctr" data-k="${k}"><b class="num">${k === "games" || k === "moves" ? "0" : "–"}</b><span>${t("sv.c." + k)}</span></div>`;
     const html = `<div class="sift"><div class="col col-l">
       <div class="w-a">
         <h1 class="ts-lead" data-lead aria-live="polite"></h1>
@@ -320,7 +324,7 @@
       <div class="w-k counters">${["games", "moves", "judged", "mist", "pat", "train"].map(ctr).join("")}</div>
       <div class="w-f"><ul class="feed" aria-label="${t("sv.found")}"></ul></div>
       </div>
-      <div class="ts-ctrl" role="group"><button type="button" class="btn sm ghost" data-diag>${t("lvx.diag")}</button><span style="flex:1"></span><button type="button" class="btn sm ghost" data-cancel>${t("lvx.cancel")}</button><span class="progressline" aria-hidden="true"></span></div>
+      <div class="ts-ctrl" role="group"><button type="button" class="btn sm ghost" data-diag hidden>${t("lvx.diag")}</button><span style="flex:1"></span><button type="button" class="btn sm ghost" data-cancel>${t("lvx.cancel")}</button><span class="progressline" aria-hidden="true"></span></div>
     </div>`;
     return {
       html, noDock: true, noRibbon: true, noFooter: true, where: t("lvx.title"), title: t("lvx.title"),
@@ -408,41 +412,68 @@
           }
           if (soonest < Infinity) { clearTimeout(drawT); drawT = setTimeout(draw, soonest + 20); }
 
-          // ---- counters and feed, from the games that are complete
-          const tot = { games: 0, moves: 0, judged: 0, mist: 0, pat: (L.findings || []).length, train: L.final ? L.final.recommendations.length : 0 };
-          let newest = null;
-          for (const id of (ids || []).slice().reverse()) {
+          // ---- stages and pass-2 gate
+          const fe = S("fetch"), p1 = S("pass1"), p2 = S("pass2"), mx = ["maia", "cand", "ladder"].map(S), mo = S("model"), bk = S("book");
+          const curves = ids ? ids.filter((id) => L.byId[id].state !== "q").length : 0;
+          const verified = ids ? ids.filter((id) => L.byId[id].state === "d").length : 0;
+
+          // ---- counters and feed: games & player moves count as soon as pass 1 reads them (matching the grid);
+          // pass-2 verdicts and feed wait until pass 2 is actually verifying moves (so 0-mistake games do not spam "clean" during pass 1).
+          const tot = { games: curves, moves: 0, judged: 0, mist: 0, pat: (L.findings || []).length, train: L.final ? L.final.recommendations.length : 0 };
+          for (const id of ids || []) {
             const g = L.byId[id];
-            if (g.state !== "d") continue;
-            tot.games++; tot.moves += g.playerMoves || 0; tot.judged += g.judged || 0; tot.mist += g.mistakes || 0;
-            if (!mem.seen.has(id)) {
-              mem.seen.add(id);
-              const h = noteHtml(g.note); if (h) line(h, "", g.no);
-              if (g.worst) newest = g;
+            if (g.state === "q") continue;
+            tot.moves += g.playerMoves || 0;
+            if (g.state === "d") { tot.judged += g.judged || 0; tot.mist += g.mistakes || 0; }
+          }
+          const pass2Active = p2.state === "run" || p2.state === "done" || L.status === "done" || tot.judged > 0;
+          let newest = null;
+          if (pass2Active) {
+            for (const id of (ids || []).slice().reverse()) {
+              const g = L.byId[id];
+              if (g.state !== "d") continue;
+              if (!mem.seen.has(id)) {
+                mem.seen.add(id);
+                const h = noteHtml(g.note); if (h) line(h, "", g.no);
+                if (g.worst) newest = g;
+              }
             }
           }
-          if (L.status === "running") for (const f of L.findings || []) {
+          if (L.status === "running" && pass2Active) for (const f of L.findings || []) {
             if (mem.pats.has(f.id)) continue;
             mem.pats.add(f.id);
             line(t("sv.n.pat", { f: F.findingTitle(f), o: f.occurrences, g: f.games }), "pat");
           }
           if (newest && now - mem.galleyAt > 1100) { const p = posOf(newest.worst, newest.id); mem.galley = { p, no: newest.no }; mem.galleyAt = now; showGalley(p, newest.no); }
-          Object.keys(C).forEach((k) => { C[k].textContent = n(tot[k]); C[k].parentElement.classList.toggle("live", tot[k] > 0); });
+          else if (!mem.galley) gcap.textContent = pass2Active ? t("sv.gwait") : t("lvx.gwaitPass1");
+          const ready = {
+            games: true,
+            moves: true,
+            judged: pass2Active,
+            mist: pass2Active,
+            pat: pass2Active && (L.findings !== undefined || L.status === "done"),
+            train: Boolean(L.final),
+          };
+          Object.keys(C).forEach((k) => {
+            const show = ready[k];
+            C[k].textContent = show ? n(tot[k]) : "–";
+            C[k].parentElement.classList.toggle("live", show && tot[k] > 0);
+          });
 
           // ---- stages, in the demo's five
-          const fe = S("fetch"), p1 = S("pass1"), p2 = S("pass2"), mx = ["maia", "cand", "ladder"].map(S), mo = S("model"), bk = S("book");
-          const curves = ids ? ids.filter((id) => L.byId[id].state !== "q").length : 0;
           stage("dl", fe.state === "done" ? "done" : "run", L.games ? `${L.games}/${L.games}` : "");
-          stage("sf", p2.state === "done" ? "done" : p1.state === "run" || p2.state === "run" ? "run" : "", `${curves}/${G}`, t("lvx.sf", { w: L.limit || L.workers || "–" }));
+          const sfCt = p1.state === "done" && p2.state === "run" ? `${verified}/${G}` : `${curves}/${G}`;
+          stage("sf", p2.state === "done" ? "done" : p1.state === "run" || p2.state === "run" ? "run" : "", sfCt, t("lvx.sf", { w: L.limit || L.workers || "–" }));
           const maiaOff = mx.every((x) => x.state === "skip");
           const mRun = mx.find((x) => x.state === "run");
           const mDone = !mRun && mx.some((x) => x.state === "done") && !mx.some((x) => x.state === "wait");
           stage("maia", maiaOff ? "skip" : mRun ? "run" : mDone ? "done" : "",
             maiaOff ? "–" : mRun ? `${n(mRun.done)}/${n(mRun.total)}` : mo.state === "run" && mo.total ? Math.round((100 * mo.done) / mo.total) + " %" : "",
             maiaOff ? t("lvx.maiaOff") : L.backend === "wasm" ? t("lvx.maiaCpu") : t("sv.s.maia"));
-          stage("pat", bk.state === "done" ? "done" : bk.state === "run" ? "run" : "", String(tot.pat));
+          stage("pat", bk.state === "done" ? "done" : bk.state === "run" ? "run" : "", ready.pat ? String(tot.pat) : "–");
           stage("ex", L.final ? "done" : "", L.final ? String(L.final.exercises) : "–");
           $("[data-nogpu]").hidden = L.backend !== "wasm";
+          $("[data-diag]").hidden = L.status === "running";
 
           // ---- lead, clock, progress
           const elapsed = (L.endedAt || Date.now()) - L.startedAt;
@@ -453,6 +484,8 @@
           if (L.status === "error") setLead(t("lvx.lead.error"));
           else if (L.status === "done") setLead(t("lvx.done", { n: L.final ? L.final.recommendations.length : 0 }));
           else if (bk.state === "run") setLead(t("sv.t.pat"));
+          else if (p1.state === "run") setLead(t("sv.t.sf", { n: G }));
+          else if (p2.state === "run") setLead(t("lvx.t.p2"));
           else if (mRun) setLead(t("lvx.t.maia"));
           else if (fe.state === "done") setLead(t("sv.t.sf", { n: G }));
           else setLead(t("sv.t.dl", { n: N }));
