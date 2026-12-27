@@ -36,7 +36,16 @@
   // Across the whole cover, under the form: analysing still comes first.
   function wbDoor() {
     if (!F.wbPicker || F.wbState(null) !== "ready") return `<section class="wb-door" aria-busy="true"></section>`;
-    return `<section class="wb-door" aria-labelledby="wbdoor"><div class="wb-door-l"><h2 class="wb-door-t" id="wbdoor" tabindex="-1">${t("wb.door.t")}</h2><div class="wb-door-v">${["attack", "mixed", "defense"].map(F.vignette).join("")}</div></div>${F.wbPicker(F.wbBand(), { compact: true })}</section>`;
+    const examples = ["attack", "mixed", "defense"].map((kind) =>
+      `<figure>${F.vignette(kind)}<figcaption>${t("wb.door." + kind)}</figcaption></figure>`
+    ).join("");
+    return `<section class="wb-door" aria-labelledby="wbdoor">
+      <div class="wb-door-l">
+        <h2 class="wb-door-t" id="wbdoor" tabindex="-1">${t("wb.door.t")}</h2>
+        <div class="wb-door-v">${examples}</div>
+      </div>
+      ${F.wbPicker(F.wbBand(), { compact: true })}
+    </section>`;
   }
   function cover(err) {
     const last = F.store.get("lastInput", null);

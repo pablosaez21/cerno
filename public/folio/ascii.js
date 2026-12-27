@@ -35,7 +35,7 @@
     const stream = streamOf(classic);
     const chars = stream.length ? stream : [["·", ""]];
     const word = "cerno", rows = 7, W = word.length * 9 + 1, lines = [];
-    let si = 0, kept = 0;
+    let si = 0;
     for (let y = -1; y < rows + 1; y++) {
       let ln = "";
       for (let px = 0; px < W; px++) {
@@ -44,7 +44,6 @@
         for (let k = 0; k < cpp; k++) {
           if (on) {
             const [ch, tag] = chars[si++ % chars.length];
-            if (tag) kept++;
             ln += `<span class="c ${tag || "ink"}" style="--fy:${60 + ((si * 37) % 160)}px;--dl:${(px * 13 + y * 41 + k * 7) % 420}ms">${ch}</span>`;
           } else ln += `<span class="c mesh">${(px + y) % 2 === 0 && k === 0 ? "·" : " "}</span>`;
         }
@@ -57,22 +56,30 @@
       const gridRows = Math.max(1, Math.ceil(chron.length / 10));
       for (let r = 0; r < gridRows; r++) grid += chron.slice(r * 10, r * 10 + 10).map((g) => `<span class="r${g.result[0]}">${g.result === "win" ? "." : g.result === "loss" ? "#" : "="}</span>`).join(" ") + "\n";
     }
-    return (cache[ck] = { html: lines.join("\n"), used: si, kept, grid });
+    return (cache[ck] = { html: lines.join("\n"), columns: W * cpp, grid });
   }
+  const wide = matchMedia("(min-width: 700px)");
   F.asciiTail = (opts = {}) => {
-    const phone = !matchMedia("(min-width: 700px)").matches;
     const classic = !!(opts.classic || M.empty) && !!F.classicGame;
-    const b = build(phone ? 1 : 2, classic);
+    const b = build(wide.matches ? 2 : 1, classic);
     return `<div class="tail">
-      <div class="tail-art"><pre class="ascii ${phone ? "phone" : ""}" tabindex="0" role="img" aria-label="${t("foot.tailAria")}">${b.html}</pre>
-      <pre class="ascii-grid" aria-label="${t("sv.grid")}">${b.grid}</pre></div></div>`;
+      <div class="tail-art${classic ? " classic" : ""}">
+        <pre class="ascii" style="--columns:${b.columns}" tabindex="0" role="img" aria-label="${t(classic ? "foot.tailClassicAria" : "foot.tailAria")}">${b.html}</pre>
+        <pre class="ascii-grid" ${classic ? 'aria-hidden="true"' : `aria-label="${t("sv.grid")}"`}>${b.grid}</pre>
+      </div></div>`;
   };
   F.mountTail = (root) => {
     const pre = root.querySelector(".ascii");
     if (!pre) return;
-    const fit = () => { pre.style.zoom = 1; const avail = pre.parentElement.clientWidth; pre.style.zoom = Math.min(1.25, avail / pre.scrollWidth).toFixed(3); };
-    fit();
-    const ro = new ResizeObserver(fit); ro.observe(pre.parentElement); F.onLeave(() => ro.disconnect());
+    // Keep focus and the results grid in place when the lettering changes density.
+    const classic = pre.parentElement.classList.contains("classic");
+    const reletter = () => {
+      const b = build(wide.matches ? 2 : 1, classic);
+      pre.style.setProperty("--columns", b.columns);
+      pre.innerHTML = b.html;
+    };
+    wide.addEventListener("change", reletter);
+    F.onLeave(() => wide.removeEventListener("change", reletter));
     const hover = matchMedia("(hover: hover)").matches;
     pre.addEventListener("pointerenter", (e) => { if (hover && e.pointerType === "mouse") pre.classList.add("sifting"); });
     pre.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") pre.classList.remove("sifting"); });

@@ -564,6 +564,7 @@
     "foot.line": "Cerno · AGPL-3.0",
     "foot.asciiCapClassic": "Morphy, Paris 1858",
     "foot.tailAria": "The word cerno, lettered with your own moves",
+    "foot.tailClassicAria": "The word cerno, lettered with Morphy’s moves",
     "why.label": "Why?",
     /* the sieve */
     "clk.why": (p) => `${p.other ? `${p.tc ? p.tc[0].toUpperCase() + p.tc.slice(1) : "Shown"} only: the other ${p.other} errors run on a different clock. ` : ""}${p.blitz ? "Under 30 s (hatched band) Maia isn’t asked." : "Maia here models blitz only, so these points have no level label."}`,
@@ -640,6 +641,7 @@
     "foot.line": "Cerno · AGPL-3.0",
     "foot.asciiCapClassic": "Morphy, París 1858",
     "foot.tailAria": "La palabra cerno, escrita con tus propias jugadas",
+    "foot.tailClassicAria": "La palabra cerno, escrita con las jugadas de Morphy",
     "why.label": "¿Por qué?",
     "clk.why": (p) => `${p.other ? `Solo ${p.tc || "este ritmo"}: los otros ${p.other} errores van con otro reloj. ` : ""}${p.blitz ? "Por debajo de 30 s (banda rayada) no se pregunta a Maia." : "Maia aquí solo modela blitz, así que estos puntos no llevan etiqueta de nivel."}`,
     "sv.grid": "Tus 100 partidas, un cuadro cada una",

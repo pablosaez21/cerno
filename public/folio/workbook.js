@@ -9,6 +9,7 @@
   Object.assign(I.en, {
     "wb.name": "Workbook",
     "wb.door.t": "Exercises for your rating",
+    "wb.door.attack": "Attack", "wb.door.mixed": "No clue", "wb.door.defense": "Defense",
     "wb.loadErrHint": "Check the connection and try again. Nothing you did here is lost.",
     "wb.retry": "Try again",
     "wb.review": "To review",
@@ -130,6 +131,7 @@
   Object.assign(I.es, {
     "wb.name": "Cuaderno",
     "wb.door.t": "Ejercicios para tu Elo",
+    "wb.door.attack": "Ataque", "wb.door.mixed": "Sin pista", "wb.door.defense": "Defensa",
     "wb.loadErrHint": "Revisa la conexión y vuelve a probar. No se pierde nada de lo que hiciste aquí.",
     "wb.retry": "Volver a probar",
     "wb.review": "Para repasar",

@@ -4,6 +4,53 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, expect, webkit } from "@playwright/test";
 
+async function checkCoverArt(page, width) {
+  const door = page.locator(".wb-door");
+  const word = page.locator("#colophon .ascii");
+  const grid = page.locator("#colophon .ascii-grid");
+  const train = door.locator("[data-pick-go]");
+  await expect(train).toBeVisible();
+  await expect(door.locator("figcaption")).toHaveText(["Ataque", "Sin pista", "Defensa"]);
+  await door.locator("[data-pick-band='1600-1800']").click();
+  await expect(train).toBeEnabled();
+
+  // The same mounted footer must adapt in both directions, including after rotating a phone.
+  await word.focus();
+  for (const w of [width, width === 320 ? 1440 : 320, 1000, width]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    const columns = w < 700 ? 46 : 92;
+    await expect.poll(() => word.evaluate((el) => el.textContent.split("\n").map(line => line.length)))
+      .toEqual(Array(9).fill(columns));
+    await expect(word).toBeFocused();
+    expect(await word.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    if (w < 1000) {
+      await expect(grid).toBeHidden();
+      await expect(door.locator(".wb-door-v")).toBeHidden();
+      continue;
+    }
+    await expect(grid).toBeVisible();
+    const box = await word.boundingBox();
+    const dots = await grid.boundingBox();
+    expect(box.x + box.width).toBeLessThan(dots.x);
+    expect(box.width).toBeGreaterThan(0.75 * (await page.locator(".tail-art").boundingBox()).width);
+    const rank = await door.locator(".wbp-rank").boundingBox();
+    const blitz = await door.locator("[data-pick-tc=blitz]").boundingBox();
+    const go = await train.boundingBox();
+    for (const image of await door.locator(".vg").all()) {
+      expect(Math.abs((await image.boundingBox()).y - rank.y)).toBeLessThan(1);
+    }
+    expect(Math.abs(go.x - blitz.x)).toBeLessThan(1);
+    expect(Math.abs(go.width - blitz.width)).toBeLessThan(1);
+    expect(go.y - rank.y - rank.height).toBeGreaterThanOrEqual(20);
+  }
+  await page.keyboard.press("Enter");
+  await expect(word).toHaveClass(/sifting/);
+  await page.keyboard.press("Enter");
+  await expect(word).not.toHaveClass(/sifting/);
+  await page.locator("#colophon [data-top]").click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+}
+
 for (const engine of [chromium, webkit]) {
   const browser = await engine.launch();
   try {
@@ -24,6 +71,7 @@ for (const engine of [chromium, webkit]) {
         localStorage.setItem("cerno.pace", JSON.stringify({ version: 2, cores: 10, ramp: true, calib: {}, run: { 3: 4010000 } }));
       });
       await page.goto("https://cerno.test/?lang=es");
+      await checkCoverArt(page, width);
       const form = page.locator("#coverForm");
       const submit = form.locator("[type=submit]");
       const soft = form.locator("[data-load=soft]");
