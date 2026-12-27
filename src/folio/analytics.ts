@@ -42,6 +42,7 @@ export function normalizeRoute(pathname: string, hash: string): string {
   if (head === "preface") return "/#/preface";
   if (head === "appendix") return "/#/appendix";
   if (head === "typesetting" || head === "sift") return "/#/sift";
+  if (head === "single") return parts[1] === "train" ? "/#/single/train" : "/#/single";
   if (head === "game") return "/#/game";
   if (head === "position") return "/#/position";
   if (head === "finding") return "/#/finding";

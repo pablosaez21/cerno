@@ -336,7 +336,7 @@
   function meta(o) {
     return Object.assign({ noDock: true, noRibbon: true, noHead: true, standalone: true, where: t("wb.name"), back: toStudy(), title: t("wb.name") }, o);
   }
-  const topbar = () => `<div class="wb-top"><a class="wb-home" href="#/">${F.mark()}Cerno</a><span class="wb-top-r">${toStudy()}${F.langSwitch()}${F.themeBtn()}</span></div>`;
+  const topbar = (doors = false) => `<div class="wb-top"><a class="wb-home" href="#/">${F.mark()}Cerno</a>${doors ? F.doors("wb") : ""}<span class="wb-top-r">${toStudy()}${F.langSwitch()}${F.themeBtn()}</span></div>`;
   /** The exercises the analysis recommends (#/workbook/study/…) are pages of the study: its frame, under Exercises. */
   const studyMeta = (o) => Object.assign({ nav: "exercises", ribbon: "exercises", where: t("nav.exercises"), title: t("nav.exercises") }, o);
   const frame = (study) => (study ? { meta: studyMeta, top: "" } : { meta, top: topbar() });
@@ -518,7 +518,8 @@
     const due = WBData.due(F.store, file, now);
     const review = due.length
       ? `<div class="wb-review"><p>${t("wb.reviewDue", { n: due.length })}</p><button type="button" class="btn sm primary" data-review>${t("wb.reviewGo")}</button></div>` : "";
-    const html = `${topbar()}<div class="wb wbh">
+    const html = `${topbar(true)}<div class="wb wbh">
+      <div class="wb-mobile-doors">${F.doors("wb")}</div>
       <div class="wbh-top"><div class="wbh-l">
         <h1 class="title">${t("wb.title")}</h1>
         ${picker(mine)}

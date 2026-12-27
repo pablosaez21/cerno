@@ -559,16 +559,11 @@
   });
 
   /* =============== Game viewer =============== */
-  F.route(/^\/game\/([^/]+)(?:\/(\d+))?$/, (id, plyStr) => {
-    const g = M.gameById[id];
-    if (!g) return { html: notFoundPage() };
-    const errs = (M.errorsByGame[id] || []).slice().sort((a, b) => a.ply - b.ply);
-    const errByPly = {}; errs.forEach((e) => (errByPly[e.ply] = e));
-    const start = plyStr ? Math.min(+plyStr, g.plies.length) : 0;
+  F.gameScore = (g, errByPly, both = false) => {
     // score with inline variations for mistakes/blunders
     let score = "";
     g.plies.forEach((pl, i) => {
-      const ply = i + 1, mine = (ply % 2 === 1) === (g.color === "white");
+      const ply = i + 1, mine = both || (ply % 2 === 1) === (g.color === "white");
       const lab = ply % 2 === 1 ? `<span class="mn">${M.moveNo(ply)}.</span>` : i === 0 ? `<span class="mn">1…</span>` : "";
       const e = mine ? errByPly[ply] : null;
       const gl = pl.j ? M.glyph(pl.j) : "";
@@ -579,7 +574,15 @@
         if (ply % 2 === 1 && i + 1 < g.plies.length) score += `<span class="mn">${M.moveNo(ply)}…</span>`;
       }
     });
-    score += ` <b class="num">${M.pgnResult(g)}</b>`;
+    return score + (g.result ? ` <b class="num">${M.pgnResult(g)}</b>` : "");
+  };
+  F.route(/^\/game\/([^/]+)(?:\/(\d+))?$/, (id, plyStr) => {
+    const g = M.gameById[id];
+    if (!g) return { html: notFoundPage() };
+    const errs = (M.errorsByGame[id] || []).slice().sort((a, b) => a.ply - b.ply);
+    const errByPly = {}; errs.forEach((e) => (errByPly[e.ply] = e));
+    const start = plyStr ? Math.min(+plyStr, g.plies.length) : 0;
+    const score = F.gameScore(g, errByPly);
     const tcTxt = g.tc ? `${g.timeClass} ${Math.round((g.tc.base / 60) * 10) / 10}+${g.tc.increment}` : g.timeClass;
     const metaParts = [
       `${esc(g.opening.name)} (${g.opening.eco})`,
@@ -592,16 +595,14 @@
       <p class="players"><span class="${g.color === "white" ? "me" : ""}">${esc(g.white.name)}</span>${g.white.rating != null ? ` <span class="rt">${g.white.rating}</span>` : ""} – <span class="${g.color === "black" ? "me" : ""}">${esc(g.black.name)}</span>${g.black.rating != null ? ` <span class="rt">${g.black.rating}</span>` : ""} <b class="num" style="margin-left:6px">${M.pgnResult(g)}</b></p>
       <p class="meta">${metaParts}</p>`;
     const pos0 = { fen: start ? g.plies[start - 1].fen : g.startFen, orientation: g.color, turn: "w" };
-    const curveFig = winCurve(g, errs);
+    const curveFig = F.winCurve(g, errs);
     const pats = g.patterns.length ? `<p class="kicker" style="margin-top:20px">${t("g.patterns")}</p><ul class="toc">${g.patterns.map((pt) => { const f = D.findings.find((x) => x.key === pt.pattern); return `<li class="sub"><a class="tl" style="padding-left:0" href="${f ? findingUrl(f) : "#"}"><span class="t">${F.lbl("finding." + pt.pattern + ".title")}</span><span class="ld"></span><span class="v">${M.moveLabel(pt.ply).replace(/[.…]$/, "")}</span></a></li>`; }).join("")}</ul>` : "";
     const siteLinkLabel = g.url ? (g.url.includes("lichess.org") ? t("g.onLichess") : g.url.includes("chess.com") ? t("g.onChess") : t("g.onSite")) : "";
     const html = `<div class="spread gv">
       <div class="row"><div class="v gv-left"><div class="gv-head" style="margin-bottom:18px">${head}</div>
         <div class="gv-sticky">
           <div class="gv-board">${F.diagram({ p: pos0, caption: false, number: false, mode: "fen", draw: false, aria: t("g.game", { n: g.no }) })}</div>
-          <div class="ctrl" role="toolbar" aria-label="${t("g.game", { n: g.no })}">
-            <button type="button" data-nav="first" aria-label="${t("g.first")}">⇤</button><button type="button" data-nav="prev" aria-label="${t("g.prev")}">←</button><button type="button" data-nav="next" aria-label="${t("g.next")}">→</button><button type="button" data-nav="err" aria-label="${t("g.nextErr")}" style="color:var(--red)">??</button><button type="button" data-nav="flip" aria-label="${t("g.flip")}">⇅</button>
-          </div>
+          ${F.gameControls(t("g.game", { n: g.no }))}
           <p class="dia-line" data-cur style="margin-top:8px"></p>
         </div>
         <div class="gv-curve">${curveFig}</div>
@@ -613,59 +614,81 @@
       </div></div></div>`;
     return {
       html, nav: "games", ribbon: "games", where: `${t("appendix")} A · ${t("g.game", { n: g.no })}`, title: t("g.game", { n: g.no }), footGame: g,
-      after(root) {
-        const b = F.boards[0];
-        let ply = start;
-        const curEl = root.querySelector("[data-cur]");
-        const cursor = root.querySelector("[data-wc-cur]");
-        const W = 600, L = 8, R = 8;
-        const xOf = (pl) => L + (g.plies.length ? pl / g.plies.length : 0) * (W - L - R);
-        const setPly = (pl, anim) => {
-          pl = Math.max(0, Math.min(g.plies.length, pl));
-          const prev = ply; ply = pl;
-          const fen = pl ? g.plies[pl - 1].fen : g.startFen;
-          if (anim && pl === prev + 1) b.setFen(fen, { uci: g.plies[pl - 1].uci }); else b.setFen(fen);
-          const hl = {};
-          if (pl) { const u = g.plies[pl - 1].uci; hl[u.slice(0, 2)] = "last"; hl[u.slice(2, 4)] = "last"; }
-          b.highlight(hl);
-          const e = errByPly[pl];
-          if (e && (e.judgement !== "inaccuracy")) {
-            b.pencil({ seed: e.gameId + pl, rings: e.refutationUci && e.refutationUci[0] ? [e.refutationUci[0].slice(2, 4)] : [], pencil: [], ink: e.best && e.best.uci ? [{ from: e.best.uci.slice(0, 2), to: e.best.uci.slice(2, 4), dashed: true }] : [], glyph: { sq: e.played.uci.slice(2, 4), text: M.glyph(e.judgement) } }, { draw: !F.reduced() });
-          } else b.pencil({}, {});
-          root.querySelectorAll(".mv").forEach((m) => m.classList.toggle("cur", +m.dataset.ply === pl));
-          const curBtn = root.querySelector(`.mv[data-ply="${pl}"]`);
-          if (curBtn && innerWidth >= 1000) { const r = curBtn.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight - 20) curBtn.scrollIntoView({ block: "center" }); }
-          const pl0 = g.plies[pl - 1];
-          curEl.innerHTML = pl ? `${F.mvn(pl, pl0.san, { cls: pl0.j ? "bad" : "", glyph: pl0.j ? M.glyph(pl0.j) : "" })}${pl0.clk != null ? ` <span class="faint num">· ${F.clockFmt(pl0.clk)} ${es() ? "en el reloj" : "on the clock"}${pl0.t != null ? ` · ${n(pl0.t, 1)} s` : ""}</span>` : ""}${e && e.best ? ` · <span class="faint">${t("g.var")}</span> ${F.san(e.best.san)} <span class="faint num">(−${n(e.loss, 1)})</span>` : ""}`
-            : `<span class="faint">${es() ? "Posición inicial" : "Starting position"}</span>`;
-          if (cursor) { cursor.setAttribute("x1", xOf(pl)); cursor.setAttribute("x2", xOf(pl)); }
-          history.replaceState(null, "", `#/game/${encodeURIComponent(id)}/${pl}`);
-          F._lastPath = decodeURIComponent(location.hash.slice(1));
-        };
-        root.querySelectorAll(".mv").forEach((m) => m.addEventListener("click", () => setPly(+m.dataset.ply, +m.dataset.ply === ply + 1)));
-        root.querySelectorAll("[data-nav]").forEach((btn) => btn.addEventListener("click", () => {
-          const a = btn.dataset.nav;
-          if (a === "first") setPly(0); else if (a === "prev") setPly(ply - 1); else if (a === "next") setPly(ply + 1, true);
-          else if (a === "flip") { b.flip(); root.querySelector(".dia-ranks").append(...[...root.querySelector(".dia-ranks").children].reverse()); root.querySelector(".dia-files").append(...[...root.querySelector(".dia-files").children].reverse()); setPly(ply); }
-          else if (a === "err") { const nx = errs.find((e) => e.ply > ply && e.judgement !== "inaccuracy") || errs.find((e) => e.judgement !== "inaccuracy"); if (nx) setPly(nx.ply); }
-        }));
-        const key = (e) => { if (e.target.closest("input,textarea,select")) return; if (e.key === "ArrowRight") { setPly(ply + 1, true); e.preventDefault(); } else if (e.key === "ArrowLeft") { setPly(ply - 1); e.preventDefault(); } else if (e.key === "Home") setPly(0); else if (e.key === "End") setPly(g.plies.length); };
-        document.addEventListener("keydown", key);
-        F.onLeave(() => document.removeEventListener("keydown", key));
-        const svg = root.querySelector("[data-wc]");
-        if (svg) {
-          let down = false;
-          const fromEv = (e) => { const r = svg.getBoundingClientRect(); return Math.round((((e.clientX - r.left) / r.width) * W - L) / (W - L - R) * g.plies.length); };
-          svg.addEventListener("pointerdown", (e) => { down = true; svg.setPointerCapture(e.pointerId); setPly(fromEv(e)); });
-          svg.addEventListener("pointermove", (e) => { if (down) setPly(fromEv(e)); });
-          svg.addEventListener("pointerup", () => (down = false));
-          svg.querySelectorAll("[data-jump]").forEach((m) => m.addEventListener("click", () => setPly(+m.dataset.jump)));
-        }
-        setPly(start);
-      },
+      after(root) { F.wireGame(root, g, errs, start); },
     };
   });
-  function winCurve(g, errs) {
+
+  F.gameControls = (label) => `<div class="ctrl" role="toolbar" aria-label="${label}">
+            <button type="button" data-nav="first" aria-label="${t("g.first")}">⇤</button><button type="button" data-nav="prev" aria-label="${t("g.prev")}">←</button><button type="button" data-nav="next" aria-label="${t("g.next")}">→</button><button type="button" data-nav="err" aria-label="${t("g.nextErr")}" style="color:var(--red)">??</button><button type="button" data-nav="flip" aria-label="${t("g.flip")}">⇅</button>
+          </div>`;
+  // The appendix keeps its own URL per ply. A standalone review updates
+  // its inspector in place and never puts a game id in the URL.
+  F.wireGame = (root, g, errs, start, inspect) => {
+    const errByPly = Object.fromEntries(errs.map((e) => [e.ply, e]));
+    const b = F.boards[0];
+    let ply = start;
+    const curEl = root.querySelector("[data-cur]");
+    const cursor = root.querySelector("[data-wc-cur]");
+    const W = 600, L = 8, R = 8;
+    const xOf = (pl) => L + (g.plies.length ? pl / g.plies.length : 0) * (W - L - R);
+    const setPly = (pl, anim) => {
+      pl = Math.max(0, Math.min(g.plies.length, pl));
+      b.stopLine();
+      const prev = ply; ply = pl;
+      const fen = pl ? g.plies[pl - 1].fen : g.startFen;
+      if (anim && pl === prev + 1) b.setFen(fen, { uci: g.plies[pl - 1].uci }); else b.setFen(fen);
+      const hl = {};
+      if (pl) { const u = g.plies[pl - 1].uci; hl[u.slice(0, 2)] = "last"; hl[u.slice(2, 4)] = "last"; }
+      b.highlight(hl);
+      const e = errByPly[pl];
+      if (inspect && e) {
+        b.pencil(F.pencilFor(M.posFromError(e, g)), { draw: !F.reduced() });
+      } else if (e && (e.judgement !== "inaccuracy")) {
+        b.pencil({ seed: e.gameId + pl, rings: e.refutationUci && e.refutationUci[0] ? [e.refutationUci[0].slice(2, 4)] : [], pencil: [], ink: e.best && e.best.uci ? [{ from: e.best.uci.slice(0, 2), to: e.best.uci.slice(2, 4), dashed: true }] : [], glyph: { sq: e.played.uci.slice(2, 4), text: M.glyph(e.judgement) } }, { draw: !F.reduced() });
+      } else b.pencil({}, {});
+      root.querySelectorAll(".mv").forEach((m) => m.classList.toggle("cur", +m.dataset.ply === pl));
+      const curBtn = root.querySelector(`.mv[data-ply="${pl}"]`);
+      if (!inspect && curBtn && innerWidth >= 1000) { const r = curBtn.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight - 20) curBtn.scrollIntoView({ block: "center" }); }
+      const pl0 = g.plies[pl - 1];
+      curEl.innerHTML = pl ? `${F.mvn(pl, pl0.san, { cls: pl0.j ? "bad" : "", glyph: pl0.j ? M.glyph(pl0.j) : "" })}${pl0.clk != null ? ` <span class="faint num">· ${F.clockFmt(pl0.clk)} ${es() ? "en el reloj" : "on the clock"}${pl0.t != null ? ` · ${n(pl0.t, 1)} s` : ""}</span>` : ""}${e && e.best ? ` · <span class="faint">${t("g.var")}</span> ${F.san(e.best.san)} <span class="faint num">(−${n(e.loss, 1)})</span>` : ""}`
+        : `<span class="faint">${es() ? "Posición inicial" : "Starting position"}</span>`;
+      if (cursor) { cursor.setAttribute("x1", xOf(pl)); cursor.setAttribute("x2", xOf(pl)); }
+      if (inspect) return inspect(pl, curBtn);
+      history.replaceState(null, "", `#/game/${encodeURIComponent(g.id)}/${pl}`);
+      F._lastPath = decodeURIComponent(location.hash.slice(1));
+    };
+    root.querySelectorAll(".mv").forEach((m) => m.addEventListener("click", () => setPly(+m.dataset.ply, +m.dataset.ply === ply + 1)));
+    root.querySelectorAll("[data-nav]").forEach((btn) => btn.addEventListener("click", () => {
+      const a = btn.dataset.nav;
+      if (a === "first") setPly(0); else if (a === "prev") setPly(ply - 1); else if (a === "next") setPly(ply + 1, true);
+      else if (a === "flip") { b.flip(); root.querySelector(".dia-ranks").append(...[...root.querySelector(".dia-ranks").children].reverse()); root.querySelector(".dia-files").append(...[...root.querySelector(".dia-files").children].reverse()); setPly(ply); }
+      else if (a === "err") { const nx = errs.find((e) => e.ply > ply && e.judgement !== "inaccuracy") || errs.find((e) => e.judgement !== "inaccuracy"); if (nx) setPly(nx.ply); }
+    }));
+    const key = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest("input,textarea,select,[contenteditable]")) return;
+      if (e.key === "ArrowRight") setPly(ply + 1, true);
+      else if (e.key === "ArrowLeft") setPly(ply - 1);
+      else if (e.key === "Home") setPly(0);
+      else if (e.key === "End") setPly(g.plies.length);
+      else if (inspect && e.key.toLowerCase() === "f") root.querySelector('[data-nav="flip"]').click();
+      else return;
+      e.preventDefault();
+    };
+    document.addEventListener("keydown", key);
+    F.onLeave(() => document.removeEventListener("keydown", key));
+    const svg = root.querySelector("[data-wc]");
+    if (svg) {
+      let down = false;
+      const fromEv = (e) => { const r = svg.getBoundingClientRect(); return Math.round((((e.clientX - r.left) / r.width) * W - L) / (W - L - R) * g.plies.length); };
+      svg.addEventListener("pointerdown", (e) => { down = true; svg.setPointerCapture(e.pointerId); setPly(fromEv(e)); });
+      svg.addEventListener("pointermove", (e) => { if (down) setPly(fromEv(e)); });
+      svg.addEventListener("pointerup", () => (down = false));
+      svg.querySelectorAll("[data-jump]").forEach((m) => m.addEventListener("click", () => setPly(+m.dataset.jump)));
+    }
+    setPly(start);
+    return setPly;
+  };
+  F.winCurve = (g, errs, both = false) => {
     const N = g.plies.length;
     if (!N || !g.winCurve || g.winCurve.length < 2) return "";
     const W = 600, H = 170, L = 8, R = 8, T = 10, B = 18;
@@ -680,7 +703,7 @@
     const mine = g.plies.map((p, i) => ({ p, ply: i + 1 })).filter(({ ply }) => (ply % 2 === 1) === (g.color === "white"));
     const tmax = Math.max(10, ...mine.map((m) => m.p.t || 0));
     const bars = mine.map(({ p, ply }) => `<rect x="${(x(ply) - 1.5).toFixed(1)}" y="${(44 - ((p.t || 0) / tmax) * 40).toFixed(1)}" width="3" height="${(((p.t || 0) / tmax) * 40).toFixed(1)}" style="fill:${p.j === "b" || p.j === "m" ? "var(--red)" : "var(--ink)"};opacity:${p.j ? 1 : 0.55}"/>`).join("");
-    return `<figure class="fig" style="margin-top:22px"><div class="ft"><span class="fno">${t("figure")} A.${g.no}</span>${t("g.curve")}</div>
+    return `<figure class="fig" style="margin-top:22px"><div class="ft"><span class="fno">${t("figure")} ${both ? "1" : "A." + g.no}</span>${t("g.curve")}</div>
       <svg viewBox="0 0 ${W} ${H}" data-wc data-draw class="scrub" role="img" aria-label="${esc(t("g.curve"))}">
         <defs><pattern id="wch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" style="stroke:var(--ink);stroke-width:.8;opacity:.45"/></pattern></defs>
         <rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="url(#wch)"/>
@@ -692,9 +715,9 @@
         <g class="late">${marks}</g>
         <line data-wc-cur x1="${L}" x2="${L}" y1="${T}" y2="${H - B}" style="stroke:var(--ink);stroke-width:1.5"/>
       </svg>
-      <svg viewBox="0 0 ${W} 48" style="margin-top:6px" aria-hidden="true" data-draw><g class="wipe">${bars}</g><line x1="${L}" x2="${W - R}" y1="44.5" y2="44.5" style="stroke:var(--rule)"/></svg>
-      <figcaption>${t("g.curveCap")}</figcaption></figure>`;
-  }
+      ${both ? "" : `<svg viewBox="0 0 ${W} 48" style="margin-top:6px" aria-hidden="true" data-draw><g class="wipe">${bars}</g><line x1="${L}" x2="${W - R}" y1="44.5" y2="44.5" style="stroke:var(--rule)"/></svg>
+      `}<figcaption>${t(both ? "sg.curveCap" : "g.curveCap")}</figcaption></figure>`;
+  };
 
   /* =============== Appendix B: method =============== */
   F.route(/^\/method$/, () => {

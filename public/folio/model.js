@@ -52,9 +52,9 @@
   M.fenBefore = (g, ply) => (ply <= 1 ? g.startFen : g.plies[ply - 2].fen);
 
   /* A "position" is what a diagram or exercise shows: always the position BEFORE the player's move. */
-  M.posFromError = (e) => {
+  M.posFromError = (e, game, ladder) => {
     if (!e) return null;
-    const g = M.gameById[e.gameId];
+    const g = game || M.gameById[e.gameId];
     const key = e.gameId + "#" + e.ply;
     return {
       key, gameId: e.gameId, ply: e.ply, game: g, fen: e.fen, orientation: e.color, turn: e.color[0],
@@ -64,7 +64,7 @@
       loss: e.loss, judgement: e.judgement, winBefore: e.winBefore, winAfter: e.winAfter,
       level: e.peer ? e.peer.level : null, peer: e.peer || null, outOfScope: e.outOfScope || null,
       category: e.category, phase: e.phase, tactic: e.tactic || null, clockBefore: e.clockBefore, timeSpent: e.timeSpent,
-      curve: E[key] || null, error: e,
+      curve: (game ? ladder : E[key]) || null, error: e,
     };
   };
   M.pos = (gameId, ply) => M.posFromError(M.err[gameId + "#" + ply] || D.positions[gameId + "#" + ply]);

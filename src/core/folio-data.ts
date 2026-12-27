@@ -157,7 +157,7 @@ function folioPeer(p: { eloSelf: number; eloOppo: number; pPlayed: number; pGood
   return { elo: shownElo(p.eloSelf, source), maiaEloSelf: p.eloSelf, maiaEloOppo: p.eloOppo, pPlayed: r3(p.pPlayed), pGood: r3(p.pGood), level: p.level, avoidableLoss: p.avoidableLoss };
 }
 
-function slimError(e: ErrorRow, source: EloSource): FolioPosition {
+export function slimError(e: ErrorRow, source: EloSource): FolioPosition {
   const out: FolioPosition = {
     gameId: e.gameId,
     ply: e.ply,
@@ -352,10 +352,10 @@ export async function eloLadder(
   targets: { gameId: string; ply: number; why: "exercise" | "evidence" }[],
   analyzed: AnalyzedGame[],
   decisions: Decision[],
-  deps: { predict: (q: MaiaQuery[]) => Promise<MaiaPrediction[]>; model: string; batchSize?: number; signal?: AbortSignal; onProgress?: (done: number, total: number) => void },
+  deps: { bothSides?: boolean; predict: (q: MaiaQuery[]) => Promise<MaiaPrediction[]>; model: string; batchSize?: number; signal?: AbortSignal; onProgress?: (done: number, total: number) => void },
 ): Promise<FolioElo> {
   const byId = new Map(analyzed.map((g) => [g.game.id, g]));
-  const decisionAt = new Map(decisions.filter((d) => d.mover === "player").map((d) => [keyOf(d.gameId, d.ply), d]));
+  const decisionAt = new Map(decisions.filter((d) => deps.bothSides || d.mover === "player").map((d) => [keyOf(d.gameId, d.ply), d]));
   const items: { key: string; source: EloSource; why: "exercise" | "evidence"; played: string; fens: string[]; good: string[]; engine: { uci: string; win: number }[] }[] = [];
   for (const t of targets) {
     const g = byId.get(t.gameId);

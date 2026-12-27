@@ -207,7 +207,7 @@
   F.render = () => {
     const path = decodeURIComponent((location.hash || "#/").slice(1)) || "/";
     // Without a saved analysis only the cover, the wait and the settings exist.
-    if (M.empty && !/^\/(?:$|cover|analysing|settings|workbook)/.test(path)) { F.go("#/"); return; }
+    if (M.empty && !/^\/(?:$|cover|analysing|settings|workbook|single)/.test(path)) { F.go("#/"); return; }
     F.cleanups.splice(0).forEach((fn) => { try { fn(); } catch (e) {} });
     F.boards.forEach((b) => b.destroy && b.stopLine && b.stopLine());
     F.boards = [];
@@ -223,7 +223,7 @@
     const prev = F._lastPath;
     const samePage = prev === path;
     // a step inside one set (next exercise, appendix filter, another game) is not a new page: no entrance stagger
-    const fam = (x) => { const m = /^\/(exercises|train|appendix|game|position|workbook\/(?:study\/\d|[\d-]+\/\w+))\b/.exec(x || ""); return m && m[1]; };
+    const fam = (x) => { const m = /^\/(exercises|train|appendix|game|position|single\/train|workbook\/(?:study\/\d|[\d-]+\/\w+))\b/.exec(x || ""); return m && m[1]; };
     const step = !samePage && prev != null && fam(prev) && fam(prev) === fam(path);
     // A view transition swaps a frame later. If the page is rendered again before that (its data arrived),
     // the older swap must not land on top of the newer one; its scroll to the top still counts.
@@ -313,7 +313,7 @@
     const curIdx = items.findIndex((it) => it[3] === meta.ribbon);
     const fill = curIdx < 0 ? 0 : curIdx / (items.length - 1), fillFrom = F._rbFill ?? fill;
     rb.innerHTML = `<a class="wm" href="#/">${F.mark()}Cerno</a>
-      <div class="by">${F.t("brand.sub", { n: M.N, user: `<i>${M.user}</i>` })}</div>
+      <div class="by">${F.t("brand.sub", { n: M.N, user: `<i>${F.esc(M.user)}</i>` })}</div>
       <nav aria-label="${F.t("toc.title")}"><span class="fillline" style="height:calc(100% - 28px);transform:scaleY(${fillFrom})"></span><ol>${items
         .map((it, i) => `<li><a href="${it[0]}" class="${i < curIdx ? "past" : ""} ${it[4] ? "gap" : ""}" ${i === curIdx ? 'aria-current="page"' : ""}><span class="bul">${F.icon(it[3].replace("ch:", ""))}</span><span>${it[1] !== "" ? `<span class="rn">${it[1]}</span>` : ""}${it[2]}</span></a></li>`)
         .join("")}</ol></nav>
@@ -324,24 +324,35 @@
     // desktop running heads
     const dh = document.getElementById("deskhead");
     dh.style.display = meta.noHead ? "none" : "";
-    dh.innerHTML = `<div>Cerno · ${M.user}</div><div>${meta.where || ""}</div>`;
+    dh.innerHTML = `<div>Cerno · ${F.esc(M.user)}</div><div>${meta.where || ""}</div>`;
   };
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-lang]");
     if (b) F.crossfade(() => { F.set("lang", b.dataset.lang); F._keepScroll = true; F.render(); });
   });
-  /* The head of the cover: its two halves, one press away. */
+  /* The cover keeps its in-page workbook picker. From a standalone page
+     the same three doors lead straight to the respective front pages. */
   const atWb = () => { const d = document.querySelector(".cover .wb-door"); return !!d && d.getBoundingClientRect().top < innerHeight * 0.4; };
-  F.doors = () => { const on = atWb(); return `<nav class="doors" aria-label="Cerno"><button type="button" data-door="top" aria-current="${!on}">${F.t("cover.door.a")}</button><button type="button" data-door="wb" aria-current="${on}">${F.t("cover.door.b")}</button></nav>`; };
+  F.doors = (active = atWb() ? "wb" : "top") => {
+    const door = (id, label) => `<button type="button" data-door="${id}" aria-current="${active === id}">${F.t(label)}</button>`;
+    return `<nav class="doors" aria-label="Cerno">${door("top", "cover.door.a")}${door("single", "cover.door.single")}${door("wb", "cover.door.b")}</nav>`;
+  };
   document.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-door]"), wb = b && b.dataset.door === "wb", d = document.querySelector(".cover .wb-door");
-    if (!b || !d) return;
+    const b = e.target.closest("[data-door]");
+    if (!b) return;
+    const id = b.dataset.door, wb = id === "wb", d = document.querySelector(".cover .wb-door");
+    if (id === "single") return F.go("#/single");
+    if (!d) return F.go(wb ? "#/workbook" : "#/");
     const behavior = F.reduced() ? "auto" : "smooth";
     if (wb) d.scrollIntoView({ behavior, block: "start" }); else scrollTo({ top: 0, behavior });
     const to = wb && d.querySelector("#wbdoor");
     if (to) to.focus({ preventScroll: true });
   });
-  window.addEventListener("scroll", () => { const on = atWb(); document.querySelectorAll("[data-door]").forEach((b) => b.setAttribute("aria-current", (b.dataset.door === "wb") === on)); }, { passive: true });
+  window.addEventListener("scroll", () => {
+    if (!document.querySelector(".cover .wb-door")) return;
+    const active = atWb() ? "wb" : "top";
+    document.querySelectorAll("[data-door]").forEach((b) => b.setAttribute("aria-current", b.dataset.door === active));
+  }, { passive: true });
   window.addEventListener("scroll", () => { const rh = document.getElementById("runhead"); rh && rh.classList.toggle("scrolled", scrollY > 4); }, { passive: true });
 
   /* ---------- the captioned diagram ---------- */
@@ -495,7 +506,7 @@
   F.eloScaleNote = () => (M.eloScale.maiaOffset ? F.t("elo.scale", { site: "Chess.com", off: M.eloScale.maiaOffset }) : "");
   // Maia curve: % of Lichess blitz players at each Elo who find a good move; your move in red pencil.
   // The Elo axis is on the scale of the games' source (M.eloScale), as the data gives it.
-  F.maiaFigure = (p, { dno, fno, dia } = {}) => {
+  F.maiaFigure = (p, { dno, fno, dia, scale = M.eloScale, mover } = {}) => {
     if (!p.curve || !p.curve.curve || p.curve.curve.length < 2) return `<p class="small faint" style="margin-top:14px">${F.t("f.noCurve")}</p>`;
     const id = "mf" + ++uid;
     const n = fno || ++F.figCount;
@@ -504,7 +515,7 @@
     const x = (e) => L + ((e - lo) / span) * (W - L - R), y = (v) => T + (1 - v) * (H - T - B);
     const path = (k) => C.map((c, i) => (i ? "L" : "M") + x(c.elo).toFixed(1) + "," + y(c[k]).toFixed(1)).join(" ");
     const area = path("pGood") + ` L${x(hi)},${y(0)} L${x(lo)},${y(0)} Z`;
-    const me = M.playerElo(p);
+    const me = M.playerElo(p), ratingLabel = mover ? F.t(mover) : F.t("fig.maia.you");
     const meIn = me != null && me >= lo && me <= hi;
     const meOut = me != null && !meIn;
     const start = me == null ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, me));
@@ -512,7 +523,7 @@
     // round marks 400 apart, whatever the scale's end points are
     const ticks = [];
     for (let e = Math.ceil(lo / 200) * 200; e <= hi; e += 400) ticks.push(e);
-    const site = { chesscom: "Chess.com", lichess: "Lichess" }[M.eloScale.shown];
+    const site = { chesscom: "Chess.com", lichess: "Lichess" }[scale.shown];
     const xAxis = site ? F.t("fig.maia.xAxis", { site }) : F.t("fig.maia.xAxisBare");
     const lastG = C[C.length - 1].pGood;
     // series labels sit at the right end of each line; keep them from colliding with each other
@@ -531,11 +542,11 @@
       ? `<g class="mf-me">
         <line x1="${x(me)}" x2="${x(me)}" y1="${T - 2}" y2="${y(0)}" style="stroke:var(--red);stroke-width:1.3;opacity:.75"/>
         <circle cx="${x(me)}" cy="${y(M.curveAt(p.curve, me).pGood)}" r="5" style="fill:var(--red);stroke:var(--paper);stroke-width:2"/>
-        <text x="${x(me) + (meLeft ? -8 : 8)}" y="${T + 8}" text-anchor="${meLeft ? "end" : "start"}" class="mf-lbl" style="fill:var(--red)">${F.t("fig.maia.you")} · ${me}</text>
+        <text x="${x(me) + (meLeft ? -8 : 8)}" y="${T + 8}" text-anchor="${meLeft ? "end" : "start"}" class="mf-lbl" style="fill:var(--red)">${ratingLabel} · ${me}</text>
       </g>`
       : meOut
         ? `<g class="mf-me">
-        <text x="${me < lo ? L + 6 : W - R - 6}" y="${T + 8}" text-anchor="${me < lo ? "start" : "end"}" class="mf-lbl" style="fill:var(--red)">${me < lo ? "← " : ""}${F.t("fig.maia.you")} · ${me}${me > hi ? " →" : ""}</text>
+        <text x="${me < lo ? L + 6 : W - R - 6}" y="${T + 8}" text-anchor="${me < lo ? "start" : "end"}" class="mf-lbl" style="fill:var(--red)">${me < lo ? "← " : ""}${ratingLabel} · ${me}${me > hi ? " →" : ""}</text>
       </g>`
         : "";
     const svg = `<svg viewBox="0 0 ${W} ${H}" class="scrub mfig" data-mf="${id}" role="img" aria-label="${F.esc(F.t("fig.maia.title"))}">
@@ -577,7 +588,7 @@
           if (ln) ln.innerHTML = `<span class="faint">${F.t("fig.maia.onBoard", { elo: c.topElo })}</span>`;
         }
         const tops = (c.top || []).slice(0, 3).map(([u, pr]) => `${F.san(F.uciSan(p.fen, u), { cls: u === p.played.uci ? "bad" : "" })} ${F.pct(pr)}`).join(" · ");
-        ro.innerHTML = `<b>${F.t("fig.maia.at", { elo: Math.round(c.elo) })}</b>: ${F.pct(c.pGood)} ${F.t("fig.maia.find")} · ${F.pct(c.pPlayed, c.pPlayed < 0.01 ? 1 : 0)} ${F.esc(F.t("fig.maia.played", { san: "" }))}${F.san(p.played.san, { cls: "bad" })}<br><span class="faint">${F.t("fig.maia.top")}: ${tops}</span>`;
+        ro.innerHTML = `<b>${F.t("fig.maia.at", { elo: Math.round(c.elo) })}</b>: ${F.pct(c.pGood)} ${F.t("fig.maia.find")} · ${F.pct(c.pPlayed, c.pPlayed < 0.01 ? 1 : 0)} ${F.esc(F.t("fig.maia.played", { san: "" }))}${F.san(p.played.san, { cls: "bad" })}<br><span class="faint">${F.t(mover ? "sg.popTop" : "fig.maia.top")}: ${tops}</span>`;
         cur.style.display = rest ? "none" : ""; cur.querySelector("line").setAttribute("x1", x(clamped)); cur.querySelector("line").setAttribute("x2", x(clamped));
         cur.querySelector("circle").setAttribute("cx", x(clamped)); cur.querySelector("circle").setAttribute("cy", y(c.pGood));
       };
@@ -592,7 +603,7 @@
     });
     return `<figure class="fig maia"><div class="ft"><span class="fno">${F.t("figure")} ${n}</span>${F.t("fig.maia.title")}</div>${svg}
       <div class="readout" aria-live="polite"></div>
-      <figcaption>${F.why("fig.maia.why", { scale: F.eloScaleNote() })}</figcaption></figure>`;
+      <figcaption>${mover ? F.t("sg.lowerBound") : F.why("fig.maia.why", { scale: F.eloScaleNote() })}</figcaption></figure>`;
   };
   // queue of after-mount hooks used by figure builders
   F._after = [];

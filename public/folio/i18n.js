@@ -514,7 +514,7 @@
   /* ===== D · Criba × Folio: shorter copy (owner: "too much text") + the sieve pieces ===== */
   Object.assign(en, {
     "cover.kicker": "Your last games, annotated in your browser",
-    "cover.go": "Analyse", "cover.door.a": "Analyse", "cover.door.b": "Exercises",
+    "cover.go": "Analyse", "cover.door.a": "Study", "cover.door.single": "Single game", "cover.door.b": "Workbook",
     "cover.column": "Morphy's Opera game, Paris 1858, carved on a column: Stockfish reads each move and the red pencil corrects the errors",
     "cover.time": "4–5 minutes the first time, then only new games.",
     "cover.local": "Runs on this device. Nothing leaves it. AGPL.",
@@ -590,7 +590,7 @@
   });
   Object.assign(es, {
     "cover.kicker": "Tus últimas partidas, anotadas en tu navegador",
-    "cover.go": "Analizar", "cover.door.a": "Analizar", "cover.door.b": "Ejercicios",
+    "cover.go": "Analizar", "cover.door.a": "Estudio", "cover.door.single": "Una partida", "cover.door.b": "Cuaderno",
     "cover.column": "La partida de la Ópera de Morphy, París 1858, tallada en una columna: Stockfish lee cada jugada y el lápiz rojo corrige los errores",
     "cover.time": "4–5 minutos la primera vez; luego, solo las nuevas.",
     "cover.local": "Funciona en este dispositivo. Nada sale de él. AGPL.",
@@ -739,6 +739,73 @@
       drift: "Mantén un plan cuando la partida se estanca",
     },
   };
+
+  // One game. Keep the two editions side by side, including failure states.
+  const single = {
+    title: ["Review one game", "Analizar una partida"],
+    another: ["Another game", "Otra partida"],
+    back: ["Back to the game", "Volver a la partida"],
+    recent: ["Your last 10 games", "Tus 10 últimas partidas"],
+    find: ["Find games", "Buscar partidas"],
+    paste: ["Paste a PGN or a Lichess link", "Pega un PGN o un enlace de Lichess"],
+    pasteHint: ["If you paste several games, Cerno reads the first playable one.", "Si pegas varias partidas, Cerno lee la primera que pueda reproducir."],
+    seat: ["Play as", "Jugar con"],
+    match: ["A matching username sets your colour.", "Si el usuario coincide, Cerno elige tu color."],
+    fetching: ["Looking up games…", "Buscando partidas…"],
+    fetch: ["Reading the game…", "Leyendo la partida…"],
+    pass1: ["Stockfish 19 is reading both sides.", "Stockfish 19 analiza ambos colores."],
+    pass2: ["Stockfish 19 is checking the turning points.", "Stockfish 19 comprueba las jugadas clave."],
+    population: ["Maia-3 is estimating how Lichess blitz players respond.", "Maia-3 estima qué jugarían los jugadores de blitz de Lichess."],
+    ladder: ["Comparing Lichess blitz moves by rating…", "Comparando jugadas de blitz de Lichess por Elo…"],
+    cancel: ["Cancel", "Cancelar"],
+    invalid_pgn: ["No playable game found. Paste a standard chess PGN with its moves.", "No se pudo leer la partida. Pega un PGN de ajedrez estándar con las jugadas."],
+    invalid_url: ["Paste a Lichess game link, such as https://lichess.org/abcd1234.", "Pega el enlace de una partida de Lichess, por ejemplo https://lichess.org/abcd1234."],
+    chesscom_url: ["Chess.com doesn’t offer public game downloads by link. Enter your username above or paste the PGN.", "Chess.com no permite descargar una partida por su enlace público. Escribe tu usuario arriba o pega el PGN."],
+    not_found: ["No public game or player found. Check the name or link.", "No se encontró la partida o el jugador. Revisa el nombre o el enlace."],
+    rate_limited: ["Too many requests. Try again in a minute.", "Demasiadas consultas. Vuelve a intentarlo en un minuto."],
+    empty: ["No recent standard games found for this player.", "Este jugador no tiene partidas recientes de ajedrez estándar."],
+    failed: ["The review couldn’t finish. Try again or paste the PGN.", "No se pudo terminar el análisis. Prueba de nuevo o pega el PGN."],
+    unsaved: ["Storage is unavailable. This review will last until you reload.", "No se ha podido guardar el análisis. Podrás verlo hasta que recargues la página."],
+    daily: ["Daily", "Diaria"],
+    blunder: ["Blunders", "Errores graves"],
+    mistake: ["Mistakes", "Errores"],
+    inaccuracy: ["Inaccuracies", "Imprecisiones"],
+    practise: ["Practise your mistakes ({n})", "Practica tus errores ({n})"],
+    clean: ["No mistakes or blunders for {side}.", "{side} · Sin errores ni errores graves."],
+    curveCap: ["Red marks show mistakes and blunders on both sides. Drag to move through the game.", "En rojo, los errores y errores graves de ambos colores. Arrastra para recorrer la partida."],
+    initial: ["Starting position", "Posición inicial"],
+    decisive: ["Decisive move", "Jugada decisiva"],
+    best: ["Best line", "Mejor línea"],
+    reply: ["Best reply", "Mejor respuesta"],
+    strategy: ["Stockfish found a better line. Cerno couldn’t establish the cause of the loss.", "Stockfish encontró una línea mejor. Cerno no pudo determinar la causa de la pérdida."],
+    hanging_piece: ["Hanging piece", "Pieza suelta"],
+    allowed_tactic: ["Tactic allowed", "Táctica permitida"],
+    missed_capture: ["Missed capture", "Captura omitida"],
+    missed_tactic: ["Missed tactic", "Táctica desaprovechada"],
+    allowed_mate: ["Mate allowed", "Mate permitido"],
+    missed_mate: ["Missed mate", "Mate desaprovechado"],
+    scope: ["No Maia-3 estimate here. {reason}", "Sin estimación de Maia-3. {reason}"],
+    clock: ["Under 30 seconds on the clock.", "Quedaban menos de 30 segundos."],
+    time_class: ["The model covers Lichess blitz players. This game isn’t blitz.", "El modelo describe a jugadores de blitz de Lichess. Esta partida no es de blitz."],
+    no_rating: ["Both players need a known rating.", "Falta el Elo de uno o ambos jugadores."],
+    no_model: ["The model was unavailable for this move.", "El modelo no estuvo disponible en esta jugada."],
+    populationAt: ["Maia-3 estimates that among Lichess blitz players at a rating equivalent to {elo}, {good} find a good move among those evaluated and {played} play {move}.", "Según Maia-3, entre los jugadores de blitz de Lichess con un Elo equivalente a {elo}, el {good} encuentra una buena jugada entre las evaluadas y el {played} juega {move}."],
+    below_level: ["Most find a good move", "La mayoría acierta"],
+    hard: ["Few find a good move", "Pocos aciertan"],
+    avoidable: ["Loss weighted by that population’s chance of a good move · {loss} points", "Pérdida ponderada por la probabilidad de acierto de ese grupo · {loss} puntos"],
+    lowerBound: ["Maia-3 models Lichess blitz players at each equivalent rating. The curve counts only evaluated moves losing under 5 win percentage points, so it gives a lower bound.", "Maia-3 describe a jugadores de blitz de Lichess de cada Elo equivalente. La curva da un mínimo porque solo cuenta jugadas evaluadas que pierden menos de 5 puntos de probabilidad de victoria."],
+    popTop: ["Most played in this group", "Las más jugadas en este grupo"],
+    bridge: ["One game can be misleading. See what recurs over your last 100 games.", "Una partida puede engañar. Mira qué se repite en tus últimas 100 partidas."],
+    study: ["Analyse 100 games", "Analizar 100 partidas"],
+    train: ["Practise this game", "Practica esta partida"],
+    findBest: ["Find Stockfish’s first choice.", "Encuentra la primera opción de Stockfish."],
+    reveal: ["Show solution", "Ver solución"],
+    promote: ["Promote to", "Coronar en"],
+  };
+  for (const [k, [english, spanish]] of Object.entries(single)) {
+    en["sg." + k] = english;
+    es["sg." + k] = spanish;
+  }
 
   function fill(s, p) {
     if (typeof s === "function") return s(p || {});

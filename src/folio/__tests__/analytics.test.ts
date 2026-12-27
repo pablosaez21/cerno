@@ -40,6 +40,10 @@ describe("normalizeRoute", () => {
   });
 
   it("strips game IDs, exercise indices and untrusted segments", () => {
+    expect(normalizeRoute("/", "#/single")).toBe("/#/single");
+    expect(normalizeRoute("/", "#/single/some_player?game=abc")).toBe("/#/single");
+    expect(normalizeRoute("/", "#/single/train/3")).toBe("/#/single/train");
+    expect(normalizeRoute("/", "#/single/train/lichess:123#some_player")).toBe("/#/single/train");
     expect(normalizeRoute("/", "#/game/chesscom:123456/42")).toBe("/#/game");
     expect(normalizeRoute("/", "#/position/lichess:abc#17")).toBe("/#/position");
     expect(normalizeRoute("/", "#/finding/openings:line:Sicilian:black")).toBe("/#/finding");
