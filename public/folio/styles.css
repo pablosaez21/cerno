@@ -1648,3 +1648,33 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
 @media (min-width: 1000px) and (min-height: 620px) {
   .wb-tr.solved .row > .v { position: sticky; top: 20px; }
 }
+
+
+/* =================== Cloud account & sync =================== */
+.acct-btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.rb-acct { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--rule); }
+.rb-acct + .rb-foot { margin-top: 0; padding-top: 6px; border-top: 0; }
+.rb-acct-link { font: 500 13px var(--sans); color: var(--ink-2); text-decoration: none; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; }
+.rb-acct-link:hover { color: var(--ink); }
+.acct-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+.acct-dot.on { background: #2a7b4f; }
+.acct-dot.err { background: var(--red); }
+.acct-dot.off { background: var(--ink-3); opacity: .6; }
+.acct-card { margin-top: 10px; padding: 16px 18px; border: 1px solid var(--rule); background: var(--paper-2, var(--paper)); }
+.acct-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.acct-st { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; }
+.acct-err { margin-top: 10px; padding: 8px 10px; border-left: 2px solid var(--red); color: var(--red); font-size: 14px; }
+.acct-otp { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rule-2, var(--rule)); }
+.acct-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+.acct-form input, .acct-hrow input {
+  font: inherit; font-size: 15px; color: var(--ink); background: var(--paper);
+  border: 1px solid var(--rule); padding: 7px 10px; min-width: 180px;
+}
+.acct-handles { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rule-2, var(--rule)); }
+.acct-hrow { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; align-items: flex-end; }
+.acct-hrow label { display: flex; flex-direction: column; gap: 3px; }
+.acct-sub { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rule-2, var(--rule)); }
+.acct-hist { list-style: none; padding: 0; margin: 8px 0 0; border-top: 1px solid var(--rule-2, var(--rule)); }
+.acct-hist li { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--rule-2, var(--rule)); }
+.acct-badge { font: 500 11px var(--sans); text-transform: uppercase; letter-spacing: .05em; color: var(--red); margin-left: 6px; }
+.acct-danger { color: var(--red); border-color: color-mix(in oklch, var(--red) 45%, var(--rule)); }

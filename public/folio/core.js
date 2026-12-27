@@ -7,7 +7,10 @@
   /* ---------- settings (localStorage, wrapped) ---------- */
   const store = {
     get(k, d) { try { const v = localStorage.getItem("cernod." + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem("cernod." + k, JSON.stringify(v)); } catch (e) {} },
+    set(k, v) {
+      try { localStorage.setItem("cernod." + k, JSON.stringify(v)); } catch (e) {}
+      try { window.CernoApp && window.CernoApp.cloud && window.CernoApp.cloud.notifyStoreWrite(k); } catch (e) {}
+    },
   };
   F.store = store;
   const navLang = (navigator.language || "en").toLowerCase().startsWith("es") ? "es" : "en";
@@ -206,8 +209,8 @@
   let waiting = null;
   F.render = () => {
     const path = decodeURIComponent((location.hash || "#/").slice(1)) || "/";
-    // Without a saved analysis only the cover, the wait and the settings exist.
-    if (M.empty && !/^\/(?:$|cover|analysing|settings|workbook)/.test(path)) { F.go("#/"); return; }
+    // Without a saved analysis only the cover, the wait, the workbook, the account and the settings exist.
+    if (M.empty && !/^\/(?:$|cover|analysing|settings|account|workbook)/.test(path)) { F.go("#/"); return; }
     F.cleanups.splice(0).forEach((fn) => { try { fn(); } catch (e) {} });
     F.boards.forEach((b) => b.destroy && b.stopLine && b.stopLine());
     F.boards = [];
@@ -285,7 +288,7 @@
     // running head (mobile). A standalone page (the workbook) is not part of the study: it leads to the cover,
     // exports nothing and, in place of a chapter, may carry a way back to the study (meta.back)
     const rh = document.getElementById("runhead");
-    rh.innerHTML = `${meta.doors ? meta.doors : meta.hideWm ? "<span></span>" : `<a class="wm" href="${M.empty || meta.standalone ? "#/" : "#/contents"}">${F.mark()}Cerno</a>`}<div class="where">${meta.back || (meta.where ? `<span class="sep">/</span>${meta.where}` : "")}</div>${F.exportBtn && !meta.standalone ? F.exportBtn("xbtn") : ""}${F.langSwitch()}${F.themeBtn()}`;
+    rh.innerHTML = `${meta.doors ? meta.doors : meta.hideWm ? "<span></span>" : `<a class="wm" href="${M.empty || meta.standalone ? "#/" : "#/contents"}">${F.mark()}Cerno</a>`}<div class="where">${meta.back || (meta.where ? `<span class="sep">/</span>${meta.where}` : "")}</div>${F.accountBtn ? F.accountBtn("xbtn") : ""}${F.exportBtn && !meta.standalone ? F.exportBtn("xbtn") : ""}${F.langSwitch()}${F.themeBtn()}`;
     // dock
     const dock = document.getElementById("dock");
     const di = DOCK.findIndex(([k]) => k === meta.nav), dFrom = F._dockIdx != null && F._dockIdx >= 0 ? F._dockIdx : di;
@@ -317,6 +320,7 @@
       <nav aria-label="${F.t("toc.title")}"><span class="fillline" style="height:calc(100% - 28px);transform:scaleY(${fillFrom})"></span><ol>${items
         .map((it, i) => `<li><a href="${it[0]}" class="${i < curIdx ? "past" : ""} ${it[4] ? "gap" : ""}" ${i === curIdx ? 'aria-current="page"' : ""}><span class="bul">${F.icon(it[3].replace("ch:", ""))}</span><span>${it[1] !== "" ? `<span class="rn">${it[1]}</span>` : ""}${it[2]}</span></a></li>`)
         .join("")}</ol></nav>
+      ${F.accountBtn ? `<div class="rb-acct">${F.accountBtn("rb-acct-link")}</div>` : ""}
       <div class="rb-foot"><a href="#/settings">${F.t("nav.settings")}</a>${F.exportBtn ? F.exportBtn("xbtn") : ""}${F.langSwitch()}${F.themeBtn()}</div>`;
     // the ribbon's ink line grows or shrinks to the new chapter instead of jumping
     if (fillFrom !== fill) { const fl = rb.querySelector(".fillline"); void fl.offsetWidth; fl.style.transform = `scaleY(${fill})`; }

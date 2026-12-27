@@ -49,7 +49,10 @@
   }
   function cover(err) {
     const last = F.store.get("lastInput", null);
-    const st = F.coverState || (F.coverState = { src: (last && last.src) || "chesscom", user: (last && last.user) || M.user, n: (last && last.n) || 100, tc: (last && last.tc) || { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" });
+    const ch = (window.CernoApp && window.CernoApp.cloud && window.CernoApp.cloud.state && window.CernoApp.cloud.state.handles) || {};
+    const defSrc = (last && last.src) || (!ch.chesscom && ch.lichess ? "lichess" : "chesscom");
+    const defUser = (last && last.user) || (defSrc === "lichess" ? ch.lichess : ch.chesscom) || M.user;
+    const st = F.coverState || (F.coverState = { src: defSrc, user: defUser, n: (last && last.n) || 100, tc: (last && last.tc) || { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" });
     const loads = window.CernoApp.loads(st.n);
     if (!st.load) st.load = loads.initial;
     const loadBtn = (k) => `<button type="button" data-load="${k}" aria-pressed="${st.load === k}">${t("cover.load." + k)}<span class="est" data-est="${k}">${loads[k].text}</span>${st.load === k ? F.ringSvg(k.length + 3) : ""}</button>`;
@@ -783,6 +786,7 @@
     const sw = (b) => { const st = { print: ["var(--sq-light)", "repeating-linear-gradient(-45deg,var(--hatch) 0 1px,transparent 1px 3px)"], grey: ["oklch(0.93 0.004 260)", "oklch(0.74 0.006 260)"], pencil: ["var(--paper)", "color-mix(in oklch,var(--ink) 16%,var(--paper))"], wood: ["#f0d9b5", "#b58863"] }[b]; return `<span class="sw"><i style="background:${st[0]}"></i><i style="background:${st[1]}"></i><i style="background:${st[1]}"></i><i style="background:${st[0]}"></i></span>`; };
     const html = `<div class="page">
       <h1 class="title">${t("set.title")}</h1>
+      ${F.accountSection ? F.accountSection() : ""}
       <div class="set-group" style="margin-top:26px"><div class="lab">${t("set.lang")}</div><div class="opts">${opt("lang", "en", "English")}${opt("lang", "es", "Español")}</div></div>
       <div class="set-group"><div class="lab">${t("set.theme")}</div><div class="opts">${opt("theme", "light", t("set.theme.light"))}${opt("theme", "dark", t("set.theme.dark"))}${opt("theme", "auto", t("set.theme.auto"))}</div></div>
       <div class="set-group"><div class="lab">${t("set.pieces")}</div><div class="opts">${sets.map((s) => opt("pieces", s, s, `<img src="folio/pieces/${s}/wN.svg" alt="">`)).join("")}</div></div>
@@ -792,14 +796,27 @@
       <div class="set-group"><div class="lab">${t("set.motion")}</div><div class="opts">${opt("motion", "auto", t("set.motion.auto"))}${opt("motion", "reduced", t("set.motion.reduced"))}</div></div>
       <div class="set-group"><div class="lab">${t("set.data")}</div><div class="btnrow">
         <a class="btn sm" href="#/">${t("set.newRun")}</a>${M.empty ? "" : `<a class="btn sm" href="#/typesetting">${t("set.replay")}</a>`}${F.exportBtn ? F.exportBtn("btn sm") : ""}<button class="btn sm ghost" data-reset>${t("set.resetEx")}</button><button class="btn sm ghost" data-forget>${t("set.forget")}</button></div>
-        <p class="small muted" style="margin-top:8px">${t("set.dataNote")}</p></div>
+        <p class="small muted" style="margin-top:8px">${window.CernoApp && window.CernoApp.cloud && window.CernoApp.cloud.state.user ? t("acct.dataNoteCloud") : t("set.dataNote")}</p></div>
     </div>`;
     return {
       html, nav: "settings", ribbon: "", where: t("set.title"), title: t("set.title"),
       after(root) {
+        F.wireAccount && F.wireAccount(root);
         root.querySelectorAll(".opt").forEach((b) => b.addEventListener("click", () => { if (b.dataset.k === "theme") { F.themeTo(b.dataset.v); F.toast(t("set.saved")); return; } F.crossfade(() => { F.set(b.dataset.k, b.dataset.v); F._keepScroll = true; F.render(); }); F.toast(t("set.saved")); }));
-        root.querySelector("[data-forget]").addEventListener("click", async () => { if (!confirm(t("set.forgetAsk"))) return; await window.CernoApp.forget(); });
-        root.querySelector("[data-reset]").addEventListener("click", () => { try { Object.keys(localStorage).filter((k) => k.startsWith("cernod.ex.")).forEach((k) => localStorage.removeItem(k)); } catch (e) {} F.toast(t("set.saved")); });
+        root.querySelector("[data-forget]").addEventListener("click", async () => {
+          const signedIn = Boolean(window.CernoApp && window.CernoApp.cloud && window.CernoApp.cloud.state.user);
+          const msg = signedIn ? t("acct.forgetLocalAsk") : t("set.forgetAsk");
+          if (!confirm(msg)) return;
+          await window.CernoApp.forget();
+        });
+        root.querySelector("[data-reset]").addEventListener("click", () => {
+          if (window.CernoApp && window.CernoApp.cloud) {
+            window.CernoApp.cloud.notifyResetExercises();
+          } else {
+            try { Object.keys(localStorage).filter((k) => k.startsWith("cernod.ex.")).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+          }
+          F.toast(t("set.saved"));
+        });
       },
     };
   });
