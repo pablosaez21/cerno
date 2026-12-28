@@ -9,6 +9,7 @@
   Object.assign(I.en, {
     "wb.name": "Workbook",
     "wb.door.t": "Exercises for your rating",
+    "wb.door.attack": "Attack", "wb.door.mixed": "No clue", "wb.door.defense": "Defense",
     "wb.loadErrHint": "Check the connection and try again. Nothing you did here is lost.",
     "wb.retry": "Try again",
     "wb.review": "To review",
@@ -69,7 +70,7 @@
     "wb.gameMoveTag": (p) => `In the game: ${p.move}, which allowed ${p.tags}: ${p.line}.`,
     "wb.tb": (p) => `Tablebase: ${p.verdict}. ${p.n === 1 ? "Only one move keeps it." : `${p.n} of ${p.of} moves keep it.`}`,
     "wb.tb.win": "won", "wb.tb.draw": "drawn",
-    "wb.options": "Win probability after each move (Stockfish)",
+    "wb.options": "Stockfish estimates a win probability of",
     "wb.maia": (p) => `Maia-3: about ${p.pct} of Lichess blitz players at this band’s level would ${p.line ? "find the whole line" : "find a right move"}. A population, not you.`,
     "wb.src.puzzle": "Lichess puzzle {id}",
     "wb.src.game": "Lichess rapid game, move {move}",
@@ -94,10 +95,10 @@
     "wb.via.chesscom_rapid": () => "",
     "wb.rating.chesscom": (p) => `Chess.com ${p.tc} ${p.v}`, "wb.rating.lichess": (p) => `Lichess ${p.tc} ${p.v}`,
     "wb.whyBand": "Why this band?",
-    "wb.plan.pos": "positions",
+    "wb.plan.pos": "See positions",
     "wb.plan.nums": "Numbers",
-    "wb.plan.short": (p) => `${p.n} times in ${p.g} of ${p.N} games`,
-    "wb.plan.shortGap": (p) => `your opponents get ${p.gap} Elo on you`,
+    "wb.plan.short": (p) => `It happened ${p.n} times in ${p.g} of ${p.N} games`,
+    "wb.plan.shortGap": (p) => `Your opponents have ${p.gap} Elo on you`,
     "wb.basisShort.confirmed_vs_opponents": "Confirmed against your opponents",
     "wb.basisShort.suggestive_vs_opponents": "Suggestive against your opponents",
     "wb.basisShort.level_typical": "Typical of your level",
@@ -130,6 +131,7 @@
   Object.assign(I.es, {
     "wb.name": "Cuaderno",
     "wb.door.t": "Ejercicios para tu Elo",
+    "wb.door.attack": "Ataque", "wb.door.mixed": "Sin pista", "wb.door.defense": "Defensa",
     "wb.loadErrHint": "Revisa la conexión y vuelve a probar. No se pierde nada de lo que hiciste aquí.",
     "wb.retry": "Volver a probar",
     "wb.review": "Para repasar",
@@ -190,7 +192,7 @@
     "wb.gameMoveTag": (p) => `En la partida: ${p.move}, que permitía ${p.tags}: ${p.line}.`,
     "wb.tb": (p) => `Tablebase: ${p.verdict}. ${p.n === 1 ? "Solo una jugada lo mantiene." : `Lo mantienen ${p.n} jugadas de ${p.of}.`}`,
     "wb.tb.win": "ganan", "wb.tb.draw": "tablas",
-    "wb.options": "Probabilidad de ganar tras cada jugada (Stockfish)",
+    "wb.options": "Stockfish estima una probabilidad de ganar del",
     "wb.maia": (p) => `Maia-3: cerca del ${p.pct} de los jugadores de blitz de Lichess del nivel de este tramo ${p.line ? "resolvería la línea entera" : "daría con una jugada buena"}. Es una población, no tú.`,
     "wb.src.puzzle": "Puzzle de Lichess {id}",
     "wb.src.game": "Partida rapid de Lichess, jugada {move}",
@@ -215,10 +217,10 @@
     "wb.via.chesscom_rapid": () => "",
     "wb.rating.chesscom": (p) => `${p.tc} de Chess.com ${p.v}`, "wb.rating.lichess": (p) => `${p.tc} de Lichess ${p.v}`,
     "wb.whyBand": "¿Por qué este tramo?",
-    "wb.plan.pos": "posiciones",
+    "wb.plan.pos": "Ver posiciones",
     "wb.plan.nums": "Cifras",
-    "wb.plan.short": (p) => `${p.n} veces en ${p.g} de ${p.N} partidas`,
-    "wb.plan.shortGap": (p) => `tus rivales te sacan ${p.gap} Elo`,
+    "wb.plan.short": (p) => `Ocurrió ${p.n} veces en ${p.g} de ${p.N} partidas`,
+    "wb.plan.shortGap": (p) => `Tus rivales te sacan ${p.gap} Elo`,
     "wb.basisShort.confirmed_vs_opponents": "Confirmado frente a tus rivales",
     "wb.basisShort.suggestive_vs_opponents": "Indicio frente a tus rivales",
     "wb.basisShort.level_typical": "Típico de tu nivel",
@@ -613,7 +615,7 @@
       ? t("wb.plan.gap", { gap: Math.abs(Math.round(p.gap)), lo: Math.round(-p.ci95[1]), hi: Math.round(-p.ci95[0]), grade: p.grade, d: p.detectableGap && Math.round(p.detectableGap) })
       : t("wb.plan.count", { n: p.occurrences, g: p.games, N: p.gamesAnalysed, w: (+p.impact).toLocaleString(F.state.lang) }));
     if (p.basis === "level_typical" && p.level && p.level.inScope) nums.push(t("wb.plan.level", { b: p.level.belowLevel, s: p.level.inScope }));
-    return `<p class="wb-rec small">${p.basis ? `<em class="wb-basis">${t("wb.basisShort." + p.basis)}</em> · ` : ""}${short}${pos ? ` · <span class="muted">${t("wb.plan.pos")}</span> ${pos}` : ""}</p>
+    return `<p class="wb-rec small">${p.basis ? `<em class="wb-basis">${t("wb.basisShort." + p.basis)}</em>. ` : ""}${short}.${pos ? ` <span class="muted">${t("wb.plan.pos")}</span> ${pos}` : ""}</p>
           <details class="wb-how"><summary>${t("wb.plan.nums")}</summary><p>${nums.join(" ")}</p></details>`;
   }
   /** What the study could not support (no spread, level-typical only, opening outside the band), folded under one line.
@@ -1068,7 +1070,7 @@
       parts.push(`<p class="small">${rt.length ? t("wb.gameMoveTag", { move: mv, tags: rt.join(", "), line }) : t("wb.gameMove", { move: mv, line })} <button type="button" class="linkbtn" data-ref-game>${t("wb.showRef")}</button></p>`);
     }
     if (it.format === "choice" && it.evals) {
-      parts.push(`<p class="small"><span class="sc">${t("wb.options")}</span>: ${it.options.map((o, i) => `${LETTERS[i]} ${F.san(F.uciSan(it.fen, o))} ${F.pctv(it.evals[o], 0)}`).join(" · ")}</p>`);
+      parts.push(`<p class="small"><span class="sc">${t("wb.options")}</span> ${new Intl.ListFormat(F.state.lang).format(it.options.map((o, i) => `${F.pctv(it.evals[o], 0)} ${es() ? "con" : "with"} ${LETTERS[i]} (${F.san(F.uciSan(it.fen, o))})`))}.</p>`);
     }
     if (it.maia) parts.push(`<p class="small faint">${t("wb.maia", { pct: F.pct(it.maia.pRight), line: it.format === "line" && (it.line || []).length > 1 })}</p>`);
     return parts.join("");
@@ -1086,8 +1088,8 @@
 
   function sourceNote(it) {
     const s = it.source || {};
-    if (s.kind === "puzzle") return `<p class="small muted"><a class="link" href="https://lichess.org/training/${esc(s.id)}" target="_blank" rel="noopener">${t("wb.src.puzzle", { id: esc(s.id) })}</a> · CC0</p>`;
-    if (s.kind === "game") return `<p class="small muted"><a class="link" href="https://lichess.org/${esc(s.id)}#${+s.ply}" target="_blank" rel="noopener">${t("wb.src.game", { move: Math.ceil(s.ply / 2) })}</a> · CC0</p>`;
+    if (s.kind === "puzzle") return `<p class="small muted"><a class="link" href="https://lichess.org/training/${esc(s.id)}" target="_blank" rel="noopener">${t("wb.src.puzzle", { id: esc(s.id) })}</a> (CC0)</p>`;
+    if (s.kind === "game") return `<p class="small muted"><a class="link" href="https://lichess.org/${esc(s.id)}#${+s.ply}" target="_blank" rel="noopener">${t("wb.src.game", { move: Math.ceil(s.ply / 2) })}</a> (CC0)</p>`;
     if (s.kind === "classic") return `<p class="small muted">${t("wb.src.classic", { theme: t("wb.theme." + s.theme) })}</p>`;
     return "";
   }

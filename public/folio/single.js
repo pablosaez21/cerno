@@ -285,7 +285,7 @@
     const s = g.sides[c], result = outcome(g, c);
     return `<button type="button" class="sg-side" data-seat="${c}" aria-pressed="${c === side}">
       <span class="sg-name">${seatMark(c)}<span>${playerName(g, c)}</span>${result ? tile(result) : ""}</span>
-      <span class="sg-accuracy"><b class="num">${F.pctv(s.accuracy, 1)}</b> <small>${t("g.accuracy")}</small></span>
+      <span class="sg-accuracy"><b class="num">${F.pctv(s.accuracy, 1)}</b> <small>${sg("accuracy")}</small></span>
       <span class="sg-meter" aria-hidden="true"><i style="width:${s.accuracy || 0}%"></i></span>
     </button>`;
   }

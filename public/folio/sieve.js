@@ -34,14 +34,13 @@
       .sort((a, b) => a.ply - b.ply).slice(0, 5)
       .map((e) => `<i class="pip ${e.peer.level === "below_level" ? "pip-s" : "pip-h"}"></i>`).join("");
   }
-  const resWord = (r) => F.lbl("result." + r).toLowerCase();
   // opts: {state(g)->'q'|'a'|'d', hl:Set, link, pips, cls}
   F.gameGrid = (opts = {}) => {
     const st = opts.state || (() => "d");
     const cells = chron.map((g) => {
       const s = st(g), dim = opts.hl && !opts.hl.has(g.id) ? " dim" : "";
       const inner = `<svg viewBox="0 0 40 40" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="40" y1="20" y2="20" class="mid"/><path d="${curvePath(g)}" pathLength="1"/></svg>${opts.pips === false ? "" : `<span class="pips">${pips(g)}</span>`}`;
-      const lab = `${t("g.game", { n: g.no })} · ${resWord(g.result)} · ${esc(M.opponent(g).name)}`;
+      const lab = `${t("g.game", { n: g.no })}. ${t("g." + g.result)} ${esc(M.opponent(g).name)}.`;
       return opts.link
         ? `<a href="#/game/${encodeURIComponent(g.id)}" class="cell r-${g.result} s-${s}${dim}" data-id="${g.id}" aria-label="${lab}" title="${lab}">${inner}</a>`
         : `<span class="cell r-${g.result} s-${s}${dim}" data-id="${g.id}">${inner}</span>`;
@@ -181,7 +180,7 @@
           const p = M.posFromError(e);
           b.setOrientation(e.color); b.setFen(e.fen); b.highlight({});
           b.pencil(F.pencilFor(p), { draw: !rm });
-          gcap.innerHTML = `<b class="num">${g.no}</b> · ${F.capLine(p)}`;
+          gcap.innerHTML = `<b class="num">${g.no}.</b> ${F.capLine(p)}`;
           F.swapIn(gcap);
           return true;
         };
@@ -262,7 +261,7 @@
           const fp = M.frontispiece;
           if (fp) {
             b.setOrientation(fp.orientation); b.setFen(fp.fen); b.pencil(F.pencilFor(fp), { draw: !rm });
-            gcap.innerHTML = `<b class="num">${fp.game.no}</b> · ${F.capLine(fp)}`;
+            gcap.innerHTML = `<b class="num">${fp.game.no}.</b> ${F.capLine(fp)}`;
           }
           $(".done-cta").hidden = false; $(".ts-ctrl").hidden = true;
         };
