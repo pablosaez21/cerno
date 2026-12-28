@@ -1,382 +1,381 @@
-/* Cerno: optional cloud account & sync panel (embedded in #/settings and at #/account).
- * Local-first: invisible when Supabase env vars are not configured. */
+/* Cerno: one account panel for the running head, Settings and #/account.
+ * The book and workbook stay fully local when cloud sync isn't configured. */
 (function () {
-  const F = window.F, I = window.FOLIO_I18N;
-  const t = F.t, esc = F.esc;
+  const F = window.F, I = window.FOLIO_I18N, cloud = window.CernoApp?.cloud;
+  if (!cloud?.state.enabled) return;
+  const st = cloud.state, t = F.t, esc = F.esc;
+  const copy = (key) => esc(t("acct." + key));
 
   Object.assign(I.en, {
     "acct.nav": "Account",
-    "acct.title": "Cloud account",
-    "acct.optional": "Optional",
-    "acct.intro": "Analysis still runs in your browser (Stockfish and Maia stay local). Sign in to sync your active study, summary history, preferences, and exercise/workbook progress across devices.",
+    "acct.join": "Create account",
+    "acct.title": "Create an account",
+    "acct.intro": "Keep your study and exercises across devices.",
     "acct.google": "Continue with Google",
-    "acct.orEmail": "Or sign in by email",
-    "acct.emailOnly": "Sign in by email",
+    "acct.or": "or",
+    "acct.email": "Email",
     "acct.emailPh": "you@example.com",
-    "acct.sendCode": "Continue",
-    "acct.codeSent": "Email sent. Open the sign-in link in your inbox, or enter the 6-digit code:",
-    "acct.codePh": "123456",
+    "acct.continue": "Continue",
+    "acct.inbox": "Check your email",
+    "acct.codeSent": "Open the link or enter the 6-digit code sent to {email}.",
+    "acct.code": "6-digit code",
     "acct.verify": "Verify code",
-    "acct.resend": "Use another email",
+    "acct.change": "Change email",
     "acct.status.loading": "Checking session…",
     "acct.status.syncing": "Syncing…",
     "acct.status.synced": "Synced",
-    "acct.status.offline": "Offline (changes stay local)",
+    "acct.status.offline": "Offline · saved locally",
     "acct.status.error": "Sync error",
+    "acct.status.needs_choice": "Sync paused",
     "acct.syncNow": "Sync now",
     "acct.openSynced": "Open synced study",
-    "acct.handles": "Default chess accounts",
-    "acct.handlesNote": "Saved on your account so you don’t have to retype them on another device.",
-    "acct.saveHandles": "Save handles",
-    "acct.history": "Saved study history",
-    "acct.historyEmpty": "No synced studies yet. Run an analysis while signed in to save it here.",
+    "acct.handles": "Default usernames",
+    "acct.username": "Username",
+    "acct.save": "Save",
+    "acct.history": "Study history",
+    "acct.historyEmpty": "No synced studies yet.",
     "acct.active": "Active",
     "acct.games": (p) => `${p.n} ${p.n === 1 ? "game" : "games"}`,
     "acct.signOut": "Sign out",
-    "acct.signOutClear": "Sign out & clear this device",
-    "acct.delete": "Delete account & cloud data",
-    "acct.deleteAsk": "Permanently delete your Cerno account, synced study, history, and exercise progress from the cloud? This cannot be undone.",
-    "acct.deleteYes": "Delete permanently",
+    "acct.signOutClear": "Clear this device",
+    "acct.forgetLocalAsk": "Sign out and clear this device’s study, progress and cache? Your account will stay intact.",
+    "acct.clear": "Clear device",
+    "acct.delete": "Delete account",
+    "acct.deleteAsk": "Permanently delete your account, studies and progress? This will also clear this device.",
     "acct.deleteNo": "Cancel",
     "acct.deleted": "Account deleted",
-    "acct.forgetLocalAsk": "Clear the saved study and engine cache from this browser? You will be signed out locally, and your cloud account will not be deleted.",
-    "acct.dataNoteCloud": "Engine cache stays only in this browser. Your active study, summary history, preferences, and exercise/workbook progress sync to your account.",
-    "acct.studySyncedToast": "Newer study synced from your account — open it in Account.",
-    "acct.conflictTitle": "Different local data found in this browser",
-    "acct.conflictBody": "This browser already holds progress or a study from another session. Choose how to proceed:",
-    "acct.conflictCloud": "Use cloud data (clear local)",
-    "acct.conflictMerge": "Merge local into this account",
+    "acct.dataNoteCloud": "The engine runs locally and keeps its cache here.",
+    "acct.studySyncedToast": "A newer study is ready in Account.",
+    "acct.conflictTitle": "Choose what to keep",
+    "acct.conflictBody": "This device has data from another account.",
+    "acct.conflictCloud": "Replace local data with cloud data",
+    "acct.conflictMerge": "Merge into this account",
   });
 
   Object.assign(I.es, {
     "acct.nav": "Cuenta",
-    "acct.title": "Cuenta en la nube",
-    "acct.optional": "Opcional",
-    "acct.intro": "El análisis sigue corriendo en tu navegador (Stockfish y Maia se quedan en local). Inicia sesión para sincronizar tu estudio activo, el historial ligero, tus ajustes y el progreso de ejercicios y del cuaderno entre dispositivos.",
+    "acct.join": "Crear cuenta",
+    "acct.title": "Créate una cuenta",
+    "acct.intro": "Guarda tu estudio y ejercicios en todos tus dispositivos.",
     "acct.google": "Continuar con Google",
-    "acct.orEmail": "O entra con tu correo",
-    "acct.emailOnly": "Entra con tu correo",
+    "acct.or": "o",
+    "acct.email": "Correo electrónico",
     "acct.emailPh": "tu@correo.com",
-    "acct.sendCode": "Continuar",
-    "acct.codeSent": "Correo enviado. Abre el enlace de acceso en tu bandeja o introduce el código de 6 dígitos:",
-    "acct.codePh": "123456",
+    "acct.continue": "Continuar",
+    "acct.inbox": "Revisa tu correo",
+    "acct.codeSent": "Abre el enlace o escribe el código de 6 dígitos enviado a {email}.",
+    "acct.code": "Código de 6 dígitos",
     "acct.verify": "Verificar código",
-    "acct.resend": "Usar otro correo",
+    "acct.change": "Cambiar correo",
     "acct.status.loading": "Comprobando sesión…",
     "acct.status.syncing": "Sincronizando…",
     "acct.status.synced": "Sincronizado",
-    "acct.status.offline": "Sin conexión (se guarda en local)",
+    "acct.status.offline": "Sin conexión · guardado local",
     "acct.status.error": "Error de sincronización",
-    "acct.syncNow": "Sincronizar ahora",
+    "acct.status.needs_choice": "Sincronización en pausa",
+    "acct.syncNow": "Sincronizar",
     "acct.openSynced": "Abrir estudio sincronizado",
-    "acct.handles": "Usuarios habituales de ajedrez",
-    "acct.handlesNote": "Guardados en tu cuenta para no escribirlos de nuevo en otro dispositivo.",
-    "acct.saveHandles": "Guardar usuarios",
-    "acct.history": "Historial de estudios guardados",
-    "acct.historyEmpty": "Aún no hay estudios sincronizados. Lanza un análisis con sesión iniciada para guardarlo aquí.",
+    "acct.handles": "Usuarios habituales",
+    "acct.username": "Usuario",
+    "acct.save": "Guardar",
+    "acct.history": "Historial de estudios",
+    "acct.historyEmpty": "Aún no hay estudios sincronizados.",
     "acct.active": "Activo",
     "acct.games": (p) => `${p.n} ${p.n === 1 ? "partida" : "partidas"}`,
     "acct.signOut": "Cerrar sesión",
-    "acct.signOutClear": "Cerrar sesión y limpiar este dispositivo",
-    "acct.delete": "Borrar cuenta y datos en la nube",
-    "acct.deleteAsk": "¿Borrar permanentemente tu cuenta de Cerno, tu estudio sincronizado, el historial y tu progreso de la nube? No se puede deshacer.",
-    "acct.deleteYes": "Borrar permanentemente",
+    "acct.signOutClear": "Limpiar este dispositivo",
+    "acct.forgetLocalAsk": "¿Cerrar sesión y borrar el estudio, el progreso y la caché de este dispositivo? Tu cuenta seguirá intacta.",
+    "acct.clear": "Limpiar",
+    "acct.delete": "Borrar cuenta",
+    "acct.deleteAsk": "¿Borrar para siempre tu cuenta, tus estudios y tu progreso? También se limpiará este dispositivo.",
     "acct.deleteNo": "Cancelar",
     "acct.deleted": "Cuenta borrada",
-    "acct.forgetLocalAsk": "¿Borrar de este navegador el estudio guardado y la caché del motor? Se cerrará tu sesión aquí, pero tu cuenta en la nube no se borrará.",
-    "acct.dataNoteCloud": "La caché del motor se queda solo en este navegador. Tu estudio activo, historial ligero, ajustes y progreso de ejercicios y cuaderno se sincronizan con tu cuenta.",
-    "acct.studySyncedToast": "Estudio más reciente sincronizado desde tu cuenta — ábrelo en Cuenta.",
-    "acct.conflictTitle": "Hay datos locales de otra sesión en este navegador",
-    "acct.conflictBody": "Este navegador ya contiene progreso o un estudio de otra cuenta. Elige cómo continuar:",
-    "acct.conflictCloud": "Usar datos de la nube (limpiar local)",
-    "acct.conflictMerge": "Fusionar los datos locales en esta cuenta",
+    "acct.dataNoteCloud": "El motor analiza y guarda su caché en este dispositivo.",
+    "acct.studySyncedToast": "Hay un estudio más reciente en Cuenta.",
+    "acct.conflictTitle": "Elige qué conservar",
+    "acct.conflictBody": "Este dispositivo tiene datos de otra cuenta.",
+    "acct.conflictCloud": "Sustituir los datos locales por los de la nube",
+    "acct.conflictMerge": "Combinar con esta cuenta",
   });
 
-  const cloud = () => (window.CernoApp && window.CernoApp.cloud) || null;
-  let otpEmail = "";
-  let otpStep = false;
-  let busy = false;
-  let localErr = "";
+  const googleG = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+    <path fill="#4285F4" d="M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.258h2.909c1.702-1.567 2.683-3.875 2.683-6.614Z"/>
+    <path fill="#34A853" d="M9 18c2.43 0 4.468-.806 5.957-2.181l-2.909-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18Z"/>
+    <path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.997 8.997 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332Z"/>
+    <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.441 1.346l2.581-2.582C13.464.892 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58Z"/>
+  </svg>`;
 
-  F.accountBtn = (cls = "xbtn") => {
-    const c = cloud();
-    if (!c || !c.state.enabled) return "";
-    const st = c.state;
-    const dot = st.user ? `<i class="acct-dot ${st.status === "error" ? "err" : st.status === "offline" ? "off" : "on"}" aria-hidden="true"></i>` : "";
-    return `<a class="${cls} acct-btn" href="#/account" data-acct-link title="${esc(st.user ? st.user.email || t("acct.nav") : t("acct.nav"))}">${dot}${esc(t("acct.nav"))}</a>`;
+  let otpEmail = "", busy = false, localErr = "";
+  let owner = st.user?.id;
+
+  function statusLabel() {
+    const label = t("acct.status." + (st.status === "signed_out" ? "loading" : st.status));
+    if (st.status !== "synced" || !st.lastSyncedAt) return label;
+    const time = F.date(st.lastSyncedAt, { hour: "2-digit", minute: "2-digit" });
+    return `${label} · ${time}`;
+  }
+  const dot = () => `<i class="acct-dot ${esc(st.status)}" aria-hidden="true"></i>`;
+  F.accountBtn = () => {
+    if (!st.enabled) return "";
+    if (!st.user) return `<button type="button" class="acct-btn acct-join" data-acct-link aria-haspopup="dialog">${copy("join")}</button>`;
+    const status = statusLabel(), detail = [st.user.email, status].filter(Boolean).join(" · ");
+    return `<a class="acct-btn" href="#/account" data-acct-link title="${esc(detail)}">${dot()}${copy("nav")}<span class="vh"> · ${esc(status)}</span></a>`;
   };
 
-  function statusLabel(st) {
-    if (st.status === "synced" && st.lastSyncedAt) {
-      const hm = new Intl.DateTimeFormat(F.state.lang === "es" ? "es-ES" : "en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(st.lastSyncedAt));
-      return `${t("acct.status.synced")} ${F.state.lang === "es" ? "a las" : "at"} ${hm}`;
-    }
-    return t("acct.status." + st.status) || st.status;
+  function historyList() {
+    if (!st.studies?.length) return `<p class="small muted">${copy("historyEmpty")}</p>`;
+    return `<ul class="acct-hist num">${st.studies.map((s) => {
+      const games = s.summary?.sample?.games, rating = s.summary?.card?.rating?.value;
+      const source = s.source === "chesscom" ? "Chess.com" : s.source === "lichess" ? "Lichess" : "PGN";
+      const meta = [source];
+      if (Number.isFinite(games)) meta.push(t("acct.games", { n: games }));
+      if (Number.isFinite(rating)) meta.push(`Elo ${rating}`);
+      return `<li><div><span class="acct-player">${esc(s.player)}</span>${s.blob_slot === 0 ? ` <span class="acct-active sc">${copy("active")}</span>` : ""}</div>
+        <time>${esc(F.date(Date.parse(s.built_at)))}</time>
+        <div class="acct-meta">${esc(meta.join(" · "))}</div></li>`;
+    }).join("")}</ul>`;
   }
 
-  function renderHistory(studies) {
-    if (!studies || !studies.length) {
-      return `<p class="small muted">${esc(t("acct.historyEmpty"))}</p>`;
-    }
-    return `<ul class="acct-hist">${studies
-      .map((s) => {
-        const sum = s.summary || {};
-        const games = sum.sample && typeof sum.sample.games === "number" ? sum.sample.games : null;
-        const rating = sum.card && sum.card.rating && typeof sum.card.rating.value === "number" ? sum.card.rating.value : null;
-        const src = s.source === "chesscom" ? "Chess.com" : s.source === "lichess" ? "Lichess" : "PGN";
-        const active = s.blob_slot === 0 ? `<span class="acct-badge">${esc(t("acct.active"))}</span>` : "";
-        const count = games == null ? "" : t("acct.games", { n: games });
-        const meta = F.state.lang === "es"
-          ? `El estudio incluye ${count || "partidas"} de ${src}${rating == null ? "" : ` con un Elo de ${rating}`}.`
-          : `The study covers ${count || "games"} from ${src}${rating == null ? "" : ` at a rating of ${rating}`}.`;
-        return `<li><div><b>${esc(s.player)}</b> ${active}<div class="small muted">${esc(meta)}</div></div><span class="small muted num">${esc(F.date(Date.parse(s.built_at)))}</span></li>`;
-      })
-      .join("")}</ul>`;
-  }
-
-  function innerHtml() {
-    const c = cloud();
-    if (!c || !c.state.enabled) return "";
-    const st = c.state;
-    const err = localErr || st.error || "";
-    const errBox = err ? `<p class="acct-err" role="alert">${esc(err)}</p>` : "";
-
-    if (st.status === "loading") {
-      return `<p class="small muted">${esc(t("acct.status.loading"))}</p>`;
-    }
-
-    if (st.status === "needs_choice" && st.user) {
-      return `<div class="acct-card">
-        <p class="acct-email"><b>${esc(st.user.email || "")}</b></p>
-        <p class="small" style="margin-top:8px"><b>${esc(t("acct.conflictTitle"))}</b></p>
-        <p class="small muted" style="margin-top:4px">${esc(t("acct.conflictBody"))}</p>
-        ${errBox}
-        <div class="btnrow" style="margin-top:12px">
-          <button type="button" class="btn sm primary" data-acct-conflict="use_cloud" ${busy ? "disabled" : ""}>${esc(t("acct.conflictCloud"))}</button>
-          <button type="button" class="btn sm ghost" data-acct-conflict="merge" ${busy ? "disabled" : ""}>${esc(t("acct.conflictMerge"))}</button>
-        </div>
-      </div>`;
-    }
+  function panel(page) {
+    const title = (key) => page ? `<h1 class="acct-title">${copy(key)}</h1>` : `<h2 class="acct-title">${copy(key)}</h2>`;
+    const err = localErr || st.error;
+    const warning = err ? `<p class="acct-err" role="alert">${esc(err)}</p>` : "";
+    if (st.status === "loading" || (st.user && st.status === "signed_out")) return `<p role="status" class="small muted">${copy("status.loading")}</p>`;
 
     if (!st.user) {
-      const showGoogle = Boolean(st.googleEnabled);
-      return `<div class="acct-card">
-        <p class="small muted">${esc(t("acct.intro"))}</p>
-        ${errBox}
-        ${showGoogle ? `<div class="btnrow" style="margin-top:14px"><button type="button" class="btn sm primary" data-acct-google ${busy ? "disabled" : ""}>${esc(t("acct.google"))}</button></div>` : ""}
-        <div class="acct-otp"${showGoogle ? "" : ' style="margin-top:14px;padding-top:0;border-top:0"'}>
-          <p class="small muted">${esc(otpStep ? t("acct.codeSent") : t(showGoogle ? "acct.orEmail" : "acct.emailOnly"))}</p>
-          ${
-            !otpStep
-              ? `<form class="acct-form" data-acct-send>
-                  <input type="email" name="email" required autocomplete="email" placeholder="${esc(t("acct.emailPh"))}" value="${esc(otpEmail)}" ${busy ? "disabled" : ""}>
-                  <button type="submit" class="btn sm" ${busy ? "disabled" : ""}>${esc(t("acct.sendCode"))}</button>
-                </form>`
-              : `<form class="acct-form" data-acct-verify>
-                  <input type="text" name="code" required inputmode="numeric" pattern="[0-9\\s]{6,8}" maxlength="8" autocomplete="one-time-code" placeholder="${esc(t("acct.codePh"))}" ${busy ? "disabled" : ""}>
-                  <button type="submit" class="btn sm primary" ${busy ? "disabled" : ""}>${esc(t("acct.verify"))}</button>
-                  <button type="button" class="btn sm ghost" data-acct-reset-otp ${busy ? "disabled" : ""}>${esc(t("acct.resend"))}</button>
-                </form>`
-          }
+      const google = st.googleEnabled && !otpEmail;
+      return `<div class="acct-auth">
+        <div>${title(otpEmail ? "inbox" : "title")}
+          <p class="acct-intro">${otpEmail ? esc(t("acct.codeSent", { email: otpEmail })) : copy("intro")}</p>
+        </div>
+        <div class="acct-fields">
+          ${google ? `<button class="btn ink acct-google" type="button" data-acct-google>${googleG}${copy("google")}</button>
+            <div class="acct-or">${copy("or")}</div>` : ""}
+          ${otpEmail ? `<form class="acct-form" data-acct-verify>
+            <input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" required autocomplete="one-time-code" aria-label="${copy("code")}" placeholder="000000">
+            <button type="submit" class="btn ink">${copy("verify")}</button>
+            <button type="button" class="acct-text" data-acct-reset-otp>${copy("change")}</button>
+          </form>` : `<form class="acct-form" data-acct-send>
+            <input name="email" type="email" required autocomplete="email" autocapitalize="off" spellcheck="false" aria-label="${copy("email")}" placeholder="${copy("emailPh")}">
+            <button type="submit" class="btn${google ? "" : " ink"}">${copy("continue")}${F.icon("arrow")}</button>
+          </form>`}
+          ${warning}
         </div>
       </div>`;
     }
 
-    const h = st.handles || {};
-    return `<div class="acct-card">
+    if (st.status === "needs_choice") {
+      return `<div class="acct-choice">${title("conflictTitle")}
+        <p class="acct-intro">${copy("conflictBody")} <strong>${esc(st.user.email)}</strong></p>
+        ${warning}
+        <button type="button" class="btn" data-acct-conflict="merge">${copy("conflictMerge")}</button>
+        <button type="button" class="btn ghost" data-acct-conflict="use_cloud">${copy("conflictCloud")}</button>
+      </div>`;
+    }
+
+    const handle = (name, site) => `<label>${esc(site)}
+      <input type="text" name="${esc(name)}" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.handles?.[name])}" placeholder="${copy("username")}"></label>`;
+    return `${title("nav")}
       <div class="acct-head">
-        <div>
-          <div class="acct-email"><b>${esc(st.user.email || "")}</b></div>
-          <div class="small muted acct-st"><i class="acct-dot ${st.status === "error" ? "err" : st.status === "offline" ? "off" : "on"}" aria-hidden="true"></i>${esc(statusLabel(st))}</div>
-        </div>
-        <div class="btnrow">
-          ${st.studyUpdated ? `<button type="button" class="btn sm primary" data-acct-open-study>${esc(t("acct.openSynced"))}</button>` : ""}
-          <button type="button" class="btn sm" data-acct-sync ${busy || st.status === "syncing" ? "disabled" : ""}>${esc(t("acct.syncNow"))}</button>
-        </div>
+        <div><p class="acct-email">${esc(st.user.email)}</p>
+          <p class="acct-st num" role="status">${dot()}${esc(statusLabel())}</p></div>
+        <button type="button" class="btn sm" data-acct-sync ${st.status === "syncing" ? "disabled" : ""}>${copy("syncNow")}</button>
       </div>
-      ${errBox}
-      <form class="acct-handles" data-acct-handles>
-        <div class="small"><b>${esc(t("acct.handles"))}</b></div>
-        <p class="small muted" style="margin-top:2px">${esc(t("acct.handlesNote"))}</p>
-        <div class="acct-hrow">
-          <label><span class="small muted">Chess.com</span><input type="text" name="chesscom" maxlength="64" value="${esc(h.chesscom || "")}" placeholder="username"></label>
-          <label><span class="small muted">Lichess</span><input type="text" name="lichess" maxlength="64" value="${esc(h.lichess || "")}" placeholder="username"></label>
-          <button type="submit" class="btn sm" ${busy ? "disabled" : ""}>${esc(t("acct.saveHandles"))}</button>
+      ${warning}
+      ${st.studyUpdated ? `<button type="button" class="btn primary" data-acct-open-study>${copy("openSynced")}${F.icon("arrow")}</button>` : ""}
+      <form class="acct-sub" data-acct-handles>
+        <h3 class="kicker">${copy("handles")}</h3>
+        <div class="acct-hrow">${handle("chesscom", "Chess.com")}${handle("lichess", "Lichess")}
+          <button type="submit" class="btn sm ink">${copy("save")}</button>
         </div>
       </form>
-      <div class="acct-sub">
-        <div class="small"><b>${esc(t("acct.history"))}</b></div>
-        ${renderHistory(st.studies)}
-      </div>
-      <div class="acct-sub btnrow">
-        <button type="button" class="btn sm ghost" data-acct-signout ${busy ? "disabled" : ""}>${esc(t("acct.signOut"))}</button>
-        <button type="button" class="btn sm ghost" data-acct-signout-clear ${busy ? "disabled" : ""}>${esc(t("acct.signOutClear"))}</button>
-        <button type="button" class="btn sm ghost acct-danger" data-acct-delete ${busy ? "disabled" : ""}>${esc(t("acct.delete"))}</button>
-      </div>
-    </div>`;
+      <section class="acct-sub"><h3 class="kicker">${copy("history")}</h3>${historyList()}</section>
+      <div class="acct-actions">
+        <button type="button" class="acct-text" data-acct-signout>${copy("signOut")}</button>
+        <button type="button" class="acct-text" data-acct-signout-clear>${copy("signOutClear")}</button>
+        <button type="button" class="acct-text acct-danger" data-acct-delete>${copy("delete")}</button>
+      </div>`;
   }
 
-  F.accountSection = (opts) => {
-    const c = cloud();
-    if (!c || !c.state.enabled) return "";
-    const hideLabel = opts && opts.hideLabel;
-    return `<div class="set-group acct-wrap" data-acct-root${hideLabel ? ' style="margin-top:18px"' : ""}>
-      ${hideLabel ? "" : `<div class="lab">${esc(t("acct.title"))} <span class="small muted">(${esc(t("acct.optional"))})</span></div>`}
-      <div data-acct-body>${innerHtml()}</div>
-    </div>`;
-  };
+  F.accountSection = (kind = "settings") =>
+    `<section class="acct-wrap${kind === "settings" ? " set-group" : ""}" data-acct-root="${esc(kind)}"></section>`;
 
-  function bindHandlers(box) {
-    const c = cloud();
-    if (!c) return;
-    const redraw = () => {
-      const body = box.querySelector("[data-acct-body]");
-      if (body) {
-        body.innerHTML = innerHtml();
-        bindHandlers(box);
+  // Provider detection and background sync can finish while a field is being edited.
+  // Keep unsaved input only within the same session, never across account changes.
+  function draw(box) {
+    const dlg = box.closest("dialog");
+    if (dlg && st.user && st.status !== "needs_choice" && st.status !== "signed_out") {
+      dlg.close();
+      return;
+    }
+    const uid = st.user?.id || "";
+    const inputs = box.dataset.owner === uid ? [...box.querySelectorAll("input")] : [];
+    const focused = document.activeElement;
+    box.dataset.owner = uid;
+    box.innerHTML = panel(box.dataset.acctRoot === "page");
+    if (busy) box.querySelectorAll("input, button").forEach((el) => { el.disabled = true; });
+    for (const old of inputs) {
+      const field = box.querySelector("form")?.elements.namedItem(old.name);
+      if (!field) continue;
+      if (old.value !== old.defaultValue) field.value = old.value;
+      if (old === focused) {
+        field.focus({ preventScroll: true });
+        if (old.selectionStart != null) field.setSelectionRange(old.selectionStart, old.selectionEnd);
       }
-      refreshHeaderButtons();
-    };
-    const run = async (fn) => {
+    }
+  }
+
+  function refresh() {
+    document.querySelectorAll("[data-acct-root]").forEach(draw);
+    const note = document.querySelector("[data-device-note]");
+    if (note) {
+      note.textContent = t(st.user ? "acct.dataNoteCloud" : "set.dataNote");
+      // Clearing the device already has a distinct, confirmed action in the signed-in panel.
+      document.querySelector("[data-forget]").hidden = Boolean(st.user);
+    }
+  }
+
+  cloud.onChange(() => {
+    if (owner !== st.user?.id) {
+      owner = st.user?.id;
+      otpEmail = localErr = "";
+    }
+    refresh();
+    const tpl = document.createElement("template");
+    tpl.innerHTML = F.accountBtn();
+    document.querySelectorAll("[data-acct-link]").forEach((el) => {
+      const next = tpl.content.firstElementChild;
+      if (!next) return el.remove();
+      if (next.isEqualNode(el)) return;
+      const focused = el === document.activeElement;
+      const replacement = next.cloneNode(true);
+      el.replaceWith(replacement);
+      if (focused) replacement.focus({ preventScroll: true });
+    });
+  });
+
+  F.wireAccount = (root) => {
+    const box = root.querySelector("[data-acct-root]");
+    if (!box) return;
+    localErr = "";
+    refresh();
+
+    const run = async (fn, focus) => {
+      if (busy) return;
       busy = true;
       localErr = "";
-      redraw();
+      box.querySelectorAll("input, button").forEach((el) => { el.disabled = true; });
       try {
         await fn();
       } catch (e) {
-        localErr = e && e.message ? e.message : String(e);
+        localErr = e?.message || String(e);
       } finally {
         busy = false;
-        redraw();
+        refresh();
+        const field = focus && box.querySelector(focus);
+        if (field) {
+          field.focus();
+          if (localErr) field.select();
+        }
       }
     };
 
-    const gBtn = box.querySelector("[data-acct-google]");
-    gBtn && gBtn.addEventListener("click", () => run(() => c.signInWithGoogle()));
-
-    const sendForm = box.querySelector("[data-acct-send]");
-    sendForm && sendForm.addEventListener("submit", (e) => {
+    box.addEventListener("input", (e) => {
+      if (e.target.name === "code") e.target.value = e.target.value.replace(/\s/g, "").slice(0, 6);
+    });
+    box.addEventListener("submit", (e) => {
       e.preventDefault();
-      otpEmail = (new FormData(sendForm).get("email") || "").toString().trim();
-      if (!otpEmail) return;
-      run(async () => {
-        await c.sendEmailOtp(otpEmail);
-        otpStep = true;
-      });
-    });
-
-    const verifyForm = box.querySelector("[data-acct-verify]");
-    verifyForm && verifyForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const code = (new FormData(verifyForm).get("code") || "").toString().trim();
-      if (!code) return;
-      run(async () => {
-        await c.verifyEmailOtp(otpEmail, code);
-        otpStep = false;
-      });
-    });
-
-    const resetOtp = box.querySelector("[data-acct-reset-otp]");
-    resetOtp && resetOtp.addEventListener("click", () => {
-      otpStep = false;
-      localErr = "";
-      redraw();
-    });
-
-    box.querySelectorAll("[data-acct-conflict]").forEach((btn) => {
-      btn.addEventListener("click", () => run(() => c.resolveConflict(btn.dataset.acctConflict)));
-    });
-
-    const syncBtn = box.querySelector("[data-acct-sync]");
-    syncBtn && syncBtn.addEventListener("click", () => run(() => c.syncNow()));
-
-    const openBtn = box.querySelector("[data-acct-open-study]");
-    openBtn && openBtn.addEventListener("click", () => window.CernoApp && window.CernoApp.openStudy("#/contents"));
-
-    const hForm = box.querySelector("[data-acct-handles]");
-    hForm && hForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const fd = new FormData(hForm);
-      run(async () => {
-        await c.saveHandles({
-          chesscom: (fd.get("chesscom") || "").toString(),
-          lichess: (fd.get("lichess") || "").toString(),
+      const form = e.target, fd = new FormData(form);
+      if (form.matches("[data-acct-send]")) {
+        const email = fd.get("email").trim();
+        run(async () => {
+          await cloud.sendEmailOtp(email);
+          if (!st.user) otpEmail = email;
+        }, "input");
+      } else if (form.matches("[data-acct-verify]")) {
+        run(() => cloud.verifyEmailOtp(otpEmail, fd.get("code")), "[name=code]");
+      } else if (form.matches("[data-acct-handles]")) {
+        run(async () => {
+          await cloud.saveHandles({ chesscom: fd.get("chesscom"), lichess: fd.get("lichess") });
+          F.toast(t("set.saved"));
         });
-        F.toast(t("set.saved"));
-      });
+      }
     });
 
-    const soBtn = box.querySelector("[data-acct-signout]");
-    soBtn && soBtn.addEventListener("click", () => run(() => c.signOut(false)));
-
-    const socBtn = box.querySelector("[data-acct-signout-clear]");
-    socBtn && socBtn.addEventListener("click", () => run(() => c.signOut(true)));
-
-    const delBtn = box.querySelector("[data-acct-delete]");
-    delBtn && delBtn.addEventListener("click", async () => {
-      const ok = await F.confirmSheet({
-        text: esc(t("acct.deleteAsk")),
-        yes: esc(t("acct.deleteYes")),
-        no: esc(t("acct.deleteNo")),
+    box.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[type=button]");
+      if (!btn || busy) return;
+      const data = btn.dataset;
+      if ("acctGoogle" in data) return run(() => cloud.signInWithGoogle());
+      if ("acctResetOtp" in data) {
+        const email = otpEmail;
+        otpEmail = localErr = "";
+        draw(box);
+        const field = box.querySelector("[name=email]");
+        field.value = email;
+        field.select();
+        return;
+      }
+      if (data.acctConflict) return run(async () => {
+        await cloud.resolveConflict(data.acctConflict);
+        // Some controllers clear the conflict but still gate sync on needs_choice.
+        // Re-open this route with the saved owner so the first sync can run.
+        if (st.status === "needs_choice" && !st.conflict) location.reload();
       });
-      if (!ok) return;
-      await run(async () => {
-        await c.deleteAccount();
+      if ("acctSync" in data) return run(() => cloud.syncNow());
+      if ("acctOpenStudy" in data) return window.CernoApp.openStudy("#/contents");
+      if ("acctSignout" in data) return run(() => cloud.signOut(false));
+      const deleting = "acctDelete" in data;
+      if (!deleting && !("acctSignoutClear" in data)) return;
+      const uid = st.user.id;
+      const ok = await F.confirmSheet({
+        text: copy(deleting ? "deleteAsk" : "forgetLocalAsk"),
+        yes: copy(deleting ? "delete" : "clear"),
+        no: copy("deleteNo"),
+      });
+      if (!ok || st.user?.id !== uid) return;
+      if (!deleting) return run(() => cloud.signOut(true));
+      run(async () => {
+        await cloud.deleteAccount();
         F.toast(t("acct.deleted"));
       });
     });
-  }
-
-  function refreshHeaderButtons() {
-    document.querySelectorAll("[data-acct-link]").forEach((el) => {
-      const tmp = document.createElement("div");
-      tmp.innerHTML = F.accountBtn(el.className.replace(/\bacct-btn\b/, "").trim() || "xbtn");
-      if (tmp.firstElementChild) el.replaceWith(tmp.firstElementChild);
-    });
-  }
-
-  F.wireAccount = (root) => {
-    const c = cloud();
-    const box = root && root.querySelector("[data-acct-root]");
-    if (!c || !box) return;
-    bindHandlers(box);
-    const unsub = c.onChange(() => {
-      const body = box.querySelector("[data-acct-body]");
-      if (body) {
-        body.innerHTML = innerHtml();
-        bindHandlers(box);
-      }
-      refreshHeaderButtons();
-    });
-    F.onLeave(unsub);
   };
 
-  // Dedicated #/account route (also reachable before any study is analysed).
-  F.route(/^\/account$/, () => {
-    const empty = Boolean(window.FOLIO_MODEL && window.FOLIO_MODEL.empty);
-    const html = `<div class="page">
-      ${empty ? `<p class="small muted" style="margin-bottom:8px"><a class="link" href="#/">← Cerno</a></p>` : ""}
-      <h1 class="title">${esc(t("acct.title"))}</h1>
-      <p class="small muted" style="margin-top:4px">${esc(t("acct.optional"))}</p>
-      ${F.accountSection({ hideLabel: true }) || `<p class="prose muted" style="margin-top:18px">${esc(t("set.dataNote"))}</p>`}
-    </div>`;
-    return {
-      html,
-      nav: "settings",
-      ribbon: "",
-      noRibbon: empty,
-      noDock: empty,
-      noHead: empty,
-      standalone: empty,
-      where: t("acct.nav"),
-      title: t("acct.title"),
-      after(root) {
-        F.wireAccount(root);
-      },
-    };
+  function openSheet() {
+    if (document.querySelector(".acct-sheet[open]")) return;
+    const dlg = document.createElement("dialog");
+    dlg.className = "xp acct-sheet";
+    dlg.setAttribute("aria-label", t("acct.nav"));
+    dlg.innerHTML = `<div class="xp-in">
+      <div class="xp-top"><span class="acct-imprint">${F.mark()}Cerno</span>
+        <button class="xp-x" type="button" aria-label="${esc(t("xp.close"))}">×</button></div>
+      ${F.accountSection("dialog")}</div>`;
+    document.body.appendChild(dlg);
+    F.wireAccount(dlg);
+    const close = () => dlg.close();
+    dlg.querySelector(".xp-x").addEventListener("click", close);
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
+    // The arrows also navigate games and exercises underneath the sheet.
+    dlg.addEventListener("keydown", (e) => e.stopPropagation());
+    window.addEventListener("hashchange", close);
+    dlg.addEventListener("close", () => {
+      window.removeEventListener("hashchange", close);
+      dlg.remove();
+    });
+    dlg.querySelector("[data-acct-google], input")?.setAttribute("autofocus", "");
+    dlg.showModal();
+  }
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("button[data-acct-link]") && !st.user) openSheet();
   });
 
-  // Keep top-level account status dot fresh even when outside #/settings or #/account.
-  const c0 = cloud();
-  if (c0) c0.onChange(refreshHeaderButtons);
+  F.route(/^\/account$/, () => {
+    const empty = F.M.empty;
+    return {
+      html: `<div class="page acct-page">${F.accountSection("page")}</div>`,
+      nav: "settings", hasAccount: true, noRibbon: empty, noDock: empty, noHead: empty, standalone: empty,
+      where: copy("nav"), title: t("acct.nav"), after: F.wireAccount,
+    };
+  });
 })();

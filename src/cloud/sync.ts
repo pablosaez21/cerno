@@ -298,6 +298,7 @@ export function createCloudController(deps: CloudDeps) {
       writeCloudMeta(s, meta);
     }
     state.conflict = undefined;
+    state.status = "loading";
     await syncNow();
   }
 
@@ -325,6 +326,7 @@ export function createCloudController(deps: CloudDeps) {
       writeCloudMeta(s, meta);
     }
     state.conflict = undefined;
+    state.status = "loading";
     await syncNow();
   }
 
