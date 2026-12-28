@@ -77,9 +77,9 @@
   Object.assign(I.en, {
     "pc.title": "Player card",
     "pc.rating": (p) => `${p.tc} rating<br>${p.site}`, "pc.noRating": "No rating",
-    "pc.record.blitz": (p) => `${p.n} blitz games${p.of} · ${p.w} won, ${p.d} drawn, ${p.l} lost`,
-    "pc.record.all": (p) => `${p.n} games · ${p.w} won, ${p.d} drawn, ${p.l} lost`,
-    "pc.record.of": (p) => ` (of ${p.total})`,
+    "pc.record.blitz": (p) => `Of your ${p.n} blitz ${p.n === 1 ? "game" : "games"}${p.of}, you won ${p.w}, drew ${p.d} and lost ${p.l}.`,
+    "pc.record.all": (p) => `In ${p.n} ${p.n === 1 ? "game" : "games"}, you won ${p.w}, drew ${p.d} and lost ${p.l}.`,
+    "pc.record.of": (p) => ` (${p.total} games in total)`,
     "pc.w.neutral": "like your opponents", "pc.w.unresolved": "within noise", "pc.w.insufficient": "not enough data", "pc.w.missing": "not computed",
     "pc.ref": "Your opponents", "pc.refTip": "The players you faced in these games. Where your line leaves the area you play better than them, and where it stays inside, worse. On aggression, leaving the area means attacking more than them.",
     "pc.key.band": "Margin of error", "pc.key.a": "Confirmed", "pc.key.b": "Looks so",
@@ -111,7 +111,7 @@
     "pc.tap.insuff": "Not enough moves yet on this axis.",
     "pc.tap.missing": "Not computed in this study.",
     "pc.nums": "Numbers",
-    "pc.numsPerf": (p) => `Grade ${p.grade} · smallest gap these games can detect: ${p.det} Elo · ${p.n} moves.`,
+    "pc.numsPerf": (p) => `These ${p.n} moves give a grade of ${p.grade} and can detect a gap as small as ${p.det} Elo.`,
     "pc.numsFoot.style": "Controlled against your opponents in the same games (Maia-3 reference: Lichess blitz players, not you).",
     "pc.numsFoot.perf": "Against your opponents in the same games (Maia-3 reference: Lichess blitz players, not you).",
     "pc.train": "Train it", "pc.seeLevel": "See full comparison",
@@ -120,9 +120,9 @@
   Object.assign(I.es, {
     "pc.title": "Ficha del jugador",
     "pc.rating": (p) => `Elo ${p.tc}<br>${p.site}`, "pc.noRating": "Sin Elo",
-    "pc.record.blitz": (p) => `${p.n} partidas de blitz${p.of} · ${p.w} ganadas, ${p.d} tablas, ${p.l} perdidas`,
-    "pc.record.all": (p) => `${p.n} partidas · ${p.w} ganadas, ${p.d} tablas, ${p.l} perdidas`,
-    "pc.record.of": (p) => ` (de ${p.total})`,
+    "pc.record.blitz": (p) => `En ${p.n} ${p.n === 1 ? "partida" : "partidas"} de blitz${p.of}, ganaste ${p.w}, empataste ${p.d} y perdiste ${p.l}.`,
+    "pc.record.all": (p) => `En ${p.n} ${p.n === 1 ? "partida" : "partidas"} ganaste ${p.w}, empataste ${p.d} y perdiste ${p.l}.`,
+    "pc.record.of": (p) => ` (${p.total} en total)`,
     "pc.w.neutral": "como tus rivales", "pc.w.unresolved": "dentro del ruido", "pc.w.insufficient": "sin datos aún", "pc.w.missing": "sin calcular",
     "pc.ref": "Tus rivales", "pc.refTip": "Los jugadores contra los que has jugado estas partidas. Donde tu línea sale de la zona juegas mejor que ellos, y donde se queda dentro, peor. En agresividad, salir de la zona es atacar más que ellos.",
     "pc.key.band": "Margen de error", "pc.key.a": "Seguro", "pc.key.b": "Parece",
@@ -154,7 +154,7 @@
     "pc.tap.insuff": "Aún no hay jugadas suficientes en este eje.",
     "pc.tap.missing": "No se ha calculado en este estudio.",
     "pc.nums": "Números",
-    "pc.numsPerf": (p) => `Nota ${p.grade} · diferencia más pequeña que estas partidas pueden detectar: ${p.det} Elo · ${p.n} jugadas.`,
+    "pc.numsPerf": (p) => `Con ${p.n} jugadas, la comparación tiene una nota ${p.grade} y detecta diferencias a partir de ${p.det} Elo.`,
     "pc.numsFoot.style": "Controlado frente a tus rivales de estas mismas partidas (referencia Maia-3: jugadores de blitz de Lichess, no tú).",
     "pc.numsFoot.perf": "Frente a tus rivales de estas mismas partidas (referencia Maia-3: jugadores de blitz de Lichess, no tú).",
     "pc.train": "Entrénalo", "pc.seeLevel": "Ver comparación completa",
@@ -344,7 +344,7 @@
     const blitzCount = (D.sample && D.sample.byTimeClass && D.sample.byTimeClass.blitz) || (rec.timeClass === "blitz" ? rec.games : 0);
     const sent = F.cardSentence(c);
     const row = (k, xs, extra = "") => (xs.length ? `<div class="pc-row"><p class="k">${t(k)}</p>${xs.map((x) => `<p>${esc(x)}</p>`).join("")}${extra}</div>` : "");
-    const tyNums = ty && ty.nums.length ? `<details class="pc-nums"><summary>${t("pc.nums")}</summary><p class="num">${esc(ty.nums.join(" · "))}. ${esc(ty.foot)}</p></details>` : "";
+    const tyNums = ty && ty.nums.length ? `<details class="pc-nums"><summary>${t("pc.nums")}</summary><p class="num">${esc(ty.nums.join(". "))}. ${esc(ty.foot)}</p></details>` : "";
     const typeBlock = `<div class="pc-type">${ty ? `<h1>${esc(ty.name)}</h1><p class="tw">${esc(ty.motto)}</p><p class="pc-why">${esc(ty.why)}</p>${tyNums}` : ""}
       ${row("pc.strong", sent.strong)}${row("pc.weak", sent.weak, perfLink)}${sent.weak.length ? "" : perfLink}${row("pc.habits", sent.habits ? [sent.habits] : [])}
       ${p ? "" : `<p class="small muted" style="margin-top:12px">${t("lv.none", { reduced: D.level && D.level.mode === "reduced", min: 30, blitz: blitzCount })}</p>`}</div>`;

@@ -4,6 +4,33 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, expect, webkit } from "@playwright/test";
 
+async function checkSecondaryText(page) {
+  await expect(page.locator(".foot-end span")).toHaveText("Cerno usa la licencia AGPL-3.0.");
+  for (const theme of ["dark", "light"]) {
+    const ratios = await page.evaluate((theme) => {
+      document.documentElement.dataset.theme = theme;
+      // Let the browser convert the actual theme colours from OKLCH to sRGB.
+      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      function luminance(color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (v) => {
+          const x = v / 255;
+          return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      }
+      const bg = luminance(getComputedStyle(document.body).backgroundColor);
+      return [".foot-end span", "#cu", "#pgn"].map((selector) => {
+        const el = document.querySelector(selector);
+        const fg = luminance(getComputedStyle(el, el.hasAttribute("placeholder") ? "::placeholder" : null).color);
+        return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+      });
+    }, theme);
+    expect(Math.min(...ratios), theme).toBeGreaterThanOrEqual(6);
+  }
+}
+
 async function checkCoverArt(page, width) {
   const door = page.locator(".wb-door");
   const word = page.locator("#colophon .ascii");
@@ -108,6 +135,7 @@ for (const engine of [chromium, webkit]) {
       const paste = form.locator("[data-src=pgn]");
       const pgn = form.locator("#pgn");
       await paste.click();
+      await checkSecondaryText(page);
       await expect(form.locator(".tcs")).toBeHidden();
       expect(await form.evaluate((f) => new FormData(f).getAll("tc"))).toEqual([]);
       await submit.click();

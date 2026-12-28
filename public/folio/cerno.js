@@ -33,7 +33,7 @@
     "m.eloScale.pgn": "Ratings are the PGN’s; Maia is asked with them unconverted. ",
     "elo.scale": (p) => `The axis is in ${p.site} rating: Maia is asked ${p.off} higher. `,
     "lvl.out.note": "Not a blitz game, or no rating: Maia isn’t asked.",
-    "tc.line": (p) => Object.entries(p).map(([k, v]) => `${v} ${k}`).join(", "),
+    "tc.line": (p) => new Intl.ListFormat("en").format(Object.entries(p).map(([k, v]) => `${v} ${k === "unknown" ? "" : k + " "}${v === 1 ? "game" : "games"}${k === "unknown" ? " with no time class" : ""}`)),
     "lv.trait.more": (p) => `More ${p.what} than players at your level: ${p.obs} vs ${p.exp}.`,
     "lv.trait.less": (p) => `Fewer ${p.what} than players at your level: ${p.obs} vs ${p.exp}.`,
     "cls.phase:opening": "Opening", "cls.phase:middlegame": "Middlegame", "cls.phase:endgame": "Endgame",
@@ -104,7 +104,11 @@
     "m.eloScale.pgn": "Los Elo son los del PGN; a Maia se le pregunta con ellos sin convertir. ",
     "elo.scale": (p) => `El eje va en Elo de ${p.site}: a Maia se le pregunta con ${p.off} más. `,
     "lvl.out.note": "No es blitz o no hay Elo: no se le pregunta a Maia.",
-    "tc.line": (p) => Object.entries(p).map(([k, v]) => `${v} ${{ bullet: "bala", blitz: "blitz", rapid: "rápidas", classical: "clásicas", daily: "diarias" }[k] || k}`).join(", "),
+    "tc.line": (p) => new Intl.ListFormat("es").format(Object.entries(p).map(([k, v]) => {
+      const suffix = v === 1 ? "" : "s";
+      const tc = { ultrabullet: "ultrabala", bullet: "bala", rapid: "rápida" + suffix, classical: "clásica" + suffix, daily: "diaria" + suffix, unknown: "sin ritmo conocido" };
+      return `${v} partida${suffix} ${tc[k] || k}`;
+    })),
     "lv.trait.more": (p) => `Más ${p.what} que los jugadores de tu nivel: ${p.obs} frente a ${p.exp}.`,
     "lv.trait.less": (p) => `Menos ${p.what} que los jugadores de tu nivel: ${p.obs} frente a ${p.exp}.`,
     "cls.phase:opening": "Apertura", "cls.phase:middlegame": "Medio juego", "cls.phase:endgame": "Final",
@@ -208,7 +212,7 @@
       const f = findingOf(c.id);
       const name = f ? `<a class="link" href="${F.findingUrl(f)}">${esc(clsName(c.id))}</a>` : esc(clsName(c.id));
       const hot = c.grade === "A" || c.grade === "B";
-      return `<tr class="${hot && c.gap < 0 ? "hot" : ""}"><td>${name}</td><td class="r num">${c.insufficient ? "–" : sign(c.gap)}</td><td class="r num faint">${c.ci95 ? `${sign(c.ci95[0])} · ${sign(c.ci95[1])}` : ""}</td><td class="r">${c.grade || "–"}</td><td class="r num faint">${n(c.decisions || 0)}</td></tr>`;
+      return `<tr class="${hot && c.gap < 0 ? "hot" : ""}"><td>${name}</td><td class="r num">${c.insufficient ? "–" : sign(c.gap)}</td><td class="r num faint">${c.ci95 ? `${sign(c.ci95[0])} ${es() ? "a" : "to"} ${sign(c.ci95[1])}` : ""}</td><td class="r">${c.grade || "–"}</td><td class="r num faint">${n(c.decisions || 0)}</td></tr>`;
     };
     const table = (list) => `<table class="bk"><thead><tr><th>${t("lv.col.class")}</th><th class="r">${t("lv.col.gap")}</th><th class="r">${t("lv.col.ci")}</th><th class="r">${t("lv.col.grade")}</th><th class="r">${t("lv.col.n")}</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table>`;
     if (!P) {
@@ -249,9 +253,9 @@
   // Stockfish has read it, the counters and the feed move as games complete, and the galley
   // board shows the latest costly mistake. Everything comes from CernoApp.live (src/folio/host.ts).
   Object.assign(I.en, {
-    "lvx.sf": (p) => `Stockfish 19 · ${p.w} workers`, "lvx.maiaCpu": "Maia-3 · processor",
+    "lvx.sf": (p) => `Stockfish 19 with ${p.w} ${p.w === 1 ? "worker" : "workers"}`, "lvx.maiaCpu": "Maia-3 on CPU",
     "lvx.grid": (p) => `Your ${p.n} games, one square each`,
-    "lvx.eta": "· ~{t} left", "lvx.maiaOff": "Maia-3 · not available",
+    "lvx.eta": "elapsed, about {t} left", "lvx.maiaOff": "Maia-3 unavailable",
     "lvx.t.maia": "Asking <em>Maia</em> what players at your rating play.",
     "lvx.t.p2": "Checking the <em>costly moves</em>.",
     "lvx.gwaitPass1": "fast pass first; mistakes appear next",
@@ -260,9 +264,9 @@
     "lvx.done": (p) => (p.n ? `Sifted. <em>${["One", "Two", "Three", "Four", "Five"][p.n - 1] || p.n}</em> ${p.n === 1 ? "thing" : "things"} to train.` : "Sifted."),
   });
   Object.assign(I.es, {
-    "lvx.sf": (p) => `Stockfish 19 · ${p.w} procesos`, "lvx.maiaCpu": "Maia-3 · procesador",
+    "lvx.sf": (p) => `Stockfish 19 con ${p.w} ${p.w === 1 ? "proceso" : "procesos"}`, "lvx.maiaCpu": "Maia-3 en CPU",
     "lvx.grid": (p) => `Tus ${p.n} partidas, un cuadro cada una`,
-    "lvx.eta": "· quedan ~{t}", "lvx.maiaOff": "Maia-3 · no disponible",
+    "lvx.eta": "de análisis. Quedan unos {t}.", "lvx.maiaOff": "Maia-3 no disponible",
     "lvx.t.maia": "Preguntando a <em>Maia</em> qué juegan los de tu Elo.",
     "lvx.t.p2": "Revisando a fondo las <em>jugadas caras</em>.",
     "lvx.gwaitPass1": "primera pasada; los errores salen después",
@@ -365,10 +369,10 @@
         const showGalley = (p, no) => {
           b.setOrientation(p.orientation); b.setFen(p.fen); b.highlight({});
           b.pencil(F.pencilFor(p), { draw: !rm });
-          gcap.innerHTML = `<b class="num">${no}</b> · ${F.capLine(p)}`;
+          gcap.innerHTML = `<b class="num">${no}.</b> ${F.capLine(p)}`;
           F.swapIn(gcap);
         };
-        if (mem.galley) { const g = mem.galley; b.setOrientation(g.p.orientation); b.setFen(g.p.fen); b.pencil(F.pencilFor(g.p), { draw: false }); gcap.innerHTML = `<b class="num">${g.no}</b> · ${F.capLine(g.p)}`; }
+        if (mem.galley) { const g = mem.galley; b.setOrientation(g.p.orientation); b.setFen(g.p.fen); b.pencil(F.pencilFor(g.p), { draw: false }); gcap.innerHTML = `<b class="num">${g.no}.</b> ${F.capLine(g.p)}`; }
         const mv = (m) => F.mvn(m.ply, m.played.san, { cls: "bad", glyph: M.glyph(m.judgement) });
         const counts = { fork: 0, hang: 0 };
         const noteHtml = (nt) => {

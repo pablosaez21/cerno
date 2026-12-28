@@ -381,7 +381,12 @@
   };
   F.captionFor = (p) => {
     const g = p.game;
-    const src = g ? `${F.esc(M.opponent(g).name)} · ${F.dateShort(g.endTime)} · ${F.t("g.game", { n: g.no })} · <span class="num">−${F.n(p.loss, 1)}</span>` : "";
+    if (!g) return { text: F.capLine(p), src: "" };
+    const opponent = F.esc(M.opponent(g).name), date = F.dateShort(g.endTime);
+    const loss = `<span class="num">${F.n(p.loss, 1)}</span>`;
+    const src = F.state.lang === "es"
+      ? `En la partida ${g.no} contra ${opponent}${date ? ` (${date})` : ""}, esta jugada te costó ${loss} puntos de probabilidad de victoria.`
+      : `In game ${g.no} against ${opponent}${date ? ` (${date})` : ""}, this move cost you ${loss} points of win probability.`;
     return { text: F.capLine(p), src };
   };
   /* opts: {p, mode, size:'small'|'', caption:true|string, tools:true, tap:fn, label, draw:true, interactive} */
@@ -535,11 +540,11 @@
       ? `<g class="mf-me">
         <line x1="${x(me)}" x2="${x(me)}" y1="${T - 2}" y2="${y(0)}" style="stroke:var(--red);stroke-width:1.3;opacity:.75"/>
         <circle cx="${x(me)}" cy="${y(M.curveAt(p.curve, me).pGood)}" r="5" style="fill:var(--red);stroke:var(--paper);stroke-width:2"/>
-        <text x="${x(me) + (meLeft ? -8 : 8)}" y="${T + 8}" text-anchor="${meLeft ? "end" : "start"}" class="mf-lbl" style="fill:var(--red)">${F.t("fig.maia.you")} · ${me}</text>
+        <text x="${x(me) + (meLeft ? -8 : 8)}" y="${T + 8}" text-anchor="${meLeft ? "end" : "start"}" class="mf-lbl" style="fill:var(--red)">${F.t("fig.maia.you")} (${me})</text>
       </g>`
       : meOut
         ? `<g class="mf-me">
-        <text x="${me < lo ? L + 6 : W - R - 6}" y="${T + 8}" text-anchor="${me < lo ? "start" : "end"}" class="mf-lbl" style="fill:var(--red)">${me < lo ? "← " : ""}${F.t("fig.maia.you")} · ${me}${me > hi ? " →" : ""}</text>
+        <text x="${me < lo ? L + 6 : W - R - 6}" y="${T + 8}" text-anchor="${me < lo ? "start" : "end"}" class="mf-lbl" style="fill:var(--red)">${me < lo ? "← " : ""}${F.t("fig.maia.you")} (${me})${me > hi ? " →" : ""}</text>
       </g>`
         : "";
     const svg = `<svg viewBox="0 0 ${W} ${H}" class="scrub mfig" data-mf="${id}" role="img" aria-label="${F.esc(F.t("fig.maia.title"))}">
@@ -556,7 +561,7 @@
       ${meMark}
       <text class="mf-lbl mf-l1" x="${W - R}" y="${gy}" text-anchor="end" style="fill:var(--ink)">${F.t("fig.maia.find")}</text>
       <text class="mf-lbl mf-l2" x="${W - R}" y="${py}" text-anchor="end" style="fill:var(--red)">${F.esc(F.t("fig.maia.played", { san: p.played.san }))}</text>
-      <g class="cur" style="display:none"><line y1="${T}" y2="${y(0)}" style="stroke:var(--ink-3);stroke-width:1"/><circle r="4" style="fill:var(--ink);stroke:var(--paper);stroke-width:1.5"/></g>
+      <g class="cur" style="display:none"><line y1="${T}" y2="${y(0)}" style="stroke:var(--ink-detail);stroke-width:1"/><circle r="4" style="fill:var(--ink);stroke:var(--paper);stroke-width:1.5"/></g>
       <rect x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent"/>
     </svg>`;
     F.after(() => {
@@ -569,6 +574,7 @@
         io.observe(el);
       }
       const ro = el.closest("figure").querySelector(".readout"), cur = el.querySelector(".cur");
+      const lists = new Intl.ListFormat(F.state.lang);
       const show = (elo, user, rest) => {
         const clamped = Math.max(lo, Math.min(hi, elo));
         const c = M.curveAt(p.curve, clamped);
@@ -580,8 +586,8 @@
           const fig = document.getElementById("fig-" + dia), ln = fig && fig.querySelector("[data-line]");
           if (ln) ln.innerHTML = `<span class="faint">${F.t("fig.maia.onBoard", { elo: c.topElo })}</span>`;
         }
-        const tops = (c.top || []).slice(0, 3).map(([u, pr]) => `${F.san(F.uciSan(p.fen, u), { cls: u === p.played.uci ? "bad" : "" })} ${F.pct(pr)}`).join(" · ");
-        ro.innerHTML = `<b>${F.t("fig.maia.at", { elo: Math.round(c.elo) })}</b>: ${F.pct(c.pGood)} ${F.t("fig.maia.find")} · ${F.pct(c.pPlayed, c.pPlayed < 0.01 ? 1 : 0)} ${F.esc(F.t("fig.maia.played", { san: "" }))}${F.san(p.played.san, { cls: "bad" })}<br><span class="faint">${F.t("fig.maia.top")}: ${tops}</span>`;
+        const tops = lists.format((c.top || []).slice(0, 3).map(([u, pr]) => `${F.san(F.uciSan(p.fen, u), { cls: u === p.played.uci ? "bad" : "" })} (${F.pct(pr)})`));
+        ro.innerHTML = `<b>${F.t("fig.maia.at", { elo: Math.round(c.elo) })}</b>, ${F.state.lang === "es" ? "el " : ""}${F.pct(c.pGood)} ${F.t("fig.maia.find")} ${F.state.lang === "es" ? "y el" : "and"} ${F.pct(c.pPlayed, c.pPlayed < 0.01 ? 1 : 0)} ${F.esc(F.t("fig.maia.played", { san: "" }))}${F.san(p.played.san, { cls: "bad" })}.${tops ? `<br><span class="faint">${F.t("fig.maia.top")} ${tops}.</span>` : ""}`;
         cur.style.display = rest ? "none" : ""; cur.querySelector("line").setAttribute("x1", x(clamped)); cur.querySelector("line").setAttribute("x2", x(clamped));
         cur.querySelector("circle").setAttribute("cx", x(clamped)); cur.querySelector("circle").setAttribute("cy", y(c.pGood));
       };
