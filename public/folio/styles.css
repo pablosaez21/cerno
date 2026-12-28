@@ -1656,10 +1656,10 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
 .rb-acct + .rb-foot { margin-top: 0; padding-top: 6px; border-top: 0; }
 .rb-acct-link { font: 500 13px var(--sans); color: var(--ink-2); text-decoration: none; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; }
 .rb-acct-link:hover { color: var(--ink); }
-.acct-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+.acct-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-detail); }
 .acct-dot.on { background: #2a7b4f; }
 .acct-dot.err { background: var(--red); }
-.acct-dot.off { background: var(--ink-3); opacity: .6; }
+.acct-dot.off { background: var(--ink-detail); opacity: .6; }
 .acct-card { margin-top: 10px; padding: 16px 18px; border: 1px solid var(--rule); background: var(--paper-2, var(--paper)); }
 .acct-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
 .acct-st { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; }

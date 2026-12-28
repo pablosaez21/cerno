@@ -31,7 +31,7 @@
     "acct.history": "Saved study history",
     "acct.historyEmpty": "No synced studies yet. Run an analysis while signed in to save it here.",
     "acct.active": "Active",
-    "acct.games": (p) => `${p.n} games`,
+    "acct.games": (p) => `${p.n} ${p.n === 1 ? "game" : "games"}`,
     "acct.signOut": "Sign out",
     "acct.signOutClear": "Sign out & clear this device",
     "acct.delete": "Delete account & cloud data",
@@ -75,7 +75,7 @@
     "acct.history": "Historial de estudios guardados",
     "acct.historyEmpty": "Aún no hay estudios sincronizados. Lanza un análisis con sesión iniciada para guardarlo aquí.",
     "acct.active": "Activo",
-    "acct.games": (p) => `${p.n} partidas`,
+    "acct.games": (p) => `${p.n} ${p.n === 1 ? "partida" : "partidas"}`,
     "acct.signOut": "Cerrar sesión",
     "acct.signOutClear": "Cerrar sesión y limpiar este dispositivo",
     "acct.delete": "Borrar cuenta y datos en la nube",
@@ -109,7 +109,7 @@
   function statusLabel(st) {
     if (st.status === "synced" && st.lastSyncedAt) {
       const hm = new Intl.DateTimeFormat(F.state.lang === "es" ? "es-ES" : "en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(st.lastSyncedAt));
-      return `${t("acct.status.synced")} · ${hm}`;
+      return `${t("acct.status.synced")} ${F.state.lang === "es" ? "a las" : "at"} ${hm}`;
     }
     return t("acct.status." + st.status) || st.status;
   }
@@ -125,11 +125,10 @@
         const rating = sum.card && sum.card.rating && typeof sum.card.rating.value === "number" ? sum.card.rating.value : null;
         const src = s.source === "chesscom" ? "Chess.com" : s.source === "lichess" ? "Lichess" : "PGN";
         const active = s.blob_slot === 0 ? `<span class="acct-badge">${esc(t("acct.active"))}</span>` : "";
-        const meta = [
-          src,
-          games != null ? t("acct.games", { n: games }) : "",
-          rating != null ? `Elo ${rating}` : "",
-        ].filter(Boolean).join(" · ");
+        const count = games == null ? "" : t("acct.games", { n: games });
+        const meta = F.state.lang === "es"
+          ? `El estudio incluye ${count || "partidas"} de ${src}${rating == null ? "" : ` con un Elo de ${rating}`}.`
+          : `The study covers ${count || "games"} from ${src}${rating == null ? "" : ` at a rating of ${rating}`}.`;
         return `<li><div><b>${esc(s.player)}</b> ${active}<div class="small muted">${esc(meta)}</div></div><span class="small muted num">${esc(F.date(Date.parse(s.built_at)))}</span></li>`;
       })
       .join("")}</ul>`;
@@ -222,7 +221,7 @@
     if (!c || !c.state.enabled) return "";
     const hideLabel = opts && opts.hideLabel;
     return `<div class="set-group acct-wrap" data-acct-root${hideLabel ? ' style="margin-top:18px"' : ""}>
-      ${hideLabel ? "" : `<div class="lab">${esc(t("acct.title"))} <span class="small muted">· ${esc(t("acct.optional"))}</span></div>`}
+      ${hideLabel ? "" : `<div class="lab">${esc(t("acct.title"))} <span class="small muted">(${esc(t("acct.optional"))})</span></div>`}
       <div data-acct-body>${innerHtml()}</div>
     </div>`;
   };
