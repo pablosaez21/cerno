@@ -82,7 +82,7 @@
         <button type="button" class="btn holdbtn" data-reveal><span class="fill"></span>${t("ex.reveal")}</button>
         <a class="btn ${st ? "primary" : "ghost"}" data-next href="${o.base}${o.i + 2}">${o.single ? t("nav.back") : t("ex.next")}</a>
       </div>
-      ${o.single ? "" : `<div class="dots grid" style="--cols:${Math.ceil(Math.sqrt(list.length))}" aria-label="${t("ex.set")}">${list.map((x, j) => `<a href="${o.base}${j + 1}" class="${status(x) || ""} ${j === o.i ? "cur" : ""}" aria-label="${x.no}${status(x) ? " · " + t("ex.status." + status(x)) : ""}">${j + 1}</a>`).join("")}</div>`}
+      ${o.single ? "" : `<div class="dots grid" style="--cols:${Math.ceil(Math.sqrt(list.length))}" aria-label="${t("ex.set")}">${list.map((x, j) => `<a href="${o.base}${j + 1}" class="${status(x) || ""} ${j === o.i ? "cur" : ""}" aria-label="${x.no}${status(x) ? ", " + t("ex.status." + status(x)) : ""}">${j + 1}</a>`).join("")}</div>`}
       <section class="back-sol" aria-label="${t("solution")}">
         <p class="kicker">${t("solution")}</p>
         <div class="sol" aria-hidden="true">${F.solution.blank}</div>
@@ -152,7 +152,7 @@
               b._input.disabled = true;
               b.pencil({ seed: uci + tries, rings: [to], glyph: { sq: to, text: "?" } }, { draw: !F.reduced() });
               msg.className = "ex-msg no";
-              msg.innerHTML = `<span class="mk">✗</span>${F.mvn(p.ply, F.uciSan(p.fen, uci), { cls: "bad", glyph: "?" })} · ${tries > 1 ? t("ex.wrong2") : t("ex.wrong")}`;
+              msg.innerHTML = `<span class="mk">✗</span>${F.mvn(p.ply, F.uciSan(p.fen, uci), { cls: "bad", glyph: "?" })} ${tries > 1 ? t("ex.wrong2") : t("ex.wrong")}`;
               F.swapIn(msg);
               await sleep(900);
               if (!document.body.contains(boardEl)) return;
@@ -176,7 +176,7 @@
           done = true; b.input(null);
           rv.classList.remove("holding");
           showSol(); showFig();
-          msg.className = "ex-msg"; msg.innerHTML = `${t("solution")}: ${F.mvn(p.ply, p.solution.san[0], { glyph: "!" })} · <span class="faint">${t("ex.line")}</span> ${F.line(p.ply + 1, p.solution.san.slice(1, 4), 3)}${maiaLine()}`;
+          msg.className = "ex-msg"; msg.innerHTML = `${t("solution")}: ${F.mvn(p.ply, p.solution.san[0], { glyph: "!" })} <span class="faint">${t("ex.line")}</span> ${F.line(p.ply + 1, p.solution.san.slice(1, 4), 3)}${maiaLine()}`;
           F.swapIn(msg);
           root.querySelector("[data-next]").classList.replace("ghost", "primary");
           b.setFen(p.fen); b.highlight({});
