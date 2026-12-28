@@ -559,11 +559,11 @@
   });
 
   /* =============== Game viewer =============== */
-  F.gameScore = (g, errByPly, both = false) => {
+  F.gameScore = (g, errByPly) => {
     // score with inline variations for mistakes/blunders
     let score = "";
     g.plies.forEach((pl, i) => {
-      const ply = i + 1, mine = both || (ply % 2 === 1) === (g.color === "white");
+      const ply = i + 1, mine = (ply % 2 === 1) === (g.color === "white");
       const lab = ply % 2 === 1 ? `<span class="mn">${M.moveNo(ply)}.</span>` : i === 0 ? `<span class="mn">1…</span>` : "";
       const e = mine ? errByPly[ply] : null;
       const gl = pl.j ? M.glyph(pl.j) : "";
@@ -618,20 +618,20 @@
     };
   });
 
-  F.gameControls = (label) => `<div class="ctrl" role="toolbar" aria-label="${label}">
-            <button type="button" data-nav="first" aria-label="${t("g.first")}">⇤</button><button type="button" data-nav="prev" aria-label="${t("g.prev")}">←</button><button type="button" data-nav="next" aria-label="${t("g.next")}">→</button><button type="button" data-nav="err" aria-label="${t("g.nextErr")}" style="color:var(--red)">??</button><button type="button" data-nav="flip" aria-label="${t("g.flip")}">⇅</button>
+  F.gameControls = (label, last = false) => `<div class="ctrl" role="toolbar" aria-label="${label}">
+            <button type="button" data-nav="first" aria-label="${t("g.first")}">⇤</button><button type="button" data-nav="prev" aria-label="${t("g.prev")}">←</button><button type="button" data-nav="next" aria-label="${t("g.next")}">→</button>${last ? `<button type="button" data-nav="last" aria-label="${t("g.last")}">⇥</button>` : ""}<button type="button" data-nav="err" aria-label="${t("g.nextErr")}" style="color:var(--red)">??</button><button type="button" data-nav="flip" aria-label="${t("g.flip")}">⇅</button>
           </div>`;
-  // The appendix keeps its own URL per ply. A standalone review updates
-  // its inspector in place and never puts a game id in the URL.
+  // The appendix keeps its own URL per ply. A standalone review updates its own
+  // panels through `inspect(ply, moveButton, scrubbing)` and never puts a game id in the URL.
   F.wireGame = (root, g, errs, start, inspect) => {
     const errByPly = Object.fromEntries(errs.map((e) => [e.ply, e]));
     const b = F.boards[0];
     let ply = start;
     const curEl = root.querySelector("[data-cur]");
-    const cursor = root.querySelector("[data-wc-cur]");
+    const cursors = root.querySelectorAll("[data-wc-cur]");
     const W = 600, L = 8, R = 8;
     const xOf = (pl) => L + (g.plies.length ? pl / g.plies.length : 0) * (W - L - R);
-    const setPly = (pl, anim) => {
+    const setPly = (pl, anim, scrubbing = false) => {
       pl = Math.max(0, Math.min(g.plies.length, pl));
       b.stopLine();
       const prev = ply; ply = pl;
@@ -650,17 +650,17 @@
       const curBtn = root.querySelector(`.mv[data-ply="${pl}"]`);
       if (!inspect && curBtn && innerWidth >= 1000) { const r = curBtn.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight - 20) curBtn.scrollIntoView({ block: "center" }); }
       const pl0 = g.plies[pl - 1];
-      curEl.innerHTML = pl ? `${F.mvn(pl, pl0.san, { cls: pl0.j ? "bad" : "", glyph: pl0.j ? M.glyph(pl0.j) : "" })}${pl0.clk != null ? ` <span class="faint num">· ${F.clockFmt(pl0.clk)} ${es() ? "en el reloj" : "on the clock"}${pl0.t != null ? ` · ${n(pl0.t, 1)} s` : ""}</span>` : ""}${e && e.best ? ` · <span class="faint">${t("g.var")}</span> ${F.san(e.best.san)} <span class="faint num">(−${n(e.loss, 1)})</span>` : ""}`
+      if (curEl) curEl.innerHTML = pl ? `${F.mvn(pl, pl0.san, { cls: pl0.j ? "bad" : "", glyph: pl0.j ? M.glyph(pl0.j) : "" })}${pl0.clk != null ? ` <span class="faint num">· ${F.clockFmt(pl0.clk)} ${es() ? "en el reloj" : "on the clock"}${pl0.t != null ? ` · ${n(pl0.t, 1)} s` : ""}</span>` : ""}${e && e.best ? ` · <span class="faint">${t("g.var")}</span> ${F.san(e.best.san)} <span class="faint num">(−${n(e.loss, 1)})</span>` : ""}`
         : `<span class="faint">${es() ? "Posición inicial" : "Starting position"}</span>`;
-      if (cursor) { cursor.setAttribute("x1", xOf(pl)); cursor.setAttribute("x2", xOf(pl)); }
-      if (inspect) return inspect(pl, curBtn);
+      cursors.forEach((c) => { c.setAttribute("x1", xOf(pl)); c.setAttribute("x2", xOf(pl)); });
+      if (inspect) return inspect(pl, curBtn, scrubbing);
       history.replaceState(null, "", `#/game/${encodeURIComponent(g.id)}/${pl}`);
       F._lastPath = decodeURIComponent(location.hash.slice(1));
     };
     root.querySelectorAll(".mv").forEach((m) => m.addEventListener("click", () => setPly(+m.dataset.ply, +m.dataset.ply === ply + 1)));
     root.querySelectorAll("[data-nav]").forEach((btn) => btn.addEventListener("click", () => {
       const a = btn.dataset.nav;
-      if (a === "first") setPly(0); else if (a === "prev") setPly(ply - 1); else if (a === "next") setPly(ply + 1, true);
+      if (a === "first") setPly(0); else if (a === "prev") setPly(ply - 1); else if (a === "next") setPly(ply + 1, true); else if (a === "last") setPly(g.plies.length);
       else if (a === "flip") { b.flip(); root.querySelector(".dia-ranks").append(...[...root.querySelector(".dia-ranks").children].reverse()); root.querySelector(".dia-files").append(...[...root.querySelector(".dia-files").children].reverse()); setPly(ply); }
       else if (a === "err") { const nx = errs.find((e) => e.ply > ply && e.judgement !== "inaccuracy") || errs.find((e) => e.judgement !== "inaccuracy"); if (nx) setPly(nx.ply); }
     }));
@@ -676,47 +676,51 @@
     };
     document.addEventListener("keydown", key);
     F.onLeave(() => document.removeEventListener("keydown", key));
-    const svg = root.querySelector("[data-wc]");
-    if (svg) {
-      let down = false;
-      const fromEv = (e) => { const r = svg.getBoundingClientRect(); return Math.round((((e.clientX - r.left) / r.width) * W - L) / (W - L - R) * g.plies.length); };
-      svg.addEventListener("pointerdown", (e) => { down = true; svg.setPointerCapture(e.pointerId); setPly(fromEv(e)); });
-      svg.addEventListener("pointermove", (e) => { if (down) setPly(fromEv(e)); });
-      svg.addEventListener("pointerup", () => (down = false));
-      svg.querySelectorAll("[data-jump]").forEach((m) => m.addEventListener("click", () => setPly(+m.dataset.jump)));
-    }
+    root.querySelectorAll("[data-wc]").forEach((svg) => {
+      let down = false, dragged = false, x0 = 0;
+      const fromEv = (e) => { const r = svg.getBoundingClientRect(), v = svg.viewBox.baseVal; return Math.round((v.x + ((e.clientX - r.left) / r.width) * v.width - L) / (W - L - R) * g.plies.length); };
+      // A press on a mark goes to its move; it takes a real drag to leave it.
+      svg.addEventListener("pointerdown", (e) => { const m = e.target.closest("[data-jump]"); down = true; dragged = false; x0 = e.clientX; svg.setPointerCapture(e.pointerId); setPly(m ? +m.dataset.jump : fromEv(e), false, true); });
+      svg.addEventListener("pointermove", (e) => { dragged ||= Math.abs(e.clientX - x0) > 2; if (down && dragged) setPly(fromEv(e), false, true); });
+      svg.addEventListener("pointerup", () => { down = false; if (inspect) inspect(ply, root.querySelector(`.mv[data-ply="${ply}"]`)); });
+      svg.addEventListener("pointercancel", () => (down = false));
+    });
     setPly(start);
     return setPly;
   };
-  F.winCurve = (g, errs, both = false) => {
+  // kind: none, the appendix figure with the player's clock · "overview", the bare plot · "mini", a slim strip.
+  F.winCurve = (g, errs, kind = "") => {
     const N = g.plies.length;
     if (!N || !g.winCurve || g.winCurve.length < 2) return "";
-    const W = 600, H = 170, L = 8, R = 8, T = 10, B = 18;
+    const mini = kind === "mini";
+    const W = 600, H = mini ? 58 : kind ? 216 : 170, L = 8, R = 8, T = kind ? 2 : 10, B = kind ? 2 : 18;
     const x = (pl) => L + (pl / N) * (W - L - R), y = (v) => T + (1 - v / 100) * (H - T - B);
     const pts = g.winCurve.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
     const area = `M${x(0)},${y(0)} L${pts.join(" L")} L${x(g.winCurve.length - 1)},${y(0)} Z`;
     const marks = errs.filter((e) => e.judgement !== "inaccuracy").map((e) => {
       const vx = x(e.ply).toFixed(1), vy = y(g.winCurve[Math.min(e.ply, g.winCurve.length - 1)]).toFixed(1);
-      return `<g data-jump="${e.ply}" style="cursor:pointer"><line x1="${vx}" x2="${vx}" y1="${T}" y2="${H - B}" style="stroke:var(--red);stroke-width:1;opacity:.5"/><circle cx="${vx}" cy="${vy}" r="4" style="fill:var(--red)"/>${e.judgement === "blunder" ? `<text x="${vx}" y="${H - 4}" text-anchor="middle" style="fill:var(--red);font-size:11px;font-weight:600">??</text>` : ""}</g>`;
+      return `<g data-jump="${e.ply}" style="cursor:pointer"><line x1="${vx}" x2="${vx}" y1="${T}" y2="${H - B}" style="stroke:var(--red);stroke-width:${mini ? 2 : 1};opacity:${mini ? 0.8 : 0.5}"/>${mini ? "" : `<circle cx="${vx}" cy="${vy}" r="${!kind ? 4 : e.judgement === "blunder" ? 6 : 4}" style="fill:var(--red)"/>`}${!kind && e.judgement === "blunder" ? `<text x="${vx}" y="${H - 4}" text-anchor="middle" style="fill:var(--red);font-size:11px;font-weight:600">??</text>` : ""}</g>`;
     }).join("");
+    const plot = `<svg viewBox="${kind ? `${L} 0 ${W - L - R}` : `0 0 ${W}`} ${H}" data-wc data-draw class="scrub" role="img" aria-label="${esc(t("g.curve"))}">
+        <defs><pattern id="wch${kind}" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" style="stroke:var(--ink);stroke-width:.8;opacity:.45"/></pattern></defs>
+        <rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="url(#wch${kind})"/>
+        <rect class="wipe-r" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" style="fill:var(--paper)"/>
+        <path class="wipe" d="${area}" style="fill:var(--paper)"/>
+        <path class="wipe" d="M${pts.join(" L")}" style="fill:none;stroke:var(--ink);stroke-width:${kind ? 2 : 1.6}"/>
+        <line x1="${L}" x2="${W - R}" y1="${y(50)}" y2="${y(50)}" style="stroke:var(--ink-3);stroke-dasharray:3 4"/>
+        <rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" style="fill:none;stroke:var(--ink);stroke-width:${kind ? 1.4 : 1}"/>
+        <g class="late">${marks}</g>
+        <line data-wc-cur x1="${L}" x2="${L}" y1="${T}" y2="${H - B}" style="stroke:var(--ink);stroke-width:${kind ? 3 : 1.5}"/>
+      </svg>`;
+    if (kind) return `<figure class="fig">${plot}</figure>`;
     // time spent per player move
     const mine = g.plies.map((p, i) => ({ p, ply: i + 1 })).filter(({ ply }) => (ply % 2 === 1) === (g.color === "white"));
     const tmax = Math.max(10, ...mine.map((m) => m.p.t || 0));
     const bars = mine.map(({ p, ply }) => `<rect x="${(x(ply) - 1.5).toFixed(1)}" y="${(44 - ((p.t || 0) / tmax) * 40).toFixed(1)}" width="3" height="${(((p.t || 0) / tmax) * 40).toFixed(1)}" style="fill:${p.j === "b" || p.j === "m" ? "var(--red)" : "var(--ink)"};opacity:${p.j ? 1 : 0.55}"/>`).join("");
-    return `<figure class="fig" style="margin-top:22px"><div class="ft"><span class="fno">${t("figure")} ${both ? "1" : "A." + g.no}</span>${t("g.curve")}</div>
-      <svg viewBox="0 0 ${W} ${H}" data-wc data-draw class="scrub" role="img" aria-label="${esc(t("g.curve"))}">
-        <defs><pattern id="wch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" style="stroke:var(--ink);stroke-width:.8;opacity:.45"/></pattern></defs>
-        <rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="url(#wch)"/>
-        <rect class="wipe-r" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" style="fill:var(--paper)"/>
-        <path class="wipe" d="${area}" style="fill:var(--paper)"/>
-        <path class="wipe" d="M${pts.join(" L")}" style="fill:none;stroke:var(--ink);stroke-width:1.6"/>
-        <line x1="${L}" x2="${W - R}" y1="${y(50)}" y2="${y(50)}" style="stroke:var(--ink-3);stroke-dasharray:3 4"/>
-        <rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" style="fill:none;stroke:var(--ink);stroke-width:1"/>
-        <g class="late">${marks}</g>
-        <line data-wc-cur x1="${L}" x2="${L}" y1="${T}" y2="${H - B}" style="stroke:var(--ink);stroke-width:1.5"/>
-      </svg>
-      ${both ? "" : `<svg viewBox="0 0 ${W} 48" style="margin-top:6px" aria-hidden="true" data-draw><g class="wipe">${bars}</g><line x1="${L}" x2="${W - R}" y1="44.5" y2="44.5" style="stroke:var(--rule)"/></svg>
-      `}<figcaption>${t(both ? "sg.curveCap" : "g.curveCap")}</figcaption></figure>`;
+    return `<figure class="fig" style="margin-top:22px"><div class="ft"><span class="fno">${t("figure")} A.${g.no}</span>${t("g.curve")}</div>
+      ${plot}
+      <svg viewBox="0 0 ${W} 48" style="margin-top:6px" aria-hidden="true" data-draw><g class="wipe">${bars}</g><line x1="${L}" x2="${W - R}" y1="44.5" y2="44.5" style="stroke:var(--rule)"/></svg>
+      <figcaption>${t("g.curveCap")}</figcaption></figure>`;
   };
 
   /* =============== Appendix B: method =============== */

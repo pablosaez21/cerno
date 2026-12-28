@@ -32,7 +32,11 @@
       <span class="sg-tc num">${time(g.timeControl, g.timeClass)}</span>
       <span class="sg-op">${opening(o)}</span>
       <span class="sg-date num">${F.dateShort(g.endTime)}</span>`;
-  const details = (g) => [opening(g.opening), time(g.tc, g.timeClass), F.date(g.endTime)].filter(Boolean);
+  const details = (g) => {
+    const facts = [opening(g.opening), time(g.tc, g.timeClass), F.date(g.endTime)].filter((f) => f && f !== "–");
+    if (/^https?:\/\//i.test(g.url || "")) facts.push(`<a class="link" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">${t("g.onSite")} ↗</a>`);
+    return `<p class="sg-facts num">${facts.map((f) => `<span>${f}</span>`).join("")}</p>`;
+  };
   const position = (g, e) => M.posFromError(e, g, g.ladder?.positions[g.id + "#" + e.ply]);
   const frame = (html, after) => ({
     noDock: true, noRibbon: true, noHead: true, standalone: true, noFooter: true, doors: F.doors("single"), title: sg("title"),
@@ -42,7 +46,9 @@
   });
 
   // Preserve form contents during language changes and after a failed request.
-  let game = window.CERNO_SINGLE, side = game?.color, ply, form, picking = !game, saved = true, busy;
+  let game = window.CERNO_SINGLE, side = game?.color, form, picking = !game, saved = true, busy;
+  // Where the reader is: every game opens at its first position, on the overview. `facing` is the side at the bottom.
+  let ply = 0, tab = "overview", facing;
   // Keep the selected exercises across reloads without changing the game result
   // (which is relative to the original player's colour).
   const seat = F.store.get("singleSeat");
@@ -84,7 +90,9 @@
         saved = result.saved;
         side = game.color;
         if (saved) F.store.set("singleSeat", side);
-        ply = undefined;
+        ply = 0;
+        tab = "overview";
+        facing = undefined;
         picking = false;
         form.text = "";
       }
@@ -178,118 +186,230 @@
     });
   }
 
+  /* ---------- the board stage: evaluation bar, board, nameplates, controls ---------- */
+  // White's point of view everywhere: +0.3, −2.4, M2, and # once the king is mated.
+  const evaluation = (g, at) => {
+    const pl = g.plies[at - 1];
+    if (pl?.san.endsWith("#")) return "#";
+    if (pl?.score.mate != null) return "M" + Math.abs(pl.score.mate);
+    // The first point of the curve is the starting evaluation, unrounded: undo Lichess's win % formula.
+    const cp = pl ? pl.score.cp : Math.log(g.winCurve[0] / (100 - g.winCurve[0])) / 0.00368208;
+    const v = Math.abs(cp / 100);
+    return (v < 0.05 ? "" : cp > 0 ? "+" : "−") + F.n(v, v < 9.95 ? 1 : 0);
+  };
+  // The clock a side had left at this ply. Nothing when the game brings no clocks, or not that one.
+  const clockAt = (g, c, at) => {
+    if (!g.plies.some((p) => p.clk != null)) return;
+    let i = at;
+    while (i && g.plies[i - 1].color !== c) i--;
+    return i ? g.plies[i - 1].clk : g.tc?.base;
+  };
+  function plate(g, c, at) {
+    const result = outcome(g, c), clk = clockAt(g, c, at);
+    return `${seatMark(c)}<span class="sg-who">${player(g, c)}</span>${result ? tile(result) : ""}
+      ${clk == null ? "" : `<span class="sg-clock num${g.plies[at]?.color === c ? " on" : ""}">${F.clockFmt(clk)}</span>`}`;
+  }
+  function stage(g, { at, orientation, plain }) {
+    const fen = g.plies[at - 1]?.fen || g.startFen;
+    const plates = [other(orientation), orientation].map((c) => `<div class="sg-plate">${plate(g, c, at)}</div>`);
+    return `<div class="sg-stage${plain ? " plain" : ""}">${plates[0]}
+      ${plain ? "" : `<div class="sg-gauge" role="meter" aria-label="${sg("gauge")}" aria-valuemin="0" aria-valuemax="100"><i></i><b class="num"></b></div>`}
+      ${F.diagram({ p: { fen, orientation }, mode: "fen", draw: false, caption: false, number: false, aria: sg("title") })}
+      ${plates[1]}${plain ? "" : F.gameControls(sg("title"), true)}</div>`;
+  }
+  // The bar fills with White's win probability from White's side of the board; the number sits at the end of whoever is ahead.
+  function setGauge(el, g, at, orientation) {
+    const w = g.winCurve[at], text = evaluation(g, at), leader = w >= 50 ? "white" : "black";
+    el.dataset.bottom = orientation;
+    el.dataset.leader = leader;
+    el.querySelector("i").style.transform = `scaleY(${w / 100})`;
+    el.querySelector("b").textContent = text;
+    el.setAttribute("aria-valuenow", Math.round(w));
+    el.setAttribute("aria-valuetext", `${text} · ${t("white")} ${F.pctv(w)}`);
+  }
+
+  /* ---------- the card of one move ---------- */
   function population(g, p) {
     const peer = p.peer;
-    if (!peer) return `<p class="small muted sg-scope">${sg("scope", { reason: sg(p.outOfScope || "no_model") })}</p>`;
-    const label = peer.level ? `<b>${sg(peer.level)} · ${F.pct(peer.pGood)}</b>` : "";
-    const text = sg("populationAt", { elo: peer.elo, good: F.pct(peer.pGood, 1), played: F.pct(peer.pPlayed, 1), move: F.san(p.played.san) });
-    return `<section class="sg-maia">${label}<p>${text}</p>
-      <p class="small muted">${sg("avoidable", { loss: F.n(peer.avoidableLoss, 1) })}</p>
-      ${p.curve ? F.maiaFigure(p, { scale: g.eloScale, mover: p.orientation, fno: 2 }) : ""}</section>`;
+    if (!peer) return `<p class="sg-scope">${sg("scope", { reason: sg(p.outOfScope || "no_model") })}</p>`;
+    const level = peer.level ? `<b>${sg(peer.level)} · ${F.pct(peer.pGood)}.</b> ` : "";
+    const line = sg("populationAt", { elo: peer.elo, good: `<b class="num">${F.pct(peer.pGood)}</b>` });
+    return p.curve ? `<details class="sg-elo-drawer"><summary class="sg-maia">${line} <span>${sg("byRating")}</span></summary>
+        ${F.maiaFigure(p, { scale: g.eloScale, mover: p.orientation, fno: 1 })}
+        <p>${level}${sg("avoidable", { loss: F.n(peer.avoidableLoss, 1) })}</p></details>` : `<p class="sg-maia">${line}</p>`;
   }
 
   function inspector(g, at) {
     const pl = g.plies[at - 1];
-    if (!pl) return `<h2 class="h2">${sg("initial")}</h2><p>${t("white")} · ${F.pctv(g.winCurve[0], 1)}</p>`;
+    if (!pl) {
+      const first = g.plies.some((p) => p.error && p.error.judgement !== "inaccuracy");
+      return `<h2 class="h2">${sg("initial")}</h2><p class="sg-tags">${sg("initialHint")}</p>
+        ${first ? `<div class="sg-replay"><button type="button" data-first>${sg("firstError")} <b class="gl">??</b></button></div>` : ""}`;
+    }
     const e = pl.error, tags = [F.lbl("phase." + pl.phase)];
     if (pl.endgameType) tags.push(F.lbl("eg." + pl.endgameType));
     if (e) {
-      if (e.category !== "openings" && e.category !== "endgames") tags.push(F.catName(e.category));
       if (e.tactic) tags.push(sg(e.tactic.tag), ...e.tactic.motifs.map((m) => F.lbl("tag." + m)));
+      else if (e.category !== "openings" && e.category !== "endgames") tags.push(F.catName(e.category));
       tags.push(...e.clockTags.map((k) => F.lbl("tag." + k)));
-    }
-    const decisive = g.sides[pl.color].decisivePly === at;
-    const cp = pl.score.cp;
-    const evaluation = cp != null ? (cp > 0 ? "+" : "") + F.n(cp / 100, 2) : (pl.san.endsWith("#") ? "#" : "#" + pl.score.mate);
-    const heading = `<p class="kicker">${tags.join(" · ")}</p>
-      <h2 class="h2">${F.mvn(at, pl.san, { cls: e ? "bad" : "", glyph: M.glyph(pl.j) })} ${e ? F.lbl("judg." + e.judgement) : ""}
-        ${decisive ? `<em class="sg-decisive">${sg("decisive")}</em>` : ""}</h2>
-      <p class="sg-numbers num">${t(pl.color)} · ${F.pctv(pl.winBefore, 1)} → ${F.pctv(pl.winAfter, 1)}
-        <span class="muted">${t("white")} · ${evaluation}</span></p>`;
+      if (g.sides[pl.color].decisivePly === at) tags.push(`<em class="sg-decisive">${sg("decisive")}</em>`);
+    } else tags.push(`${t("white")} ${F.pctv(g.winCurve[at])}`);
+    const heading = `<div class="sg-verdict"><h2 class="h2">${F.mvn(at, pl.san, { cls: e ? "bad" : "", glyph: M.glyph(pl.j) })}
+        ${e ? `<span class="sg-judg ${e.judgement}">${F.lbl("judg." + e.judgement)}</span>` : ""}</h2>
+        <span class="sg-eval num">${evaluation(g, at)}</span></div>
+      <p class="sg-tags">${tags.join(" · ")}</p>`;
     if (!e) return heading;
     const p = position(g, e);
-    const line = (kind, label, start, moves) => moves?.length ? `<div class="sg-pv">
-      <button class="linkbtn" data-line-kind="${kind}">${sg(label)} ▷</button><span>${F.line(start, moves, 8)}</span></div>` : "";
+    const replay = (kind, label, moves) => moves?.length ? `<button type="button" data-line-kind="${kind}" aria-pressed="false">${sg(label)} <span aria-hidden="true">▷</span></button>` : "";
     return `${heading}
-      ${line("best", "best", at, e.bestLine)}
-      ${line("ref", "reply", at + 1, e.refutation)}
-      ${e.category === "strategy" ? `<p class="small muted">${sg("strategy")}</p>` : ""}
+      <p class="sg-impact">${sg("wasBest", { move: F.mvn(at, p.solution.san[0]) })} <span class="num">${t(pl.color)} ${F.pctv(pl.winBefore)} → ${F.pctv(pl.winAfter)}</span></p>
+      <p class="dia-line sg-pv" hidden></p>
+      ${e.category === "strategy" ? `<p class="sg-scope">${sg("strategy")}</p>` : ""}
+      <div class="sg-replay">${replay("best", "best", e.bestLine)}${replay("ref", "reply", e.refutation)}</div>
       ${population(g, p)}`;
   }
+  // Best line and reply play on the board, with the moves written in place of the impact line. True when it reached the end.
+  async function replay(box, btn, board, p) {
+    const line = box.querySelector(".sg-pv");
+    box.querySelectorAll("[data-line-kind]").forEach((b) => b.setAttribute("aria-pressed", b === btn));
+    box.querySelector(".sg-impact").hidden = true;
+    line.hidden = false;
+    if (!await F.playOn(board, p, btn.dataset.lineKind, line)) return false;
+    const last = board._lineToken;
+    await new Promise((r) => setTimeout(r, 900)); // time to look at the final position
+    return line.isConnected && board._lineToken === last;
+  }
 
-  function summary(g, c) {
-    const s = g.sides[c];
-    const count = (k) => {
-      const n = s.errors[k];
-      return `<span${n ? "" : ' class="none"'}><b class="num">${n}</b> ${n === 1 ? F.lbl("judg." + k) : sg(k)}</span>`;
-    };
+  /* ---------- the review: overview and moves ---------- */
+  function seatOf(g, c) {
+    const s = g.sides[c], result = outcome(g, c);
     return `<button type="button" class="sg-side" data-seat="${c}" aria-pressed="${c === side}">
-      ${marks(outcome(g, c), c)}
-      <span class="sg-name">${playerName(g, c)}</span>
+      <span class="sg-name">${seatMark(c)}<span>${playerName(g, c)}</span>${result ? tile(result) : ""}</span>
       <span class="sg-accuracy"><b class="num">${F.pctv(s.accuracy, 1)}</b> <small>${t("g.accuracy")}</small></span>
-      <span class="sg-counts">${["blunder", "mistake", "inaccuracy"].map(count).join("")}</span>
+      <span class="sg-meter" aria-hidden="true"><i style="width:${s.accuracy || 0}%"></i></span>
     </button>`;
   }
+  const tallies = (g) => `<table class="sg-tallies"><thead class="vh"><tr><th>${t("white")}</th><td></td><th>${t("black")}</th></tr></thead><tbody>${["blunder", "mistake", "inaccuracy"].map((k) => {
+    const n = (c) => `<td class="num${g.sides[c].errors[k] ? "" : " none"}">${g.sides[c].errors[k]}</td>`;
+    return `<tr class="${k}">${n("white")}<th scope="row"><span><b class="gl" aria-hidden="true">${M.glyph(k)}</b>${sg(k)}</span></th>${n("black")}</tr>`;
+  }).join("")}</tbody></table>`;
+  // One line per move number, as on a tournament scoresheet. The variations live in the card.
+  function scoresheet(g) {
+    const cell = (i) => {
+      const pl = g.plies[i];
+      if (!pl) return "<td></td>";
+      const cls = pl.j && pl.j !== "i" ? "bad" : "";
+      return `<td><button type="button" class="mv" data-ply="${i + 1}">${F.san(pl.san, { cls, glyph: M.glyph(pl.j) })}</button></td>`;
+    };
+    const rows = [];
+    for (let i = 0; i < g.plies.length; i += 2) rows.push(`<tr><th scope="row" class="num">${M.moveNo(i + 1)}.</th>${cell(i)}${cell(i + 1)}</tr>`);
+    if (g.result) rows.push(`<tr class="sg-end"><td colspan="3" class="num">${M.pgnResult(g)}</td></tr>`);
+    return `<div class="sg-sheet" aria-label="${t("g.score")}"><table>${rows.join("")}</table></div>`;
+  }
+  const practise = (g) => {
+    const n = g.sides[side].exercises.length;
+    return n ? `<a class="btn" href="#/single/train/1">${sg("practise", { n })}</a>` : `<p class="sg-scope">${sg("clean", { side: t(side) })}</p>`;
+  };
+
   function review(g) {
     const errs = g.plies.flatMap((p) => p.error ? [p.error] : []);
     const byPly = Object.fromEntries(errs.map((e) => [e.ply, e]));
-    const exercises = g.sides[side].exercises;
-    ply ??= g.sides[side].decisivePly || exercises[0] || g.sides[other(side)].decisivePly || errs[0]?.ply || 1;
-    const diagram = F.diagram({ p: { fen: g.plies[ply - 1]?.fen || g.startFen, orientation: side }, mode: "fen", draw: false, caption: false, number: false, aria: sg("title") });
-    const facts = details(g);
-    if (/^https?:\/\//i.test(g.url || "")) facts.push(`<a class="link" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">${t("g.onSite")} ↗</a>`);
-    return frame(`<div class="sg-line">
-        <h1 class="sg-players">${player(g, "white")} – ${player(g, "black")} ${g.result ? `<b class="num">${M.pgnResult(g)}</b>` : ""}</h1>
-        <button class="linkbtn" data-another>${sg("another")}</button>
-      </div>
-      <p class="sg-details small muted">${facts.join(" · ")}</p>
+    const orientation = facing || side;
+    const tabBtn = (k) => `<button type="button" role="tab" id="sg-tab-${k}" data-tab="${k}" aria-controls="sg-${k}" aria-selected="${k === tab}">${sg(k)}</button>`;
+    const panel = (k, html) => `<section id="sg-${k}" class="sg-${k}" role="tabpanel" tabindex="-1" aria-labelledby="sg-tab-${k}"${k === tab ? "" : " hidden"}>${html}</section>`;
+    return frame(`<h1 class="vh">${playerName(g, "white")} – ${playerName(g, "black")}</h1>
+      <div class="sg-bar">${details(g)}<button class="linkbtn" data-another>${sg("another")}</button></div>
       ${saved ? "" : `<p class="formerr">${sg("unsaved")}</p>`}
-      <div class="sg-summary" role="group" aria-label="${sg("seat")}">${colours.map((c) => summary(g, c)).join("")}</div>
       <div class="sg-columns sg-review">
-        <div class="sg-left">
-          <div class="sg-board">${diagram}${F.gameControls(sg("title"))}<p class="dia-line" data-cur></p></div>
-          <div class="sg-curve">${F.winCurve(g, errs, true)}</div>
+        ${stage(g, { at: ply, orientation })}
+        <div class="sg-panel">
+          <div class="sg-tabs" role="tablist" aria-label="${sg("title")}">${tabBtn("overview")}${tabBtn("moves")}</div>
+          ${panel("overview", `
+            <div class="sg-count"><div class="sg-seats" role="group" aria-label="${sg("seat")}">${colours.map((c) => seatOf(g, c)).join("")}</div>${tallies(g)}</div>
+            <div class="sg-curve"><p>${t("g.curve")}</p>${F.winCurve(g, errs, "overview")}</div>
+            <div class="sg-go"><button type="button" class="btn primary" data-start>${sg("start")}${F.icon("arrow")}</button><div data-practise>${practise(g)}</div></div>
+            <p class="sg-bridge">${sg("bridge")} <a class="link" href="#/" data-study>${sg("study")} →</a></p>`)}
+          ${panel("moves", `
+            <div class="sg-inspect"></div>
+            ${scoresheet(g)}
+            <div class="sg-mini">${F.winCurve(g, errs, "mini")}</div>
+            <div data-practise>${practise(g)}</div>`)}
         </div>
-        <div class="sg-right">
-          <div class="sg-practice">${exercises.length ? `<a class="btn primary" href="#/single/train/1">${sg("practise", { n: exercises.length })}${F.icon("arrow")}</a>` : `<p class="muted">${sg("clean", { side: t(side) })}</p>`}</div>
-          <div class="sg-score"><h2 class="h3">${t("g.score")}</h2><div class="score">${F.gameScore(g, byPly, true)}</div></div>
-          <section class="sg-inspect"></section>
-        </div>
-      </div>
-      <div class="sg-bridge"><p>${sg("bridge")}</p><a class="more" href="#/" data-study>${sg("study")} →</a></div>`, (root) => {
+      </div>`, (root) => {
       root.querySelector("[data-another]").onclick = () => { picking = true; render(); };
-      root.querySelectorAll("[data-seat]").forEach((btn) => btn.onclick = () => {
-        if (side === btn.dataset.seat) return;
-        side = btn.dataset.seat;
-        if (saved) F.store.set("singleSeat", side);
-        F.render();
-        root.querySelector(`[data-seat="${side}"]`).focus({ preventScroll: true });
-      });
       root.querySelector("[data-study]").onclick = () => {
         const name = g[side].name;
         const site = /^https?:\/\/(?:www\.)?(lichess\.org|chess\.com)\//i.exec(g.url || "")?.[1].toLowerCase();
         const src = g.source !== "pgn" ? g.source : site ? (site === "lichess.org" ? "lichess" : "chesscom") : form?.src || initialForm().src;
         F.coverState = { src, user: name && name !== "?" ? name : "", n: 100, tc: { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" };
       };
-      const box = root.querySelector(".sg-inspect"), score = root.querySelector(".score");
-      const nextError = root.querySelector('[data-nav="err"]');
-      nextError.disabled = !errs.some((e) => e.judgement !== "inaccuracy");
-      const go = F.wireGame(root, g, errs, ply, (at, btn) => {
+      const show = (k) => {
+        if (k === tab) return;
+        tab = k;
+        for (const b of root.querySelectorAll("[data-tab]")) {
+          b.setAttribute("aria-selected", b.dataset.tab === k);
+          root.querySelector("#sg-" + b.dataset.tab).hidden = b.dataset.tab !== k;
+        }
+        // On a phone the overview is longer than the screen: the board must be in view to follow the moves.
+        if (k === "moves" && innerWidth < 900) window.scrollTo(0, 0);
+        centre();
+      };
+      root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => show(b.dataset.tab));
+
+      const board = F.boards[0], box = root.querySelector(".sg-inspect"), sheet = root.querySelector(".sg-sheet");
+      const gauge = root.querySelector(".sg-gauge"), plates = root.querySelectorAll(".sg-plate");
+      const nav = (k) => root.querySelector(`[data-nav="${k}"]`);
+      nav("err").disabled = !errs.some((e) => e.judgement !== "inaccuracy");
+      let current, scrubbed = false;
+      // Keep the move played near the middle of the sheet, whole rows at the top, without scrolling the page.
+      const rows = sheet.querySelectorAll("tr");
+      const centre = () => {
+        const row = Math.max(0, (ply - 1) >> 1), fit = rows.length && sheet.clientHeight / rows[row].offsetHeight;
+        sheet.scrollTop = rows[Math.max(0, row - Math.floor((fit - 1) / 2))]?.offsetTop || 0;
+      };
+      const go = F.wireGame(root, g, errs, ply, (at, btn, scrubbing) => {
+        const moved = at !== ply;
         ply = at;
+        facing = board.orientation;
+        setGauge(gauge, g, at, facing);
+        plates.forEach((el, i) => el.innerHTML = plate(g, i ? facing : other(facing), at));
+        for (const k of ["first", "prev"]) nav(k).setAttribute("aria-disabled", !at);
+        for (const k of ["next", "last"]) nav(k).setAttribute("aria-disabled", at === g.plies.length);
+        current?.removeAttribute("aria-current");
+        btn?.setAttribute("aria-current", "true");
+        if (current && document.activeElement === current) btn?.focus({ preventScroll: true });
+        current = btn;
         box.innerHTML = inspector(g, at);
         F.flushAfter();
-        if (!btn) score.scrollTop = 0;
-        else {
-          const r = btn.getBoundingClientRect(), s = score.getBoundingClientRect();
-          if (r.top < s.top || r.bottom > s.bottom) score.scrollTop += r.top - s.top - (s.height - r.height) / 2;
-        }
+        // A drag along the overview's curve keeps the curve under the pointer until it is let go.
+        if (!scrubbing && (moved || scrubbed)) show("moves");
+        scrubbed = scrubbing;
+        centre();
       });
+      root.querySelector("[data-start]").onclick = () => {
+        show("moves");
+        go(1, true);
+        root.querySelector("#sg-moves").focus({ preventScroll: true });
+      };
+      root.querySelectorAll("[data-seat]").forEach((btn) => btn.onclick = () => {
+        side = btn.dataset.seat;
+        if (saved) F.store.set("singleSeat", side);
+        root.querySelectorAll("[data-seat]").forEach((b) => b.setAttribute("aria-pressed", b === btn));
+        root.querySelectorAll("[data-practise]").forEach((el) => el.innerHTML = practise(g));
+        if (board.orientation !== side) nav("flip").click();
+      });
+      box.addEventListener("toggle", centre, true); // closing the ladder brings the sheet back
       box.onclick = async (e) => {
+        if (e.target.closest("[data-first]")) return nav("err").click();
         const btn = e.target.closest("[data-line-kind]");
         if (!btn) return;
-        const at = ply, p = position(g, byPly[at]);
-        const ok = await F.playOn(F.boards[0], p, btn.dataset.lineKind, root.querySelector("[data-cur]"));
-        if (ok && box.isConnected && at === ply) go(at);
+        const at = ply, kind = btn.dataset.lineKind;
+        // Along the best line the evaluation is the one before the mistake; along the reply, the one after it.
+        setGauge(gauge, g, kind === "best" ? at - 1 : at, board.orientation);
+        if (!await replay(box, btn, board, position(g, byPly[at]))) return;
+        const focused = document.activeElement === btn;
+        go(at);
+        if (focused) box.querySelector(`[data-line-kind="${kind}"]`).focus({ preventScroll: true });
       };
     });
   }
@@ -300,24 +420,20 @@
       return frame(`<p class="lede">${t("er.noEx")}</p><a class="more" href="#/single">${sg("back")}</a>`);
     }
     const at = list[number - 1], p = position(g, g.plies[at - 1].error);
-    const diagram = F.diagram({ p, mode: "fen", draw: false, number: false, caption: false, aria: t("toPlay." + p.turn) });
     const next = number < list.length ? `<a class="btn ghost" data-next href="#/single/train/${number + 1}">${t("ex.next")} →</a>`
       : `<a class="btn ghost" data-next href="#/single">${sg("back")}</a>`;
-    return frame(`<div class="sg-line"><h1 class="sg-players">${sg("train")} <small class="muted num">${number} / ${list.length}</small></h1>
-        <a class="more" href="#/single">${sg("back")}</a></div>
+    return frame(`<h1 class="vh">${sg("train")}</h1>
+      <div class="sg-bar">${details(g)}<a class="linkbtn" href="#/single">${sg("back")}</a></div>
       <div class="sg-columns sg-train">
-        <div><p class="sg-prompt"><b>${t("toPlay." + p.turn)}.</b> ${sg("findBest")}</p>
-          <div class="ex-board">${diagram}</div>
+        ${stage(g, { at: at - 1, orientation: p.orientation, plain: true })}
+        <div class="sg-panel">
+          <div class="dots" aria-label="${t("ex.set")}">${list.map((_, i) => `<a class="${i + 1 === number ? "cur" : ""}" href="#/single/train/${i + 1}"${i + 1 === number ? ' aria-current="page"' : ""}>${i + 1}</a>`).join("")}</div>
+          <div class="sg-prompt"><h2 class="h2">${t("toPlay." + p.turn)}</h2><p class="sg-tags">${sg("findBest")}</p></div>
           <div class="sg-promote" hidden></div>
           <p class="ex-msg" role="status"></p>
+          <div class="sg-inspect"></div>
           <div class="btnrow"><button class="btn" data-reveal>${sg("reveal")}</button>${next}</div>
         </div>
-        <section>
-          <div class="dots" aria-label="${t("ex.set")}">${list.map((_, i) => `<a class="${i + 1 === number ? "cur" : ""}" href="#/single/train/${i + 1}">${i + 1}</a>`).join("")}</div>
-          <div class="sg-table">${colours.map((c) => `<p class="${c === side ? "me" : ""}">${marks(outcome(g, c), c)}<span>${player(g, c)}</span></p>`).join("")}</div>
-          <p class="sg-details small muted">${details(g).join(" · ")}</p>
-          <div class="sg-inspect"></div>
-        </section>
       </div>`, (root) => {
       const b = F.boards[0], msg = root.querySelector(".ex-msg"), sol = root.querySelector(".sg-inspect");
       const reveal = root.querySelector("[data-reveal]"), promote = root.querySelector(".sg-promote"), chess = F.chess(p.fen);
@@ -330,15 +446,18 @@
         b.pencil(F.pencilFor(p), { draw: !F.reduced() });
         promote.hidden = true;
         reveal.hidden = true;
+        root.querySelector(".sg-prompt").hidden = true;
         root.querySelector("[data-next]").classList.replace("ghost", "primary");
         msg.className = right ? "ex-msg ok" : "ex-msg";
         const move = F.mvn(at, p.solution.san[0], { glyph: "!" });
         msg.innerHTML = right ? t("ex.right", { move }) : `${t("solution")} · ${move}`;
-        sol.innerHTML = inspector(g, at);
-        F.flushAfter();
+        const card = () => { sol.innerHTML = inspector(g, at); F.flushAfter(); };
+        card();
         sol.onclick = async (e) => {
           const btn = e.target.closest("[data-line-kind]");
-          if (btn && await F.playOn(b, p, btn.dataset.lineKind) && sol.isConnected) F.resetDia(b, p);
+          if (!btn || !await replay(sol, btn, b, p)) return;
+          F.resetDia(b, p);
+          card();
         };
       };
       const tryMove = (uci) => {
