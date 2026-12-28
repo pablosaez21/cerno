@@ -9,9 +9,10 @@ import type { PeerInput } from "./reporting/types";
 import { emptyCounts, isError, round } from "./reporting/util";
 import type { SingleRecord } from "./sources";
 import type { Color, GameRecord, GameResult, Score } from "./types";
-import { winPercentWhite, type Judgement } from "./winprob";
+import { THRESHOLDS, winPercentWhite, type Judgement } from "./winprob";
 
-export const SINGLE_VERSION = 1;
+/** 2: no population fields where pass 1 took the judged move for a good one. Older saved reviews are read again. */
+export const SINGLE_VERSION = 2;
 
 interface SingleSide {
   accuracy?: number;
@@ -73,9 +74,14 @@ export function buildSingleGame(a: AnalyzedGame, peers?: PeerInput): SingleGame 
       const row = judged.get(m.ply);
       if (row) {
         const scope = singleScope(game, m.clockBefore);
-        if (scope || !ctx.decisionByKey.get(`${id}#${m.ply}`)?.inScope) row.peer = undefined;
+        const decision = ctx.decisionByKey.get(`${id}#${m.ply}`);
+        // Maia's "good moves" are rated with the pass-1 budget. Where that search took for good the very move pass 2
+        // judges here, the share who "find a good move" would count the mistake itself: no figures, and so no ladder.
+        const contradicted = !scope && !!decision && decision.playedLoss < THRESHOLDS.inaccuracy;
+        if (scope || contradicted || !decision?.inScope) row.peer = undefined;
         row.outOfScope = scope ?? (row.peer ? undefined : "no_model");
         pl.error = slimError(row, source);
+        if (contradicted) pl.error.outOfScope = "contradicted";
         pl.j = row.judgement[0] as FolioPly["j"];
         errors[row.judgement]++;
         if (isError(m) && m.best && pl.error.bestLine.length) exercises.push(m.ply);

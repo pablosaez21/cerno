@@ -633,7 +633,8 @@
             <button type="button" data-nav="first" aria-label="${t("g.first")}">⇤</button><button type="button" data-nav="prev" aria-label="${t("g.prev")}">←</button><button type="button" data-nav="next" aria-label="${t("g.next")}">→</button>${last ? `<button type="button" data-nav="last" aria-label="${t("g.last")}">⇥</button>` : ""}<button type="button" data-nav="err" aria-label="${t("g.nextErr")}" style="color:var(--red)">??</button><button type="button" data-nav="flip" aria-label="${t("g.flip")}">⇅</button>
           </div>`;
   // The appendix keeps its own URL per ply. A standalone review updates its own
-  // panels through `inspect(ply, moveButton, scrubbing)` and never puts a game id in the URL.
+  // panels through `inspect(ply, moveButton, scrub)` and never puts a game id in the URL. `scrub` is "drag" while a
+  // win curve is held and "cancel" when that press is undone.
   F.wireGame = (root, g, errs, start, inspect) => {
     const errByPly = Object.fromEntries(errs.map((e) => [e.ply, e]));
     const b = F.boards[0];
@@ -642,7 +643,7 @@
     const cursors = root.querySelectorAll("[data-wc-cur]");
     const W = 600, L = 8, R = 8;
     const xOf = (pl) => L + (g.plies.length ? pl / g.plies.length : 0) * (W - L - R);
-    const setPly = (pl, anim, scrubbing = false) => {
+    const setPly = (pl, anim, scrub) => {
       pl = Math.max(0, Math.min(g.plies.length, pl));
       b.stopLine();
       const prev = ply; ply = pl;
@@ -664,7 +665,7 @@
       if (curEl) curEl.innerHTML = pl ? `${F.mvn(pl, pl0.san, { cls: pl0.j ? "bad" : "", glyph: pl0.j ? M.glyph(pl0.j) : "" })}${pl0.clk != null ? ` <span class="faint num">(${F.clockFmt(pl0.clk)} ${es() ? "en el reloj" : "on the clock"}${pl0.t != null ? `, ${n(pl0.t, 1)} s ${es() ? "en la jugada" : "on this move"}` : ""})</span>` : ""}${e && e.best ? ` <span class="faint">${t("g.var")}</span> ${F.san(e.best.san)} <span class="faint num">(−${n(e.loss, 1)})</span>` : ""}`
         : `<span class="faint">${es() ? "Posición inicial" : "Starting position"}</span>`;
       cursors.forEach((c) => { c.setAttribute("x1", xOf(pl)); c.setAttribute("x2", xOf(pl)); });
-      if (inspect) return inspect(pl, curBtn, scrubbing);
+      if (inspect) return inspect(pl, curBtn, scrub);
       history.replaceState(null, "", `#/game/${encodeURIComponent(g.id)}/${pl}`);
       F._lastPath = decodeURIComponent(location.hash.slice(1));
     };
@@ -688,13 +689,42 @@
     document.addEventListener("keydown", key);
     F.onLeave(() => document.removeEventListener("keydown", key));
     root.querySelectorAll("[data-wc]").forEach((svg) => {
-      let down = false, dragged = false, x0 = 0;
+      let press = null;
       const fromEv = (e) => { const r = svg.getBoundingClientRect(), v = svg.viewBox.baseVal; return Math.round((v.x + ((e.clientX - r.left) / r.width) * v.width - L) / (W - L - R) * g.plies.length); };
-      // A press on a mark goes to its move; it takes a real drag to leave it.
-      svg.addEventListener("pointerdown", (e) => { const m = e.target.closest("[data-jump]"); down = true; dragged = false; x0 = e.clientX; svg.setPointerCapture(e.pointerId); setPly(m ? +m.dataset.jump : fromEv(e), false, true); });
-      svg.addEventListener("pointermove", (e) => { dragged ||= Math.abs(e.clientX - x0) > 2; if (down && dragged) setPly(fromEv(e), false, true); });
-      svg.addEventListener("pointerup", () => { down = false; if (inspect) inspect(ply, root.querySelector(`.mv[data-ply="${ply}"]`)); });
-      svg.addEventListener("pointercancel", () => (down = false));
+      // A press on a mark goes to its move; it takes a real drag to leave it. A finger may be about to scroll the page, so
+      // its press waits until it has moved sideways, or is lifted where it landed.
+      svg.addEventListener("pointerdown", (e) => {
+        const m = e.target.closest("[data-jump]");
+        press = { x: e.clientX, y: e.clientY, from: ply, to: m ? +m.dataset.jump : fromEv(e), waiting: e.pointerType === "touch", dragged: false };
+        if (press.waiting) return;
+        svg.setPointerCapture(e.pointerId);
+        setPly(press.to, false, "drag");
+      });
+      svg.addEventListener("pointermove", (e) => {
+        if (!press) return;
+        const dx = Math.abs(e.clientX - press.x), dy = Math.abs(e.clientY - press.y);
+        if (press.waiting) {
+          press.dragged ||= Math.max(dx, dy) > 8;
+          if (dx <= 8 || dx <= dy) return;
+          press.waiting = false;
+          svg.setPointerCapture(e.pointerId);
+        }
+        press.dragged ||= dx > 2;
+        if (press.dragged) setPly(fromEv(e), false, "drag");
+      });
+      svg.addEventListener("pointerup", () => {
+        const p = press;
+        press = null;
+        if (!p || (p.waiting && p.dragged)) return;
+        if (p.waiting) setPly(p.to, false, "drag");
+        if (inspect) inspect(ply, root.querySelector(`.mv[data-ply="${ply}"]`));
+      });
+      // The browser took the finger to scroll: the game goes back to where the press found it.
+      svg.addEventListener("pointercancel", () => {
+        const p = press;
+        press = null;
+        if (p && !p.waiting) setPly(p.from, false, "cancel");
+      });
     });
     setPly(start);
     return setPly;

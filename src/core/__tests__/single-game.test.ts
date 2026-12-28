@@ -3,6 +3,8 @@ import { analyzeGames, DEFAULT_SETTINGS, evalKey, gameKey, reviewSettings, type 
 import { EnginePool, type UciTransport } from "../engine";
 import { eloLadder } from "../folio-data";
 import { parseGameMoves } from "../game";
+import { finishDecision } from "../peers";
+import { peerFields } from "../profile";
 import { buildSingleGame, singleLadderTargets } from "../single-game";
 import { fetchLichessGame, lichessGameId, singlePgn, type FetchFn } from "../sources";
 import type { PositionEval } from "../types";
@@ -104,6 +106,33 @@ describe("one game, both perspectives", () => {
       expect(curve[0]).toMatchObject({ elo: 600 - offset, maiaElo: 600, pGood: ply === 5 ? 0.25 : 0.75 });
       expect(curve[20].elo).toBe(2600 - offset);
     }
+  });
+
+  it("gives no population figures where the quick search took the verified mistake for a good move", () => {
+    const a = singleFixture("lichess");
+    // White's 3.Nxd5: a blunder in pass 2 (it loses about 21 points), worth `win` against 50 in the pass-1 candidates.
+    const review = (win: number, inSet = true) => {
+      const peers = singlePeers(a);
+      peers.decisions = peers.decisions.map((d) => d.ply === 5 ? finishDecision({ ...d, win: [50, win], inSet: [true, inSet] }) : d);
+      const g = buildSingleGame(a, peers);
+      return { g, error: g.plies[4].error!, decision: peers.decisions.find((d) => d.ply === 5)! };
+    };
+    const { g, error, decision } = review(46);
+    expect(decision.observed).toBe(0);
+    expect(peerFields(decision, error.loss, "maia3-5m")).toMatchObject({ pGood: 1, level: "below_level" }); // the mistake itself counted as a find
+    expect(error).toMatchObject({ judgement: "blunder", outOfScope: "contradicted" });
+    expect(error.peer).toBeUndefined();
+    expect(singleLadderTargets(g).map((t) => t.ply)).toEqual([6]); // the rest of the game keeps its figures
+    expect(g.plies[5].error!.peer).toBeDefined();
+    expect(g.sides).toEqual(buildSingleGame(a).sides); // still judged, counted and practised
+    // Not among Maia's candidates, but as good as the best of them: the yardstick is just as wrong.
+    expect(review(46, false).error).toMatchObject({ outOfScope: "contradicted" });
+    // Losing exactly 5 is an inaccuracy already for pass 1: nothing contradicts pass 2 and the figures stand.
+    expect(review(45).error).toMatchObject({ peer: { pGood: 0.8, pPlayed: 0.2 } });
+    expect(review(45).error.outOfScope).toBeUndefined();
+    // Too little time is said first.
+    a.parsed.plies[2].clockAfter = 9;
+    expect(review(46).error.outOfScope).toBe("clock");
   });
 
   it("withholds out-of-scope population fields even if decisions were supplied", () => {

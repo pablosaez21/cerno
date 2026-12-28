@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SCORESHEET, singleFixture, singlePeers } from "@/core/__tests__/fixtures/single";
 import { sampleStudy } from "@/core/__tests__/fixtures/study";
 import { buildSingleGame, type SingleGame } from "@/core/single-game";
@@ -44,6 +44,7 @@ function openPage(lang: string, game?: SingleGame, study = false, seat?: string)
   for (const f of FOLIO_SCRIPTS.filter((f) => files.includes(f))) vm.runInContext(script(f), ctx, { filename: f });
   const F = ctx.F as {
     lbl: (key: string) => string; render: () => void; chrome: (p: Page) => void;
+    labelRows: (a: number[], b: number[], top: number, bottom: number) => [number, number]; chance: (p: number) => string;
     routes: [RegExp, (...args: string[]) => Page][]; boards: unknown[]; pending: Record<string, { orientation?: string; p: { orientation: string } }>; store: { get: (name: string) => unknown };
     address?: string; coverState?: { user: string; n: number; src: string };
   };
@@ -52,7 +53,15 @@ function openPage(lang: string, game?: SingleGame, study = false, seat?: string)
   let input: BoardInput | null = null;
   const board = {
     orientation: "white", fen: "", pen: element(), flip() { this.orientation = this.orientation === "white" ? "black" : "white"; }, setFen(fen: string) { this.fen = fen; },
-    input: (cfg: BoardInput | null) => { input = cfg; }, stopLine() {}, highlight() {}, pencil() {}, playLine: async () => false,
+    input: (cfg: BoardInput | null) => { input = cfg; }, highlight() {}, pencil() {},
+    // A line stays on the board until the test ends it, or until the page stops it as the real board does.
+    _lineToken: null as symbol | null, end: null as ((whole: boolean) => void) | null,
+    playLine(fen: string, moves: string[]) {
+      const token = this._lineToken = Symbol();
+      this.fen = "line " + moves.join(" ");
+      return new Promise<boolean>((r) => { this.end = (whole) => r(whole && this._lineToken === token); });
+    },
+    stopLine() { this._lineToken = null; },
   };
   F.boards.push(board);
   const page = (route: string) => {
@@ -79,7 +88,7 @@ function openPage(lang: string, game?: SingleGame, study = false, seat?: string)
     return { $, all: (q: string) => root.querySelectorAll(q), press, text: (q: string) => $(q).textContent.replace(/\s+/g, " ").trim() };
   };
   const dict = ctx.FOLIO_I18N as Record<string, Record<string, string>>;
-  return { page, mount, board, at, F, dict, app, label: F.lbl, location, move: (uci: string) => input!.onMove(uci.slice(0, 2), uci.slice(2, 4)) };
+  return { ctx, page, mount, board, at, F, dict, app, label: F.lbl, location, move: (uci: string) => input!.onMove(uci.slice(0, 2), uci.slice(2, 4)) };
 }
 
 describe("standalone single-game pages", () => {
@@ -307,7 +316,7 @@ describe("standalone single-game pages", () => {
 
   for (const lang of ["en", "es"]) {
     it("opens on the first position with the overview, and the first step opens the moves, in " + lang, () => {
-      const { mount, board, dict } = openPage(lang, lost());
+      const { mount, board } = openPage(lang, lost());
       const { $, all, press, text } = mount("/single");
       const open = () => all("[data-tab]").filter((b) => b.attrs["aria-selected"] === "true").map((b) => b.dataset.tab);
       expect(open()).toEqual(["overview"]);
@@ -317,7 +326,10 @@ describe("standalone single-game pages", () => {
       expect(["first", "prev", "next", "last"].map((k) => $(`[data-nav="${k}"]`).attrs["aria-disabled"])).toEqual(["true", "true", "false", "false"]);
       expect(all("[data-tab]").map((b) => b.textContent)).toEqual(lang === "es" ? ["Resumen", "Jugadas"] : ["Overview", "Moves"]);
       expect(text("[data-start]")).toBe(lang === "es" ? "Empezar revisión" : "Start review");
-      expect(text("[data-practise]")).toBe(dict[lang]["sg.practise"].replace("{n}", "1"));
+      expect(text("[data-practise]")).toBe(lang === "es" ? "Practica con blancas (1)" : "Practise as White (1)");
+      expect(text(".sg-kicker")).toBe(lang === "es" ? "Practicar con" : "Practise as");
+      expect($(".sg-seats").attrs["aria-labelledby"]).toBe($(".sg-kicker").attrs.id);
+      expect(all(".sg-accuracy").map((e) => e.querySelector("small")!.textContent)).toEqual(Array(2).fill(lang === "es" ? "precisión" : "accuracy"));
       expect(text(".sg-bridge")).toContain(lang === "es" ? "últimas 100 partidas" : "last 100 games");
 
       $("[data-start]").click();
@@ -345,8 +357,8 @@ describe("standalone single-game pages", () => {
       expect(drawer.getAttribute("open")).toBeNull();
       expect(all(".mfig")).toEqual(drawer.querySelectorAll(".mfig")); // the figure is nowhere else
       const line = drawer.querySelector("summary")!.textContent;
-      expect(line).toMatch(lang === "es" ? /^Maia-3: el 80\s% de los jugadores de blitz de Lichess con un Elo equivalente a 1450 acierta aquí\. Por Elo$/
-        : /^Maia-3: 80% of Lichess blitz players at the equivalent of 1450 find a good move here\. By rating$/);
+      expect(line).toMatch(lang === "es" ? /^Maia-3: el 80\s% de los jugadores de blitz de Lichess con un Elo equivalente a 1450 acierta aquí, entre las jugadas evaluadas\. Por Elo$/
+        : /^Maia-3: 80% of Lichess blitz players at the equivalent of 1450 find a good move here, among evaluated moves\. By rating$/);
       press("ArrowLeft");
       expect(all(".sg-elo-drawer")).toHaveLength(0);
     });
@@ -447,6 +459,12 @@ describe("standalone single-game pages", () => {
     press("ArrowRight");
     expect(all(".mv.cur").map((b) => b.dataset.ply)).toEqual(["1"]);
     expect($("[data-cur]")).toBeTruthy();
+    // The study writes the better line in the score itself, after each of the player's mistakes; the one-game sheet does not.
+    const wrong = sampleStudy().errors.filter((e) => e.gameId === game.id && e.judgement !== "inaccuracy");
+    expect(wrong.length).toBeGreaterThan(0);
+    const variations = $(".score").querySelectorAll(".var");
+    expect(variations).toHaveLength(wrong.length);
+    variations.forEach((v, i) => expect(v.textContent.replace(/\s+/g, " ").trim()).toMatch(new RegExp(`^\\(${wrong[i].moveNumber}\\.+.+!.*\\)$`)));
     expect(F.address).toBe(`#/game/${encodeURIComponent(game.id)}/1`);
   });
 
@@ -462,7 +480,7 @@ describe("standalone single-game pages", () => {
     expect($("#sg-overview").hidden).toBe(false);
     expect(all(".mv.cur").map((b) => b.dataset.ply)).toEqual(["1"]);
     expect($('[data-seat="white"]').querySelector(".sg-tile")!.classList.contains("loss")).toBe(true);
-    for (const el of all("[data-practise]")) expect(el.textContent).toContain(`(${g.sides.black.exercises.length})`);
+    for (const el of all("[data-practise]")) expect(el.textContent).toBe(`Practise as Black (${g.sides.black.exercises.length})`);
   });
 
   it("shows the clock each side had, and none when the game brings none", () => {
@@ -478,13 +496,217 @@ describe("standalone single-game pages", () => {
     expect(openPage("en", bare).mount("/single").all(".sg-clock")).toHaveLength(0);
   });
 
-  it("keeps the evaluation bar's colours apart from the paper in the dark theme, and still under reduced motion", () => {
+  describe("a line replayed on the board", () => {
+    afterEach(() => { vi.useRealTimers(); });
+    const open = (lang = "en") => {
+      const g = lost(), page = openPage(lang, g, false, "white"), view = page.mount("/single");
+      for (let i = 0; i < 5; i++) view.press("ArrowRight");
+      const on = () => view.$(".sg-columns").classList.contains("is-replaying");
+      const play = (kind: string) => view.$(`[data-line-kind="${kind}"]`).click();
+      return { ...page, ...view, g, on, play };
+    };
+
+    for (const lang of ["en", "es"]) it("says so on the card and mutes the game's evaluation and clocks, in " + lang, () => {
+      const { $, all, text, on, play, board } = open(lang);
+      const gauge = text(".sg-gauge");
+      expect([on(), $(".sg-playing").hidden, $(".sg-tags").hidden]).toEqual([false, true, false]);
+      play("best");
+      expect(board.fen).toMatch(/^line d2d4/);
+      expect([on(), $(".sg-playing").hidden, $(".sg-tags").hidden, $(".sg-impact").hidden, $(".sg-pv").hidden]).toEqual([true, false, true, true, false]);
+      expect(text(".sg-playing")).toBe(lang === "es" ? "Reproduciendo la mejor línea…" : "Replaying the best line…");
+      expect(all("[data-line-kind]").map((b) => [b.attrs["aria-pressed"], b.querySelector("span")!.textContent])).toEqual([["true", "■"], ["false", "▷"]]);
+      expect(text(".sg-gauge")).toBe(gauge); // the bar keeps the game's figure, muted by the stylesheet
+      play("ref"); // the other line takes over
+      expect(text(".sg-playing")).toBe(lang === "es" ? "Reproduciendo la respuesta…" : "Replaying the reply…");
+      expect(all("[data-line-kind]").map((b) => b.attrs["aria-pressed"])).toEqual(["false", "true"]);
+      expect(script("styles.css")).toMatch(/\.is-replaying :is\(\.sg-gauge, \.sg-clock, \.sg-eval\) \{ opacity: \.\d+;/);
+    });
+
+    it("stops at once, with the game back on the board, whenever the reader moves away from it", () => {
+      const { $, on, play, board, g, press, all, F } = open();
+      const leave: [string, () => void][] = [
+        ["pressing its button again", () => play("best")],
+        ["the overview tab", () => $('[data-tab="overview"]').click()],
+        ["the moves tab", () => $('[data-tab="moves"]').click()],
+        ["the flip button", () => $('[data-nav="flip"]').click()],
+        ["the f key", () => press("f")],
+        ["the side already chosen", () => $('[data-seat="white"]').click()],
+        ["the other side", () => $('[data-seat="black"]').click()],
+      ];
+      for (const [name, go] of leave) {
+        // From the overview the card is hidden, so this is the race of a line started just before the tab changed.
+        play("best");
+        expect([on(), board._lineToken], name).toEqual([true, expect.any(Symbol)]);
+        go();
+        expect([on(), board._lineToken, board.fen], name).toEqual([false, null, g.plies[4].fen]);
+        expect(all(".mv.cur").map((b) => b.dataset.ply), name).toEqual(["5"]);
+        expect([$(".sg-playing").hidden, $(".sg-impact").hidden], name).toEqual([true, false]);
+      }
+      let rendered = 0;
+      F.render = () => { rendered++; };
+      play("ref");
+      $("[data-another]").click();
+      expect([on(), board._lineToken, board.fen, rendered]).toEqual([false, null, g.plies[4].fen, 1]);
+    });
+
+    it("goes back to the game on its own at the end, and a line that was cancelled never does", async () => {
+      vi.useFakeTimers();
+      const { $, on, play, board, g, press } = open();
+      play("best");
+      $('[data-line-kind="best"]').focus();
+      board.end!(true);
+      await vi.advanceTimersByTimeAsync(899);
+      expect([on(), board.fen.slice(0, 4)]).toEqual([true, "line"]); // time to look at the last position
+      await vi.advanceTimersByTimeAsync(1);
+      expect([on(), board.fen]).toEqual([false, g.plies[4].fen]);
+      expect(El.focused).toBe($('[data-line-kind="best"]'));
+      play("best");
+      press("ArrowRight");
+      board.end!(true);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect([on(), board.fen]).toEqual([false, g.plies[5].fen]);
+    });
+
+    it("works the same in the trainer", () => {
+      const { mount, board, g } = open();
+      const { $ } = mount("/single/train/1");
+      $("[data-reveal]").click();
+      const on = () => $(".sg-columns").classList.contains("is-replaying");
+      $('[data-line-kind="best"]').click();
+      expect([on(), $(".sg-playing").hidden]).toEqual([true, false]);
+      $('[data-line-kind="best"]').click();
+      expect([on(), $(".sg-playing").hidden, board._lineToken, board.fen]).toEqual([false, true, null, g.plies[4].error!.fen]);
+    });
+  });
+
+  it("does not take a finger that scrolls the page for a move on the win graph", () => {
+    const g = lost(), unit = 584 / g.plies.length;
+    const { $, all, press } = openPage("en", g).mount("/single");
+    const graph = $("#sg-overview").querySelector("[data-wc]")!;
+    const at = () => +(all(".mv.cur")[0]?.dataset.ply || 0), overview = () => !$("#sg-overview").hidden;
+    const touch = (type: string, x: number, y: number) => graph.emit(type, { clientX: x, clientY: y, pointerId: 1, pointerType: "touch" });
+    press("ArrowRight"); press("ArrowRight");
+    $('[data-tab="overview"]').click();
+    // Down the page: nothing moves, before or after the browser takes the finger, and nothing is left pending.
+    touch("pointerdown", unit * 6, 100);
+    expect(at()).toBe(2);
+    touch("pointermove", unit * 6 + 5, 130);
+    touch("pointercancel", unit * 6 + 5, 130);
+    expect([at(), overview()]).toEqual([2, true]);
+    $('[data-nav="flip"]').click();
+    expect([at(), overview()]).toEqual([2, true]);
+    // The same when the page had nowhere to scroll and the finger is simply lifted.
+    touch("pointerdown", unit * 6, 100); touch("pointermove", unit * 6, 140); touch("pointerup", unit * 6, 140);
+    expect([at(), overview()]).toEqual([2, true]);
+    // Sideways it is a scrub from the first clear move on; taken back by the browser, it undoes itself.
+    touch("pointerdown", unit * 3, 100);
+    touch("pointermove", unit * 3 + 8, 101);
+    expect(at()).toBe(2);
+    touch("pointermove", unit * 5, 110);
+    expect([at(), overview()]).toEqual([5, true]);
+    touch("pointercancel", unit * 5, 110);
+    expect([at(), overview()]).toEqual([2, true]);
+    $('[data-nav="flip"]').click();
+    expect([at(), overview()]).toEqual([2, true]);
+    // Let go, it goes to the move. So does a tap, on the curve or on a mark.
+    touch("pointerdown", unit * 3, 100); touch("pointermove", unit * 6, 104); touch("pointerup", unit * 6, 104);
+    expect([at(), overview()]).toEqual([6, false]);
+    $('[data-tab="overview"]').click();
+    touch("pointerdown", unit * 4, 100); touch("pointermove", unit * 4 + 3, 102); touch("pointerup", unit * 4 + 3, 102);
+    expect([at(), overview()]).toEqual([4, false]);
+    $('[data-tab="overview"]').click();
+    const mark = graph.querySelector('[data-jump="5"]')!;
+    mark.emit("pointerdown", { clientX: 0, clientY: 0, pointerId: 1, pointerType: "touch" });
+    expect(at()).toBe(4);
+    mark.emit("pointerup", { clientX: 0, clientY: 0 });
+    expect([at(), overview()]).toEqual([5, false]);
+  });
+
+  it("brings the verdict out from under the pinned board on a phone, and only there", () => {
+    const { ctx, mount } = openPage("en", lost());
+    const scrolls: { top: number; behavior: string }[] = [];
+    ctx.scrollBy = (o: { top: number; behavior: string }) => { scrolls.push(o); };
+    const { $, press } = mount("/single");
+    press("ArrowRight");
+    const rect = (top: number, bottom: number) => () => ({ left: 0, top, bottom, height: bottom - top, width: 390 });
+    $(".sg-stage").getBoundingClientRect = rect(52, 519);
+    $(".sg-inspect").getBoundingClientRect = rect(300, 500); // scrolled down to the sheet
+    press("ArrowRight");
+    expect(scrolls).toEqual([]); // beside the board on a desktop
+    ctx.innerWidth = 390;
+    $('.mv[data-ply="5"]').click();
+    expect(scrolls).toEqual([{ top: -219, behavior: "auto" }]);
+    $(".sg-inspect").getBoundingClientRect = rect(519, 760);
+    $('[data-nav="next"]').click();
+    expect(scrolls).toHaveLength(1); // already in view
+  });
+
+  for (const lang of ["en", "es"]) it("says only what was looked at: the evaluated moves, small shares and unexplained losses, in " + lang, () => {
+    const g = lost(), e = g.plies[4].error!;
+    e.category = "strategy";
+    delete e.tactic;
+    e.peer!.pGood = 0.004;
+    const { mount, dict, F } = openPage(lang, g);
+    const { press, text } = mount("/single");
+    for (let i = 0; i < 5; i++) press("ArrowRight");
+    const card = text(".sg-inspect");
+    expect(card).toContain(lang === "es" ? "Cerno no encontró una explicación táctica corta." : "Cerno found no short tactical explanation.");
+    expect(card).toMatch(lang === "es" ? /el 0,4 % de los jugadores de blitz de Lichess .* entre las jugadas evaluadas\./ : /0\.4% of Lichess blitz players .*, among evaluated moves\./);
+    expect([0, 0.004, 0.02, 0.5, 0.996, 1].map(F.chance).map((s) => s.replace(/\s/, ""))).toEqual(lang === "es" ? ["0%", "0,4%", "2%", "50%", "99,6%", "100%"] : ["0%", "0.4%", "2%", "50%", "99.6%", "100%"]);
+    expect(dict[lang]["sg.populationAt"]).not.toMatch(/\b(you|your|tú|tu|tus)\b/i);
+    // The reason a figure is withheld, in place of the figure.
+    const muted = lost();
+    delete muted.plies[4].error!.peer;
+    muted.plies[4].error!.outOfScope = "contradicted";
+    const other = openPage(lang, muted).mount("/single");
+    for (let i = 0; i < 5; i++) other.press("ArrowRight");
+    expect(other.text(".sg-inspect")).toContain(lang === "es" ? "Sin estimación de Maia-3. La búsqueda rápida" : "No Maia-3 estimate here. The quick search");
+    expect(other.text(".sg-inspect")).not.toMatch(/%[^→]*Lichess/);
+    expect(other.all(".sg-elo-drawer")).toHaveLength(0);
+  });
+
+  it("uses no text key that the dictionary lacks", () => {
+    const { dict } = openPage("en");
+    const keys = [...script("single.js").matchAll(/(?<![\w.])t\("([\w.]+)"/g)].map((m) => m[1]).filter((k) => !k.endsWith("."));
+    expect(keys.length).toBeGreaterThan(10);
+    for (const k of keys) for (const lang of ["en", "es"]) expect(dict[lang][k], lang + " " + k).toBeTruthy();
+  });
+
+  it("keeps the two series labels of the Maia chart apart, inside the plot and off the lines", () => {
+    const { F } = openPage("en");
+    const top = 50, bottom = 236, y = (v: number) => top + (1 - v) * (bottom - top);
+    for (const [good, played] of [[0.87, 0.86], [1, 0], [0.98, 0.01], [0.09, 0.002], [0.5, 0.48], [0.04, 0.73], [0, 1], [0.003, 0.22]]) {
+      const [gy, py] = F.labelRows([y(good), y(good)], [y(played), y(played)], top, bottom);
+      expect(Math.abs(gy - py), `${good}/${played}`).toBeGreaterThanOrEqual(16);
+      for (const v of [gy, py]) { expect(v).toBeGreaterThan(top + 10); expect(v).toBeLessThan(bottom); }
+    }
+  });
+
+  it("applies every night rule to a chosen night and to the system's, the evaluation bar's included", () => {
     const css = script("styles.css");
+    const night = [...css.matchAll(/^:root\[data-theme="dark"\](\S* [^{]*|\[[^{]*)\{([^}]*)\}/gm)].filter(([, s]) => s.trim());
+    expect(night.map(([, s]) => s.trim()).join("\n")).toMatch(/\.cb:not[\s\S]*\.cb-sq\.d[\s\S]*\.dia-board[\s\S]*\.sg-gauge/);
+    const auto = [...css.matchAll(/@media \(prefers-color-scheme: dark\) \{\n((?: {2}:root:not\(\[data-theme="light"\]\)[^\n]*\n)+)\}/g)].map((m) => m[1]).join("");
+    for (const [, selector, body] of night) expect(auto).toContain(`  :root:not([data-theme="light"])${selector}{${body}}`);
     // --ink turns light in the dark: Black's end of the bar needs its own black there.
-    const dark = css.match(/:root\[data-theme="dark"\] \.sg-gauge \{([^}]*)\}/)![1];
-    expect(dark).toMatch(/--black: oklch\(0\.1/);
-    expect(dark).toMatch(/--frame: var\(--ink-3\)/);
-    expect(css).toMatch(/\.sg-gauge i \{[^}]*transition: transform 260ms ease-out/);
-    expect(css).toMatch(/html\.rm \.sg-gauge i \{ transition: none; \}/);
+    const bar = night.find(([, s]) => s.includes(".sg-gauge"))![2];
+    expect(bar).toMatch(/--black: oklch\(0\.1/);
+    expect(bar).toMatch(/--frame: var\(--ink-detail\)/);
+    // The half is not the theme's red, which fades into the White fill at night.
+    expect(css).toMatch(/\.sg-gauge::after \{[^}]*border-top: 2px solid var\(--half\)/);
+    expect(bar).not.toContain("--half");
+  });
+
+  it("eases the evaluation bar only where motion is allowed, by the page and by the system", () => {
+    const css = script("styles.css");
+    expect(css.match(/^\.sg-gauge i \{[^}]*\}/m)![0]).not.toContain("transition");
+    expect(css.match(/[^\n]*\.sg-gauge i \{[^}]*transition[^\n]*/g)).toEqual(["@media (prefers-reduced-motion: no-preference) { html.mo .sg-gauge i { transition: transform 260ms ease-out; } }"]);
+  });
+
+  it("gives fingers room on a phone, and the way in before the figures", () => {
+    const css = script("styles.css"), phone = css.slice(css.lastIndexOf("@media (max-width: 899px) {"));
+    expect(phone).toMatch(/\.sg-go \{ order: -1;/);
+    expect(phone).toMatch(/\.sg-replay button \{ min-height: 44px;/);
+    expect(phone).toMatch(/\.sg-train \.dots a \{ width: 44px; height: 44px;/);
   });
 });

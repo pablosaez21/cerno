@@ -232,8 +232,8 @@
   function population(g, p) {
     const peer = p.peer;
     if (!peer) return `<p class="sg-scope">${sg("scope", { reason: sg(p.outOfScope || "no_model") })}</p>`;
-    const level = peer.level ? `<b>${sg(peer.level)} · ${F.pct(peer.pGood)}.</b> ` : "";
-    const line = sg("populationAt", { elo: peer.elo, good: `<b class="num">${F.pct(peer.pGood)}</b>` });
+    const level = peer.level ? `<b>${sg(peer.level)} · ${F.chance(peer.pGood)}.</b> ` : "";
+    const line = sg("populationAt", { elo: peer.elo, good: `<b class="num">${F.chance(peer.pGood)}</b>` });
     return p.curve ? `<details class="sg-elo-drawer"><summary class="sg-maia">${line} <span>${sg("byRating")}</span></summary>
         ${F.maiaFigure(p, { scale: g.eloScale, mover: p.orientation, fno: 1 })}
         <p>${level}${sg("avoidable", { loss: F.n(peer.avoidableLoss, 1) })}</p></details>` : `<p class="sg-maia">${line}</p>`;
@@ -262,22 +262,41 @@
     const p = position(g, e);
     const replay = (kind, label, moves) => moves?.length ? `<button type="button" data-line-kind="${kind}" aria-pressed="false">${sg(label)} <span aria-hidden="true">▷</span></button>` : "";
     return `${heading}
+      <p class="sg-playing" role="status" hidden></p>
       <p class="sg-impact">${sg("wasBest", { move: F.mvn(at, p.solution.san[0]) })} <span class="num">${t(pl.color)} ${F.pctv(pl.winBefore)} → ${F.pctv(pl.winAfter)}</span></p>
       <p class="dia-line sg-pv" hidden></p>
       ${e.category === "strategy" ? `<p class="sg-scope">${sg("strategy")}</p>` : ""}
       <div class="sg-replay">${replay("best", "best", e.bestLine)}${replay("ref", "reply", e.refutation)}</div>
       ${population(g, p)}`;
   }
-  // Best line and reply play on the board, with the moves written in place of the impact line. True when it reached the end.
-  async function replay(box, btn, board, p) {
-    const line = box.querySelector(".sg-pv");
-    box.querySelectorAll("[data-line-kind]").forEach((b) => b.setAttribute("aria-pressed", b === btn));
-    box.querySelector(".sg-impact").hidden = true;
-    line.hidden = false;
-    if (!await F.playOn(board, p, btn.dataset.lineKind, line)) return false;
+  // The ladder opens inside a card that scrolls: bring the whole chart into it, without moving the page.
+  const showChart = (box) => {
+    const chart = box.querySelector(".sg-elo-drawer")?.open && box.querySelector(".mfig");
+    if (chart) box.scrollTop += Math.max(0, chart.getBoundingClientRect().bottom + 4 - box.getBoundingClientRect().bottom);
+  };
+  // Best line and reply play on the board, with their moves in place of the impact line and the game's own evaluation and
+  // clocks muted. `back` puts the game back: when the line ends, or when its button is pressed again.
+  async function replay(btn, box, board, p, back) {
+    const kind = btn.dataset.lineKind, line = box.querySelector(".sg-pv"), status = box.querySelector(".sg-playing");
+    const restore = () => {
+      const focused = document.activeElement === btn, open = box.querySelector(".sg-elo-drawer")?.open;
+      back();
+      if (open) box.querySelector(".sg-elo-drawer").open = true;
+      if (focused) box.querySelector(`[data-line-kind="${kind}"]`).focus({ preventScroll: true });
+    };
+    if (btn.getAttribute("aria-pressed") === "true") return restore();
+    box.querySelectorAll("[data-line-kind]").forEach((b) => {
+      b.setAttribute("aria-pressed", b === btn);
+      b.querySelector("span").textContent = b === btn ? "■" : "▷";
+    });
+    box.querySelector(".sg-tags").hidden = box.querySelector(".sg-impact").hidden = true;
+    status.hidden = line.hidden = false;
+    status.textContent = sg(kind === "best" ? "playingBest" : "playingRef");
+    box.closest(".sg-columns").classList.toggle("is-replaying", true);
+    if (!await F.playOn(board, p, kind, line)) return;
     const last = board._lineToken;
     await new Promise((r) => setTimeout(r, 900)); // time to look at the final position
-    return line.isConnected && board._lineToken === last;
+    if (line.isConnected && board._lineToken === last) restore();
   }
 
   /* ---------- the review: overview and moves ---------- */
@@ -308,7 +327,7 @@
   }
   const practise = (g) => {
     const n = g.sides[side].exercises.length;
-    return n ? `<a class="btn" href="#/single/train/1">${sg("practise", { n })}</a>` : `<p class="sg-scope">${sg("clean", { side: t(side) })}</p>`;
+    return n ? `<a class="btn" href="#/single/train/1">${sg("practise", { side: t(side === "white" ? "asWhite" : "asBlack"), n })}</a>` : `<p class="sg-scope">${sg("clean", { side: t(side) })}</p>`;
   };
 
   function review(g) {
@@ -325,8 +344,9 @@
         <div class="sg-panel">
           <div class="sg-tabs" role="tablist" aria-label="${sg("title")}">${tabBtn("overview")}${tabBtn("moves")}</div>
           ${panel("overview", `
-            <div class="sg-count"><div class="sg-seats" role="group" aria-label="${sg("seat")}">${colours.map((c) => seatOf(g, c)).join("")}</div>${tallies(g)}</div>
-            <div class="sg-curve"><p>${t("g.curve")}</p>${F.winCurve(g, errs, "overview")}</div>
+            <div class="sg-count"><p class="sg-kicker" id="sg-seat">${sg("seat")}</p>
+              <div class="sg-seats" role="group" aria-labelledby="sg-seat">${colours.map((c) => seatOf(g, c)).join("")}</div>${tallies(g)}</div>
+            <div class="sg-curve"><p class="sg-kicker">${t("g.curve")}</p>${F.winCurve(g, errs, "overview")}</div>
             <div class="sg-go"><button type="button" class="btn primary" data-start>${sg("start")}${F.icon("arrow")}</button><div data-practise>${practise(g)}</div></div>
             <p class="sg-bridge">${sg("bridge")} <a class="link" href="#/" data-study>${sg("study")} →</a></p>`)}
           ${panel("moves", `
@@ -336,15 +356,19 @@
             <div data-practise>${practise(g)}</div>`)}
         </div>
       </div>`, (root) => {
-      root.querySelector("[data-another]").onclick = () => { picking = true; render(); };
+      root.querySelector("[data-another]").onclick = () => { stop(); picking = true; render(); };
       root.querySelector("[data-study]").onclick = () => {
         const name = g[side].name;
         const site = /^https?:\/\/(?:www\.)?(lichess\.org|chess\.com)\//i.exec(g.url || "")?.[1].toLowerCase();
         const src = g.source !== "pgn" ? g.source : site ? (site === "lichess.org" ? "lichess" : "chesscom") : form?.src || initialForm().src;
         F.coverState = { src, user: name && name !== "?" ? name : "", n: 100, tc: { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" };
       };
+      const columns = root.querySelector(".sg-columns");
+      // A line being replayed never outlives the card it was started from.
+      const stop = () => { if (columns.classList.contains("is-replaying")) go(ply); };
       const show = (k) => {
         if (k === tab) return;
+        stop();
         tab = k;
         for (const b of root.querySelectorAll("[data-tab]")) {
           b.setAttribute("aria-selected", b.dataset.tab === k);
@@ -357,7 +381,7 @@
       root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => show(b.dataset.tab));
 
       const board = F.boards[0], box = root.querySelector(".sg-inspect"), sheet = root.querySelector(".sg-sheet");
-      const gauge = root.querySelector(".sg-gauge"), plates = root.querySelectorAll(".sg-plate");
+      const pinned = root.querySelector(".sg-stage"), gauge = root.querySelector(".sg-gauge"), plates = root.querySelectorAll(".sg-plate");
       const nav = (k) => root.querySelector(`[data-nav="${k}"]`);
       nav("err").disabled = !errs.some((e) => e.judgement !== "inaccuracy");
       let current, scrubbed = false;
@@ -367,9 +391,16 @@
         const row = Math.max(0, (ply - 1) >> 1), fit = rows.length && sheet.clientHeight / rows[row].offsetHeight;
         sheet.scrollTop = rows[Math.max(0, row - Math.floor((fit - 1) / 2))]?.offsetTop || 0;
       };
-      const go = F.wireGame(root, g, errs, ply, (at, btn, scrubbing) => {
+      // On a phone the board stays pinned over the moves: after a step from further down, the card comes out from under it.
+      const uncover = () => {
+        if (innerWidth >= 900) return;
+        const under = Math.max(52, pinned.getBoundingClientRect().bottom) - box.getBoundingClientRect().top;
+        if (under > 0) window.scrollBy({ top: -under, behavior: F.reduced() ? "auto" : "smooth" });
+      };
+      const go = F.wireGame(root, g, errs, ply, (at, btn, scrub) => {
         const moved = at !== ply;
         ply = at;
+        columns.classList.toggle("is-replaying", false);
         facing = board.orientation;
         setGauge(gauge, g, at, facing);
         plates.forEach((el, i) => el.innerHTML = plate(g, i ? facing : other(facing), at));
@@ -381,9 +412,9 @@
         current = btn;
         box.innerHTML = inspector(g, at);
         F.flushAfter();
-        // A drag along the overview's curve keeps the curve under the pointer until it is let go.
-        if (!scrubbing && (moved || scrubbed)) show("moves");
-        scrubbed = scrubbing;
+        // A drag along the overview's curve keeps the curve under the pointer until it is let go. One undone leaves no trace.
+        if (!scrub && (moved || scrubbed)) { show("moves"); uncover(); }
+        scrubbed = scrub === "drag";
         centre();
       });
       root.querySelector("[data-start]").onclick = () => {
@@ -397,19 +428,13 @@
         root.querySelectorAll("[data-seat]").forEach((b) => b.setAttribute("aria-pressed", b === btn));
         root.querySelectorAll("[data-practise]").forEach((el) => el.innerHTML = practise(g));
         if (board.orientation !== side) nav("flip").click();
+        else stop();
       });
-      box.addEventListener("toggle", centre, true); // closing the ladder brings the sheet back
-      box.onclick = async (e) => {
+      box.addEventListener("toggle", () => { centre(); showChart(box); }, true); // closing the ladder brings the sheet back
+      box.onclick = (e) => {
         if (e.target.closest("[data-first]")) return nav("err").click();
         const btn = e.target.closest("[data-line-kind]");
-        if (!btn) return;
-        const at = ply, kind = btn.dataset.lineKind;
-        // Along the best line the evaluation is the one before the mistake; along the reply, the one after it.
-        setGauge(gauge, g, kind === "best" ? at - 1 : at, board.orientation);
-        if (!await replay(box, btn, board, position(g, byPly[at]))) return;
-        const focused = document.activeElement === btn;
-        go(at);
-        if (focused) box.querySelector(`[data-line-kind="${kind}"]`).focus({ preventScroll: true });
+        if (btn) replay(btn, box, board, position(g, byPly[ply]), () => go(ply));
       };
     });
   }
@@ -451,13 +476,16 @@
         msg.className = right ? "ex-msg ok" : "ex-msg";
         const move = F.mvn(at, p.solution.san[0], { glyph: "!" });
         msg.innerHTML = right ? t("ex.right", { move }) : `${t("solution")} · ${move}`;
-        const card = () => { sol.innerHTML = inspector(g, at); F.flushAfter(); };
+        const card = () => {
+          root.querySelector(".sg-columns").classList.toggle("is-replaying", false);
+          sol.innerHTML = inspector(g, at);
+          F.flushAfter();
+        };
         card();
-        sol.onclick = async (e) => {
+        sol.addEventListener("toggle", () => showChart(sol), true);
+        sol.onclick = (e) => {
           const btn = e.target.closest("[data-line-kind]");
-          if (!btn || !await replay(sol, btn, b, p)) return;
-          F.resetDia(b, p);
-          card();
+          if (btn) replay(btn, sol, b, p, () => { F.resetDia(b, p); card(); });
         };
       };
       const tryMove = (uci) => {
