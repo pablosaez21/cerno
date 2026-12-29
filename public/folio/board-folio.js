@@ -256,7 +256,7 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       g.classList.remove("draw");
       const R = rng((spec.seed || "") + (this.fen || "") + this.orientation);
       let t = 80;
-      for (const a of spec.ink || []) { this._inkArrow(g, a.from, a.to, "var(--pen-ink)", draw, t, a.dashed); t += 160; }
+      for (const a of spec.ink || []) { this._inkArrow(g, a.from, a.to, a.color || "var(--pen-ink)", draw, t, a.dashed); t += 160; }
       for (const sq of spec.rings || []) { this._ring(g, sq, R, t); t += 260; }
       for (const a of spec.pencil || []) { this._pencilArrow(g, a.from, a.to, R, t); t += 300; }
       if (spec.glyph) this._glyph(g, spec.glyph.sq, spec.glyph.text, t, false, spec.glyph.grade);

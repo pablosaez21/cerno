@@ -529,7 +529,7 @@ describe("standalone single-game pages", () => {
     expect([$(".sg-columns").classList.contains("is-replaying"), board._lineToken]).toEqual([false, null]);
   });
 
-  it("marks the move on the board in the colour of its grade: a badge for all, an arrow for the errors", () => {
+  it("marks the move on the board in the colour of its grade: badge and tinted squares, plus a green best-move arrow and no mystery rings on errors", () => {
     for (const grade of praised) {
       const { mount, board } = openPage("en", withGrade(grade)), { press } = mount("/single");
       for (let i = 0; i < 4; i++) press("ArrowRight");
@@ -539,12 +539,47 @@ describe("standalone single-game pages", () => {
     const { mount, board } = openPage("en", lost()), { press } = mount("/single");
     for (let i = 0; i < 5; i++) press("ArrowRight");
     expect(board.squares).toEqual({ c3: "trail", d5: "tone" });
-    expect(board.spec).toMatchObject({ tone: "blunder", glyph: { sq: "d5", grade: "blunder" }, pencil: [{ from: "c3", to: "d5" }] });
-    expect(board.spec.ink).toHaveLength(1);
+    expect(board.spec).toMatchObject({
+      tone: "blunder",
+      glyph: { sq: "d5", grade: "blunder" },
+      ink: [{ from: "d2", to: "d4", color: "var(--g-best)" }],
+    });
+    expect(board.spec.rings).toBeUndefined();
+    expect(board.spec.pencil).toBeUndefined();
     // Without a grade, the last move as in the study.
     const bare = openPage("en", withGrade("none")), view = bare.mount("/single");
     for (let i = 0; i < 4; i++) view.press("ArrowRight");
     expect([bare.board.squares, bare.board.spec]).toEqual([{ g8: "last", f6: "last" }, {}]);
+  });
+
+  for (const lang of ["en", "es"]) it("spells out concrete tactical lines on the card, and omits them when no tactic was found, in " + lang, () => {
+    // Allowed tactic (e.g. discovered attack losing the queen): shows the refutation moves right on the card.
+    const allowed = lost(), eAllowed = allowed.plies[4].error!;
+    eAllowed.tactic = { tag: "allowed_tactic", motifs: [], material: 5 };
+    eAllowed.refutation = ["Bxh2+", "Kxh2", "Rxd1", "Rxd1", "Nf6"];
+    const vAllowed = openPage(lang, allowed).mount("/single");
+    for (let i = 0; i < 5; i++) vAllowed.press("ArrowRight");
+    expect(vAllowed.text(".sg-reason")).toBe(lang === "es" ? "Permite 3…xh2+ 4.xh2 xd1 5.xd1 …" : "Allows 3…xh2+ 4.xh2 xd1 5.xd1 …");
+    expect(vAllowed.$(".sg-bestmv").textContent).toBe("3.d4");
+    vAllowed.$('[data-line-kind="ref"]').click();
+    expect(vAllowed.$(".sg-reason").hidden).toBe(true);
+
+    // Missed tactic: shows the missed best line.
+    const missed = lost(), eMissed = missed.plies[4].error!;
+    eMissed.tactic = { tag: "missed_tactic", motifs: ["fork"], material: 3 };
+    eMissed.bestLine = ["Nxd5", "Bxd2", "Nxf6+", "gxf6"];
+    const vMissed = openPage(lang, missed).mount("/single");
+    for (let i = 0; i < 5; i++) vMissed.press("ArrowRight");
+    expect(vMissed.text(".sg-reason")).toBe(lang === "es" ? "Mejor línea: 3.xd5 xd2 4.xf6+ gxf6" : "Best line: 3.xd5 xd2 4.xf6+ gxf6");
+
+    // Positional / opening error without a computed tactic: no misleading "Allows" line.
+    const quiet = lost(), eQuiet = quiet.plies[4].error!;
+    delete eQuiet.tactic;
+    eQuiet.category = "openings";
+    eQuiet.refutation = ["Nf6", "O-O"];
+    const vQuiet = openPage(lang, quiet).mount("/single");
+    for (let i = 0; i < 5; i++) vQuiet.press("ArrowRight");
+    expect(vQuiet.all(".sg-reason")).toHaveLength(0);
   });
 
   it("draws every badge on the token of its grade, the same on the board and on the page", () => {
@@ -778,15 +813,23 @@ describe("standalone single-game pages", () => {
       expect([on(), board.fen]).toEqual([false, g.plies[5].fen]);
     });
 
-    it("works the same in the trainer", () => {
+    it("works the same in the trainer, with no mystery ring before or after a replay", () => {
       const { mount, board, g } = open();
       const { $ } = mount("/single/train/1");
       $("[data-reveal]").click();
+      expect(board.spec).toMatchObject({
+        tone: "blunder",
+        ink: [{ from: "d2", to: "d4", color: "var(--g-best)" }],
+        pencil: [{ from: "c3", to: "d5" }],
+        glyph: { sq: "d5", grade: "blunder" },
+      });
+      expect(board.spec.rings).toBeUndefined();
       const on = () => $(".sg-columns").classList.contains("is-replaying");
       $('[data-line-kind="best"]').click();
       expect([on(), $(".sg-playing").hidden]).toEqual([true, false]);
       $('[data-line-kind="best"]').click();
       expect([on(), $(".sg-playing").hidden, board._lineToken, board.fen]).toEqual([false, true, null, g.plies[4].error!.fen]);
+      expect(board.spec.rings).toBeUndefined();
     });
   });
 

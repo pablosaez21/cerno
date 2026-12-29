@@ -284,8 +284,16 @@
       ${pl.second ? `<p class="dia-line sg-pv" hidden></p>
       <div class="sg-replay">${replay("line", "line", pl.line.san)}${replay("second", "second", pl.second.san)}</div>` : ""}`;
     const p = position(g, e);
+    const best = `<span class="sg-bestmv">${F.mvn(at, p.solution.san[0])}</span>`;
+    const tag = e.tactic?.tag;
+    const reason = (tag === "hanging_piece" || tag === "allowed_tactic" || tag === "allowed_mate") && e.refutation?.length
+      ? sg("allows", { line: F.line(at + 1, e.refutation, 4) })
+      : (tag === "missed_capture" || tag === "missed_tactic" || tag === "missed_mate") && e.bestLine?.length > 1
+        ? sg("bestLine", { line: F.line(at, e.bestLine, 4) })
+        : "";
     return `${heading}
-      <p class="sg-impact">${sg("wasBest", { move: F.mvn(at, p.solution.san[0]) })}\u2002<span class="num">${t(pl.color)} ${F.pctv(pl.winBefore)} → ${F.pctv(pl.winAfter)}</span></p>
+      <p class="sg-impact">${sg("wasBest", { move: best })}\u2002<span class="num">${t(pl.color)} ${F.pctv(pl.winBefore)} → ${F.pctv(pl.winAfter)}</span></p>
+      ${reason ? `<p class="sg-reason">${reason}</p>` : ""}
       <p class="dia-line sg-pv" hidden></p>
       ${e.category === "strategy" ? `<p class="sg-scope">${sg("strategy")}</p>` : ""}
       <div class="sg-replay">${replay("best", "best", e.bestLine)}${replay("ref", "reply", e.refutation)}</div>
@@ -319,6 +327,8 @@
       b.querySelector("span").textContent = b === btn ? "■" : "▷";
     });
     box.querySelector(".sg-tags").hidden = box.querySelector(".sg-impact").hidden = true;
+    const reason = box.querySelector(".sg-reason");
+    if (reason) reason.hidden = true;
     status.hidden = line.hidden = false;
     status.textContent = sg(playing[kind]);
     box.closest(".sg-columns").classList.toggle("is-replaying", true);
@@ -494,12 +504,19 @@
       const b = F.boards[0], msg = root.querySelector(".ex-msg"), sol = root.querySelector(".sg-inspect");
       const reveal = root.querySelector("[data-reveal]"), promote = root.querySelector(".sg-promote"), chess = F.chess(p.fen);
       let reset;
+      // Trainer board is before the mistake: show the best move in green and the played move in its grade colour, with no mystery ring.
+      const trainSpec = () => ({
+        seed: p.key || p.fen,
+        tone: p.grade,
+        ink: p.solution?.uci[0] ? [{ from: p.solution.uci[0].slice(0, 2), to: p.solution.uci[0].slice(2, 4), color: "var(--g-best)" }] : [],
+        pencil: p.played ? [{ from: p.played.uci.slice(0, 2), to: p.played.uci.slice(2, 4) }] : [],
+        glyph: p.played ? { sq: p.played.uci.slice(2, 4), grade: p.grade } : undefined,
+      });
+      const resetBoard = () => { b.stopLine(); b.setFen(p.fen); b.highlight({}); b.pencil(trainSpec(), { draw: !F.reduced() }); };
       const finish = (right) => {
         clearTimeout(reset);
         b.input(null);
-        b.setFen(p.fen);
-        b.highlight({});
-        b.pencil(F.pencilFor(p), { draw: !F.reduced() });
+        resetBoard();
         promote.hidden = true;
         reveal.hidden = true;
         root.querySelector(".sg-prompt").hidden = true;
@@ -516,7 +533,7 @@
         sol.addEventListener("toggle", () => showChart(sol), true);
         sol.onclick = (e) => {
           const btn = e.target.closest("[data-line-kind]");
-          if (btn) replay(btn, sol, b, lineOf(g, at, btn.dataset.lineKind), () => { F.resetDia(b, p); card(); });
+          if (btn) replay(btn, sol, b, lineOf(g, at, btn.dataset.lineKind), () => { resetBoard(); card(); });
         };
       };
       const tryMove = (uci) => {

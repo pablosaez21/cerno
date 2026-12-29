@@ -1900,6 +1900,9 @@ html.mo .sg-tabs button::after { transition: transform var(--dur-slow) var(--eas
 .sg-decisive { color: var(--red); }
 .sg-impact, .sg-panel .sg-pv { margin-top: 5px; min-height: 0; font-size: 16.5px; line-height: 1.5; color: var(--ink); }
 .sg-impact > .num { display: inline-block; color: var(--ink-2); white-space: nowrap; }
+.sg-bestmv { color: var(--g-best); font-weight: 500; }
+.sg-reason { margin-top: 4px; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.sg-reason .san { color: var(--ink); }
 .sg-replay { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .sg-replay button { min-height: 36px; padding: 0 12px; border: 1px solid var(--rule); background: none; font: 500 14px/1 var(--sans); color: var(--ink); cursor: pointer; transition: background-color var(--dur-mod), border-color var(--dur-mod); }
 .sg-replay button[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }

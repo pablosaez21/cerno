@@ -655,7 +655,8 @@
       b.highlight(hl);
       const e = errByPly[pl];
       if (inspect && e) {
-        b.pencil(F.pencilFor({ ...M.posFromError(e, g), grade }), { draw: !F.reduced() });
+        const best = e.best && e.best.uci ? [{ from: e.best.uci.slice(0, 2), to: e.best.uci.slice(2, 4), color: "var(--g-best)" }] : [];
+        b.pencil({ seed: g.id + pl, tone: grade, glyph: { sq: g.plies[pl - 1].uci.slice(2, 4), grade }, ink: best }, { draw: !F.reduced() });
       } else if (grade) {
         b.pencil({ tone: grade, glyph: { sq: g.plies[pl - 1].uci.slice(2, 4), grade } }, { draw: !F.reduced() });
       } else if (e && (e.judgement !== "inaccuracy")) {

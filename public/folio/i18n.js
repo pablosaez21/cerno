@@ -810,6 +810,8 @@
     firstError: ["Go to the first mistake", "Ir al primer error"],
     decisive: ["Decisive move", "Jugada decisiva"],
     wasBest: ["{move} was best", "Era mejor {move}"],
+    allows: ["Allows {line}", "Permite {line}"],
+    bestLine: ["Best line: {line}", "Mejor línea: {line}"],
     best: ["Show best", "Ver la mejor"],
     reply: ["Show reply", "Ver respuesta"],
     line: ["Show how it goes on", "Ver cómo sigue"],
