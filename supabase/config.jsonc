@@ -397,6 +397,13 @@
     // `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
     // `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
     "external": {
+      "google": {
+        "enabled": true,
+        "client_id": "433226722485-n7nnqq4psm2f1li1e9l6qi716tan8rjk.apps.googleusercontent.com",
+        // DO NOT commit your OAuth provider secret to git. Use environment variable substitution instead:
+        "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)",
+        "skip_nonce_check": false
+      },
       "apple": {
         "enabled": false,
         "client_id": "",
