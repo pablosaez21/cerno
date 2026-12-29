@@ -36,6 +36,7 @@ interface FakeEl {
 
 function makeEl(tag: string, attrs: Record<string, string> = {}): FakeEl {
   const classes = new Set((attrs.class ?? "").split(/\s+/).filter(Boolean));
+  const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
   const dataset: Record<string, string> = {};
   for (const [k, v] of Object.entries(attrs)) {
     if (k.startsWith("data-")) {
@@ -78,7 +79,12 @@ function makeEl(tag: string, attrs: Record<string, string> = {}): FakeEl {
         else classes.delete(c);
       },
     },
-    addEventListener: () => {},
+    addEventListener: (ev, fn) => {
+      const list = listeners.get(ev) ?? [];
+      list.push(fn);
+      listeners.set(ev, list);
+    },
+    ...( { dispatch: (ev: string) => { for (const fn of listeners.get(ev) ?? []) fn(); } } as object ),
     prepend: (child) => {
       child.parentElement = el;
       el.children.unshift(child);
@@ -117,6 +123,8 @@ function matches(el: FakeEl, sel: string): boolean {
 function mountWaitScreen(live: LiveState, lang: "es" | "en" = "es") {
   let listener: (() => void) | undefined;
   let leave: (() => void) | undefined;
+  let cancelled = false;
+  const navigated: string[] = [];
   const routes: { re: RegExp; fn: () => { html: string; after?: (root: FakeEl) => void } }[] = [];
   const I = {
     en: {
@@ -163,6 +171,7 @@ function mountWaitScreen(live: LiveState, lang: "es" | "en" = "es") {
     pencilFor: () => ({}),
     capLine: (p: { played: { san: string } }) => p.played.san,
     findingTitle: (f: { id: string }) => f.id,
+    go: (hash: string) => navigated.push(hash),
     route: (re: RegExp, fn: () => { html: string; after?: (root: FakeEl) => void }) => routes.push({ re, fn }),
     onLeave: (fn: () => void) => (leave = fn),
   };
@@ -180,7 +189,11 @@ function mountWaitScreen(live: LiveState, lang: "es" | "en" = "es") {
         listener = fn;
         return () => (listener = undefined);
       },
-      cancel: () => {},
+      cancel: () => {
+        cancelled = true;
+        live.status = "cancelled";
+        listener?.();
+      },
       diagnostic: () => "diag text",
       openStudy: () => {},
     },
@@ -227,8 +240,9 @@ function mountWaitScreen(live: LiveState, lang: "es" | "en" = "es") {
     };
   }
   append(root, makeEl("span", { "data-why": "" }));
+  const leaveBanner = append(root, makeEl("div", { class: "leave" }));
   append(root, makeEl("p", { "data-nogpu": "", hidden: "" }));
-  append(root, makeEl("div", { "data-err": "" }));
+  const errBox = append(root, makeEl("div", { "data-err": "" }));
   const gw = append(root, makeEl("div", { class: "grid-wrap" }));
   let gwHtml = "";
   Object.defineProperty(gw, "innerHTML", {
@@ -268,6 +282,11 @@ function mountWaitScreen(live: LiveState, lang: "es" | "en" = "es") {
     diag,
     cancel,
     doneCta,
+    leaveBanner,
+    errBox,
+    navigated,
+    isCancelled: () => cancelled,
+    clickCancel: () => (cancel as unknown as { dispatch: (ev: string) => void }).dispatch("click"),
     redraw: () => listener?.(),
     cleanup: () => leave?.(),
   };
@@ -387,7 +406,43 @@ describe("analysing wait screen (#/analysing)", () => {
     const ui = mountWaitScreen(live, "en");
     expect(ui.diag.hidden).toBe(false);
     expect(ui.cancel.hidden).toBe(true);
+    expect(ui.leaveBanner.hidden).toBe(true);
     expect(ui.lead.innerHTML).toBe("The analysis stopped.");
+    // Subsequent redraws must not keep re-writing (and re-animating) the error box.
+    let errWrites = 0;
+    let errHtml = ui.errBox.innerHTML;
+    Object.defineProperty(ui.errBox, "innerHTML", {
+      get: () => errHtml,
+      set: (v: string) => {
+        errWrites++;
+        errHtml = v;
+      },
+    });
+    ui.redraw();
+    expect(errWrites).toBe(0);
     ui.cleanup();
+  });
+
+  it("cancelling returns cleanly to the cover instead of showing a red error", () => {
+    const live: LiveState = {
+      status: "running",
+      user: "pablosae",
+      max: 50,
+      startedAt: 1_000_000,
+      progress: 0.2,
+      stages: { fetch: { state: "done", done: 50, total: 50 }, pass1: { state: "run", done: 10, total: 50 } },
+      byId: {},
+    };
+    const ui = mountWaitScreen(live, "es");
+    ui.clickCancel();
+    expect(ui.isCancelled()).toBe(true);
+    expect(ui.navigated).toContain("#/");
+    expect(ui.errBox.innerHTML).toBe("");
+    ui.cleanup();
+
+    // Re-visiting #/analysing after a cancel shows the calm idle view, never an error.
+    const afterCancel = mountWaitScreen(live, "es");
+    expect(afterCancel.html).not.toContain("formerr");
+    afterCancel.cleanup();
   });
 });

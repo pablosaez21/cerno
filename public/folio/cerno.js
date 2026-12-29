@@ -299,7 +299,7 @@
   F.route(/^\/analysing$/, () => {
     const app = window.CernoApp;
     const L0 = app && app.live;
-    if (!L0 || L0.status === "idle") return { html: `<div class="page"><p class="lede">${t("lvx.idle")}</p><a class="btn" href="#/">${t("set.newRun")}</a></div>`, noDock: true, noRibbon: true, title: t("lvx.title") };
+    if (!L0 || L0.status === "idle" || L0.status === "cancelled") return { html: `<div class="page"><p class="lede">${t("lvx.idle")}</p><a class="btn" href="#/">${t("set.newRun")}</a></div>`, noDock: true, noRibbon: true, title: t("lvx.title") };
     // The browser killed the page mid-run and reloaded it (src/folio/mobile.ts).
     if (L0.status === "crashed") {
       const cr = L0.crash || { stage: "stockfish", resumable: false };
@@ -346,7 +346,7 @@
         const gw = $(".grid-wrap"), feed = $(".feed"), gcap = $("[data-gcap]"), lead = $("[data-lead]");
         const C = {}; root.querySelectorAll(".ctr").forEach((c) => (C[c.dataset.k] = c.querySelector("b")));
         const st = {}; root.querySelectorAll("[data-st]").forEach((li) => (st[li.dataset.st] = li));
-        let cells = null, drawT = 0, tick = 0;
+        let cells = null, drawT = 0, tick = 0, errShown = "";
         const animUntil = {};
 
         const stage = (k, cls, ct, label) => {
@@ -471,25 +471,28 @@
           });
 
           // ---- stages, in the demo's five
-          stage("dl", fe.state === "done" ? "done" : "run", L.games ? `${L.games}/${L.games}` : "");
+          const running = L.status === "running";
+          stage("dl", fe.state === "done" ? "done" : running ? "run" : "", L.games ? `${L.games}/${L.games}` : "");
           const sfCt = p1.state === "done" && p2.state === "run" ? `${verified}/${G}` : `${curves}/${G}`;
-          stage("sf", p2.state === "done" ? "done" : p1.state === "run" || p2.state === "run" ? "run" : "", sfCt, t("lvx.sf", { w: L.limit || L.workers || "–" }));
+          stage("sf", p2.state === "done" ? "done" : running && (p1.state === "run" || p2.state === "run") ? "run" : "", sfCt, t("lvx.sf", { w: L.limit || L.workers || "–" }));
           const maiaOff = mx.every((x) => x.state === "skip");
           const mRun = mx.find((x) => x.state === "run");
           const mDone = !mRun && mx.some((x) => x.state === "done") && !mx.some((x) => x.state === "wait");
-          stage("maia", maiaOff ? "skip" : mRun ? "run" : mDone ? "done" : "",
+          stage("maia", maiaOff ? "skip" : running && mRun ? "run" : mDone ? "done" : "",
             maiaOff ? "–" : mRun ? `${n(mRun.done)}/${n(mRun.total)}` : mo.state === "run" && mo.total ? Math.round((100 * mo.done) / mo.total) + " %" : "",
             maiaOff ? t("lvx.maiaOff") : L.backend === "wasm" ? t("lvx.maiaCpu") : t("sv.s.maia"));
-          stage("pat", bk.state === "done" ? "done" : bk.state === "run" ? "run" : "", ready.pat ? String(tot.pat) : "–");
+          stage("pat", bk.state === "done" ? "done" : running && bk.state === "run" ? "run" : "", ready.pat ? String(tot.pat) : "–");
           stage("ex", L.final ? "done" : "", L.final ? String(L.final.exercises) : "–");
           $("[data-nogpu]").hidden = L.backend !== "wasm";
-          $("[data-diag]").hidden = L.status === "running";
+          const leaveEl = $(".leave");
+          if (leaveEl) leaveEl.hidden = !running;
+          $("[data-diag]").hidden = running || L.status === "cancelled";
 
           // ---- lead, clock, progress
           const elapsed = (L.endedAt || Date.now()) - L.startedAt;
           $("[data-clk]").textContent = fmt(elapsed);
           const p = Math.min(1, L.progress || 0);
-          $("[data-eta]").textContent = L.status === "done" ? t("sv.cached") : L.status === "running" && p > 0.04 ? t("lvx.eta", { t: fmt((elapsed * (1 - p)) / p) }) : "";
+          $("[data-eta]").textContent = L.status === "done" ? t("sv.cached") : running && p > 0.04 ? t("lvx.eta", { t: fmt((elapsed * (1 - p)) / p) }) : "";
           $(".progressline").style.transform = `scaleX(${L.status === "done" ? 1 : p})`;
           if (L.status === "error") setLead(t("lvx.lead.error"));
           else if (L.status === "done") setLead(t("lvx.done", { n: L.final ? L.final.recommendations.length : 0 }));
@@ -500,11 +503,24 @@
           else if (fe.state === "done") setLead(t("sv.t.sf", { n: G }));
           else setLead(t("sv.t.dl", { n: N }));
 
+          if (L.status === "cancelled") {
+            clearInterval(clock);
+            F.go("#/");
+            return;
+          }
           if (L.status === "error") {
-            $("[data-err]").innerHTML = `<div class="formerr" role="alert"><p class="et">${t("err.run.t")}</p><p>${esc(L.error || "")}</p><div class="btnrow" style="margin-top:10px"><a class="btn sm" href="#/">${t("set.newRun")}</a></div></div>`;
+            clearInterval(clock);
+            const msg = L.error || "";
+            if (errShown !== msg || !$("[data-err]").innerHTML) {
+              errShown = msg;
+              $("[data-err]").innerHTML = `<div class="formerr" role="alert"><p class="et">${t("err.run.t")}</p><p>${esc(msg)}</p><div class="btnrow" style="margin-top:10px"><a class="btn sm" href="#/">${t("set.newRun")}</a></div></div>`;
+            }
             $("[data-cancel]").hidden = true;
           }
-          if (L.status === "done" && L.final) finish(L, maiaOff);
+          if (L.status === "done" && L.final) {
+            clearInterval(clock);
+            finish(L, maiaOff);
+          }
         };
 
         // ---- last frame: level marks under each square, the costliest mistake below your level, what to train
@@ -534,7 +550,7 @@
         const off = app.onChange(() => { cancelAnimationFrame(tick); tick = requestAnimationFrame(draw); });
         const clock = setInterval(draw, 1000);
         draw();
-        $("[data-cancel]").addEventListener("click", () => app.cancel());
+        $("[data-cancel]").addEventListener("click", () => { app.cancel(); F.go("#/"); });
         // Copied, never sent: the person pastes it where they choose.
         const dg = $("[data-diag]");
         dg.addEventListener("click", () => {

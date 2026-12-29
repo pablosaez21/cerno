@@ -34,7 +34,7 @@ export interface SavedStudy {
 
 export interface LiveState {
   /** "crashed": the page died mid-run (the browser killed it, on a phone for lack of memory) and was reloaded. */
-  status: "idle" | "running" | "done" | "error" | "crashed";
+  status: "idle" | "running" | "done" | "cancelled" | "error" | "crashed";
   /** After "crashed": where the run was, and whether it can be resumed (not a pasted PGN: its text is not kept). */
   crash?: { stage: RunStage; resumable: boolean };
   user?: string;
@@ -330,9 +330,9 @@ function createApp() {
       if (!isShown()) return;
       const stage = phaseNow();
       const reason = classifyError(e);
-      live.status = "error";
+      live.status = reason === "cancelled" ? "cancelled" : "error";
       live.endedAt = Date.now();
-      live.error = e instanceof DOMException && e.name === "AbortError" ? "Cancelado." : e instanceof Error ? e.message : String(e);
+      live.error = reason === "cancelled" ? undefined : e instanceof Error ? e.message : String(e);
       track(reason === "cancelled" ? "analysis_cancelled" : "analysis_failed", {
         source: input.src,
         stage,
