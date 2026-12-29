@@ -53,15 +53,31 @@
     after,
   });
 
-  // Preserve form contents during language changes and after a failed request.
-  let game = window.CERNO_SINGLE, side = game?.color, form, picking = !game, saved = true, busy;
+  // Preserve form contents during language changes, reloads (for the searched list) and after a failed request.
+  let game = window.CERNO_SINGLE, side = game?.color, form, saved = true, busy;
   // Where the reader is: every game opens at its first position, on the overview. `facing` is the side at the bottom.
   let ply = 0, tab = "overview", facing;
   // Keep the selected exercises across reloads without changing the game result
   // (which is relative to the original player's colour).
   const seat = F.store.get("singleSeat");
   if (game && colours.includes(seat)) side = seat;
+  const RECENT_KEY = "cerno.singleRecent";
+  const readRecent = () => {
+    try {
+      const s = JSON.parse(sessionStorage.getItem(RECENT_KEY) || "null");
+      if (s && (s.src === "chesscom" || s.src === "lichess") && typeof s.user === "string" && Array.isArray(s.list) && s.list.length) return s;
+    } catch {}
+    return null;
+  };
+  const saveRecent = (src, user, list) => {
+    try {
+      if (list.length) sessionStorage.setItem(RECENT_KEY, JSON.stringify({ src, user, list }));
+      else sessionStorage.removeItem(RECENT_KEY);
+    } catch {}
+  };
   const initialForm = () => {
+    const recent = readRecent();
+    if (recent) return { src: recent.src, user: recent.user, text: "", paste: false, list: recent.list };
     const last = F.store.get("lastInput", {}) || {};
     const src = last.src || (!M.empty && M.eloScale.shown);
     return { src: src === "lichess" ? "lichess" : "chesscom", user: last.user || M.user || "", text: "", paste: false, list: [] };
@@ -88,6 +104,7 @@
         const list = await app.recentGames(form.src, form.user.trim(), ctl.signal);
         if (ctl.signal.aborted) return;
         form.list = list;
+        saveRecent(form.src, form.user.trim(), list);
         if (!list.length) form.error = "empty";
       } else {
         const result = await app.reviewSingle(input, (phase, f) => {
@@ -101,8 +118,13 @@
         ply = 0;
         tab = "overview";
         facing = undefined;
-        picking = false;
         form.text = "";
+        if (location.hash === "#/single") {
+          try { history.replaceState(null, "", "#/single/games"); } catch {}
+        }
+        busy = null;
+        F.go("#/single");
+        return;
       }
     } catch (e) {
       if (ctl.signal.aborted) return;
@@ -120,7 +142,7 @@
       <progress data-sg-progress max="1" ${busy.fraction ? `value="${busy.fraction}"` : ""} aria-label="${sg("title")}"></progress>
       <button class="btn ghost" data-cancel>${sg("cancel")}</button></section>`, (root) => {
       root.querySelector("[data-cancel]").onclick = () => { cancel(); render(); };
-      F.onLeave(() => { if (location.hash !== "#/single") cancel(); });
+      F.onLeave(() => { if (!/^#\/single(?:\/games)?$/.test(location.hash)) cancel(); });
     });
   }
 
@@ -161,9 +183,9 @@
       ${paste ? "" : `<div data-found>${recentList()}</div>`}
     </div>`, (root) => {
       const back = root.querySelector("[data-back]");
-      if (back) back.onclick = () => { picking = false; form.error = ""; render(); };
+      if (back) back.onclick = () => { form.error = ""; F.go("#/single"); };
       const switchMode = (showPaste, src = form.src) => {
-        if (src !== form.src) form.list = [];
+        if (src !== form.src) { form.list = []; saveRecent(src, form.user, []); }
         form.src = src;
         form.paste = showPaste;
         form.error = "";
@@ -179,6 +201,7 @@
         else {
           form.user = field.value;
           form.list = [];
+          saveRecent(form.src, form.user, []);
           root.querySelector("[data-found]").replaceChildren();
         }
       };
@@ -378,7 +401,7 @@
     const tabBtn = (k) => `<button type="button" role="tab" id="sg-tab-${k}" data-tab="${k}" aria-controls="sg-${k}" aria-selected="${k === tab}">${sg(k)}</button>`;
     const panel = (k, html) => `<section id="sg-${k}" class="sg-${k}" role="tabpanel" tabindex="-1" aria-labelledby="sg-tab-${k}"${k === tab ? "" : " hidden"}>${html}</section>`;
     return frame(`<h1 class="vh">${playerName(g, "white")} – ${playerName(g, "black")}</h1>
-      <div class="sg-bar">${details(g)}<button class="linkbtn" data-another>${sg("another")}</button></div>
+      <div class="sg-bar"><button type="button" class="sg-back" data-another>${F.icon("arrow")}<span>${sg("games")}</span></button>${details(g)}</div>
       ${saved ? "" : `<p class="formerr">${sg("unsaved")}</p>`}
       <div class="sg-columns sg-review">
         ${stage(g, { at: ply, orientation })}
@@ -397,7 +420,7 @@
             <div data-practise>${practise(g)}</div>`)}
         </div>
       </div>`, (root) => {
-      root.querySelector("[data-another]").onclick = () => { stop(); picking = true; render(); };
+      root.querySelector("[data-another]").onclick = () => { stop(); F.go("#/single/games"); };
       root.querySelector("[data-study]").onclick = () => {
         const name = g[side].name;
         const site = /^https?:\/\/(?:www\.)?(lichess\.org|chess\.com)\//i.exec(g.url || "")?.[1].toLowerCase();
@@ -489,7 +512,7 @@
     const next = number < list.length ? `<a class="btn ghost" data-next href="#/single/train/${number + 1}">${t("ex.next")} →</a>`
       : `<a class="btn ghost" data-next href="#/single">${sg("back")}</a>`;
     return frame(`<h1 class="vh">${sg("train")}</h1>
-      <div class="sg-bar">${details(g)}<a class="linkbtn" href="#/single">${sg("back")}</a></div>
+      <div class="sg-bar"><a class="sg-back" href="#/single">${F.icon("arrow")}<span>${sg("back")}</span></a>${details(g)}</div>
       <div class="sg-columns sg-train">
         ${stage(g, { at: at - 1, orientation: p.orientation, plain: true })}
         <div class="sg-panel">
@@ -565,7 +588,8 @@
     });
   }
 
-  F.route(/^\/single$/, () => busy ? waiting() : picking ? picker() : review(game));
+  F.route(/^\/single$/, () => busy ? waiting() : game ? review(game) : picker());
+  F.route(/^\/single\/games$/, () => busy ? waiting() : picker());
   F.route(/^\/single\/train\/(\d+)$/, (i) => game ? train(game, +i)
     : { ...picker(), after: () => location.replace("#/single") });
 })();

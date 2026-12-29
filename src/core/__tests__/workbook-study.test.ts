@@ -100,7 +100,7 @@ describe("the workbook is a page of its own", () => {
 });
 
 describe("the study recommends workbook exercises beside the player's own", () => {
-  const WORDS = { en: ["Workbook exercises for you", "Exercises from your mistakes", "Open the whole workbook", "Typical of your level"], es: ["Ejercicios del cuaderno para ti", "Ejercicios con tus errores", "Abrir el cuaderno completo", "Típico de tu nivel"] };
+  const WORDS = { en: ["Exercises for your level", "Exercises from your mistakes", "Open all exercises", "Typical of your level"], es: ["Ejercicios para tu nivel", "Ejercicios con tus errores", "Ver todos los ejercicios", "Típico de tu nivel"] };
   for (const lang of ["en", "es"] as const) it(`#/exercises has both kinds (${lang})`, async () => {
     const { open } = app(study, lang);
     const page = await open("/exercises");

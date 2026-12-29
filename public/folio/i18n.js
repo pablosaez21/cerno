@@ -518,7 +518,7 @@
   /* ===== D · Criba × Folio: shorter copy (owner: "too much text") + the sieve pieces ===== */
   Object.assign(en, {
     "cover.kicker": "Your last games, annotated in your browser",
-    "cover.go": "Analyse", "cover.door.a": "Study", "cover.door.single": "Single game", "cover.door.b": "Workbook",
+    "cover.go": "Analyse", "cover.door.a": "Study", "cover.door.single": "Review", "cover.door.b": "Exercises",
     "cover.column": "Morphy's Opera game, Paris 1858, carved on a column: Stockfish reads each move and the red pencil corrects the errors",
     "cover.time": "4–5 minutes the first time, then only new games.",
     "cover.local": "Runs on this device. Nothing leaves it. AGPL.",
@@ -594,7 +594,7 @@
   });
   Object.assign(es, {
     "cover.kicker": "Tus últimas partidas, anotadas en tu navegador",
-    "cover.go": "Analizar", "cover.door.a": "Estudio", "cover.door.single": "Una partida", "cover.door.b": "Cuaderno",
+    "cover.go": "Analizar", "cover.door.a": "Estudio", "cover.door.single": "Revisión", "cover.door.b": "Ejercicios",
     "cover.column": "La partida de la Ópera de Morphy, París 1858, tallada en una columna: Stockfish lee cada jugada y el lápiz rojo corrige los errores",
     "cover.time": "4–5 minutos la primera vez; luego, solo las nuevas.",
     "cover.local": "Funciona en este dispositivo. Nada sale de él. AGPL.",
@@ -746,10 +746,10 @@
 
   // One game. Keep the two editions side by side, including failure states.
   const single = {
-    title: ["Review one game", "Analizar una partida"],
+    title: ["Game review", "Revisión de partida"],
     subtitle: ["Stockfish 19 and Maia-3 on both sides, in a few seconds.", "Stockfish 19 y Maia-3 en ambos bandos, en unos segundos."],
     toStudy: ["Back to study", "Volver al estudio"],
-    another: ["Another game", "Otra partida"],
+    games: ["Games", "Partidas"],
     back: ["Back to the game", "Volver a la partida"],
     recent: ["Recent games", "Últimas partidas"],
     find: ["Find games", "Buscar partidas"],

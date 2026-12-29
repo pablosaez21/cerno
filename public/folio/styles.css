@@ -1792,8 +1792,11 @@ button.sg-row { cursor: pointer; grid-template-columns: auto minmax(0, 1fr) max-
  * the stage's height, so nothing on this screen is ever below the fold on a desktop. */
 .sg:has(.sg-review, .sg-train) { padding-block: 0 16px; }
 main:has(.sg-review, .sg-train):focus-visible, .sg-moves:focus-visible { outline: 0; } /* a click on the board focuses main; the arrows that follow must not ring the page */
-.sg-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px 24px; min-height: 46px; }
-.sg-bar .linkbtn { min-height: 36px; font-size: 16px; display: inline-flex; align-items: center; }
+.sg-bar { display: flex; align-items: center; gap: 6px 20px; min-height: 46px; }
+.sg-back { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0; border: 0; background: none; font: 400 16px/1 var(--serif); color: var(--ink); text-decoration: none; cursor: pointer; }
+.sg-back .ico { width: 16px; height: 16px; transform: scaleX(-1); }
+.sg-back span { text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 4px; }
+@media (hover: hover) { .sg-back:hover { color: var(--red); } .sg-back:hover span { text-decoration-color: var(--red); } }
 .sg-facts { display: flex; min-width: 0; font-size: 15.5px; line-height: 1.4; color: var(--ink-2); white-space: nowrap; }
 .sg-facts span + span::before { content: "·"; margin: 0 .45em; color: var(--ink-3); }
 .sg-facts span:first-child { overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
@@ -1974,10 +1977,10 @@ html.mo .sg-tabs button::after { transition: transform var(--dur-slow) var(--eas
 }
 @media (max-width: 899px) {
   .sg:has(.sg-review, .sg-train) { max-width: 580px; }
-  .sg-bar { position: relative; padding-block: 4px 6px; }
-  .sg-bar .linkbtn { position: absolute; inset: 0 0 auto auto; min-height: 32px; font-size: 15px; }
-  .sg-facts { flex: 1; flex-wrap: wrap; font-size: 15px; line-height: 1.55; }
-  .sg-facts span:first-child { flex: 0 0 100%; padding-right: 148px; } /* the link's room */
+  .sg-bar { flex-wrap: wrap; gap: 2px 14px; padding-block: 4px 6px; }
+  .sg-back { min-height: 36px; font-size: 15px; }
+  .sg-facts { flex: 1 0 100%; flex-wrap: wrap; font-size: 15px; line-height: 1.55; }
+  .sg-facts span:first-child { flex: 0 0 100%; }
   .sg-facts span:nth-child(2)::before { content: none; }
   .sg-columns { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .sg-stage { --bar: 24px; --ranks: 14px; --files: 15px; --s: min(540px, 100vw - 2 * var(--gutter) - var(--bar) - var(--ranks), max(250px, 42svh)); justify-content: center; }

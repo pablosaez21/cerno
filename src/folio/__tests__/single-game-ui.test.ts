@@ -20,7 +20,7 @@ function openPage(lang: string, game?: SingleGame, study = false, seat?: string)
     return {
       innerHTML: "", style: {}, dataset: {}, value: "", hidden: false, getBoundingClientRect: () => ({ top: 0, bottom: 1, height: 1 }), onclick: () => {}, onsubmit: (() => {}) as (e: unknown) => void, replaceChildren() {}, oninput() {}, focus() {}, remove() {}, getAttribute: () => null, setAttribute() {}, removeAttribute() {},
       classList: { add() {}, toggle() {}, replace() {}, contains: () => false }, addEventListener() {},
-      querySelector: (q: string) => at(q), querySelectorAll: () => [],
+      querySelector: (q: string) => at(q), querySelectorAll: (...args: [string]): unknown[] => (args.length ? [] : []),
     };
   }
   const keys = new Set<(e: unknown) => void>();
@@ -29,15 +29,22 @@ function openPage(lang: string, game?: SingleGame, study = false, seat?: string)
     if (!elements.has(q)) elements.set(q, element());
     return elements.get(q)!;
   }
+  const session = new Map<string, string>();
   const location = { hash: "#/single", search: "?lang=" + lang, replace(hash: string) { this.hash = hash; } };
   const app: Record<string, unknown> = {};
   const ctx: Record<string, unknown> = {
-    CERNO_SINGLE: game, CERNO_DATA: study ? sampleStudy() : null, CernoApp: app, URLSearchParams, AbortController, scrollTo() {}, innerWidth: 1280, innerHeight: 800, history: { replaceState: (_: unknown, __: string, url: string) => { F.address = url; } }, setTimeout, clearTimeout,
+    CERNO_SINGLE: game, CERNO_DATA: study ? sampleStudy() : null, CernoApp: app, URLSearchParams, AbortController, scrollTo() {}, innerWidth: 1280, innerHeight: 800,
+    history: { replaceState: (_: unknown, __: string, url: string) => { F.address = url; location.hash = url; } }, setTimeout, clearTimeout,
     navigator: { language: lang }, location, addEventListener() {},
     document: { body: element(), documentElement: element(), getElementById: at, querySelector: () => null,
       get activeElement() { return El.focused; },
       addEventListener: (type: string, fn: (e: unknown) => void) => { if (type === "keydown") keys.add(fn); }, removeEventListener: (_: string, fn: (e: unknown) => void) => keys.delete(fn) },
     localStorage: { getItem: (key: string) => key === "cernod.singleSeat" && seat ? JSON.stringify(seat) : null },
+    sessionStorage: {
+      getItem: (key: string) => session.get(key) ?? null,
+      setItem: (key: string, value: string) => void session.set(key, value),
+      removeItem: (key: string) => void session.delete(key),
+    },
     matchMedia: () => ({ matches: true, addEventListener() {} }),
   };
   ctx.window = ctx;
@@ -92,7 +99,7 @@ function openPage(lang: string, game?: SingleGame, study = false, seat?: string)
     return { $, all: (q: string) => root.querySelectorAll(q), press, text: (q: string) => $(q).textContent.replace(/\s+/g, " ").trim() };
   };
   const dict = ctx.FOLIO_I18N as Record<string, Record<string, string>>;
-  return { ctx, page, mount, board, at, F, dict, app, label: F.lbl, location, move: (uci: string) => input!.onMove(uci.slice(0, 2), uci.slice(2, 4)) };
+  return { ctx, page, mount, board, at, F, dict, app, label: F.lbl, location, session, move: (uci: string) => input!.onMove(uci.slice(0, 2), uci.slice(2, 4)) };
 }
 
 describe("standalone single-game pages", () => {
@@ -120,6 +127,9 @@ describe("standalone single-game pages", () => {
       expect(p.html).toContain(lang === "es" ? "Stockfish 19 y Maia-3 en ambos bandos" : "Stockfish 19 and Maia-3 on both sides");
       expect(p.doors).toContain('data-door="single" aria-current="true"');
       expect(p.doors.match(/data-door=/g)).toHaveLength(3);
+      expect(p.doors).toContain(lang === "es" ? ">Revisión<" : ">Review<");
+      expect(p.doors).toContain(lang === "es" ? ">Ejercicios<" : ">Exercises<");
+      expect(p.doors).not.toMatch(/Una partida|Single game|Cuaderno|Workbook/);
       F.render = () => {}; // Read the updated markup from the real route after each click.
       p.after(at("main"));
       at(".cover-paste").onclick();
@@ -769,7 +779,7 @@ describe("standalone single-game pages", () => {
     });
 
     it("stops at once, with the game back on the board, whenever the reader moves away from it", () => {
-      const { $, on, play, board, g, press, all, F } = open();
+      const { $, on, play, board, g, press, all, location } = open();
       const leave: [string, () => void][] = [
         ["pressing its button again", () => play("best")],
         ["the overview tab", () => $('[data-tab="overview"]').click()],
@@ -788,11 +798,57 @@ describe("standalone single-game pages", () => {
         expect(all(".mv.cur").map((b) => b.dataset.ply), name).toEqual(["5"]);
         expect([$(".sg-playing").hidden, $(".sg-impact").hidden], name).toEqual([true, false]);
       }
-      let rendered = 0;
-      F.render = () => { rendered++; };
       play("ref");
       $("[data-another]").click();
-      expect([on(), board._lineToken, board.fen, rendered]).toEqual([false, null, g.plies[4].fen, 1]);
+      expect([on(), board._lineToken, board.fen, location.hash]).toEqual([false, null, g.plies[4].fen, "#/single/games"]);
+    });
+
+    it("returns to the searched games list via the back arrow and keeps it across reloads", async () => {
+      const g = lost();
+      const { page, at, F, app, session } = openPage("es");
+      const list = [{
+        opening: { eco: "A40", name: "Englund Gambit" },
+        game: { result: "loss", playerColor: "white", white: { name: "pablosae", rating: 1554 }, black: { name: "RichWinkler", rating: 1549 }, timeControl: { base: 180, increment: 2 }, endTime: 0 },
+      }];
+      F.store.get = () => ({ user: "pablosae", src: "chesscom" });
+      app.recentGames = async () => list;
+      app.reviewSingle = async () => ({ review: g, saved: true });
+      F.render = () => {};
+      page("/single").after(at("main"));
+      at(".cover-form").onsubmit({ preventDefault() {} });
+      await new Promise((r) => setTimeout(r));
+      expect(session.get("cerno.singleRecent")).toContain("RichWinkler");
+      // Simulate picking the game: review opens on #/single with #/single/games pushed behind it, and a back arrow.
+      const reviewPage = page("/single/games");
+      expect(reviewPage.html).toContain("RichWinkler");
+      // Reload in a fresh page context with the saved game and the same sessionStorage: clicking back shows the list immediately.
+      const reloaded = openPage("es", g);
+      reloaded.session.set("cerno.singleRecent", session.get("cerno.singleRecent")!);
+      const view = reloaded.mount("/single");
+      expect(view.$("[data-another]").className).toBe("sg-back");
+      expect(view.text("[data-another]")).toBe("Partidas");
+      view.$("[data-another]").click();
+      expect(reloaded.location.hash).toBe("#/single/games");
+      const backToList = reloaded.page("/single/games");
+      expect(backToList.html).toContain("RichWinkler");
+      expect(backToList.html).toContain("sg-recent");
+      // The browser history entry recorded #/single/games before moving to #/single when an analysis finished.
+      const fresh = openPage("es");
+      fresh.F.store.get = () => ({ user: "pablosae", src: "chesscom" });
+      fresh.app.recentGames = async () => list;
+      fresh.app.reviewSingle = async () => ({ review: g, saved: true });
+      fresh.F.render = () => {};
+      const gameBtn = { dataset: { game: "0" }, onclick: () => {} };
+      const pickerRoot = fresh.at("main");
+      pickerRoot.querySelectorAll = (q: string) => q === "[data-game]" ? [gameBtn] : [];
+      fresh.page("/single").after(pickerRoot);
+      fresh.at(".cover-form").onsubmit({ preventDefault() {} });
+      await new Promise((r) => setTimeout(r));
+      fresh.page("/single").after(pickerRoot);
+      gameBtn.onclick();
+      await new Promise((r) => setTimeout(r));
+      expect(fresh.F.address).toBe("#/single/games");
+      expect(fresh.location.hash).toBe("#/single");
     });
 
     it("goes back to the game on its own at the end, and a line that was cancelled never does", async () => {
