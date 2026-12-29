@@ -1657,15 +1657,15 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
 /* =================== Cloud account & sync =================== */
 /* A running-head action of its own. Only Export gives up its place on a narrow page. */
 .acct-btn {
-  appearance: none; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 7px;
-  min-height: 38px; border: 1px solid var(--rule); border-radius: 24px; padding: 0 14px 0 10px;
-  color: var(--ink); background: transparent; text-decoration: none; cursor: pointer;
-  font: 500 14px/1 var(--sans); font-variant-caps: normal; letter-spacing: normal; white-space: nowrap;
-  transition: background-color var(--dur-mod), border-color var(--dur-mod), transform var(--dur-fast) var(--ease-out);
+  appearance: none; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; border: 0; border-radius: 0; padding: 0 8px;
+  color: var(--ink-2); background: transparent; text-decoration: none; cursor: pointer;
+  font: 500 13.5px/1 var(--sans); font-variant-caps: normal; letter-spacing: normal; white-space: nowrap;
+  transition: color var(--dur-mod), background-color var(--dur-mod), transform var(--dur-fast) var(--ease-out);
 }
 .acct-avatar {
-  display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: 50%;
-  background: var(--paper-2); border: 1px solid var(--rule); font: italic 500 21px/1 var(--serif);
+  display: inline-grid; place-items: center; width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 50%;
+  background: var(--paper-2); border: 0; color: var(--ink); font: italic 500 19px/1 var(--serif);
 }
 .acct-btn.acct-avatar { position: relative; }
 .acct-avatar .acct-dot { position: absolute; bottom: 1px; right: 0; width: 9px; height: 9px; box-shadow: 0 0 0 2px var(--paper); }
@@ -1823,7 +1823,8 @@ html:has(.acct-sheet[open]) { overflow: hidden; }
   .acct-danger { margin-left: 0; }
 }
 @media (hover: hover) and (pointer: fine) {
-  .acct-btn:hover { border-color: var(--ink); background: var(--paper-2); }
+  .acct-btn:hover { color: var(--ink); }
+  .acct-btn.acct-avatar:hover { background: var(--paper-3, var(--paper-2)); }
   .acct-fields .acct-google:hover { background: #f0f3f8; }
   .acct-hist summary:hover .acct-player { color: var(--red); }
   .acct-text:hover, .acct-sheet .xp-x:hover { color: var(--red); text-decoration-color: currentColor; }
