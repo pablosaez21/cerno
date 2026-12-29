@@ -55,8 +55,10 @@ export function moveAccuracy(winBefore: number, winAfter: number): number {
  * Game accuracy per colour, Lichess `AccuracyPercent.gameAccuracy`: the mean of a
  * volatility-weighted mean and a harmonic mean of move accuracies.
  * `whitePercents[i]` is White's win percentage after ply i (index 0 = start).
+ * When `movePercents` is given, ply `i + 1` uses `movePercents[i]` (`[whiteBefore, whiteAfter]`)
+ * for its move accuracy so pass-1 and pass-2 budgets are never mixed on one move.
  */
-export function gameAccuracy(whitePercents: number[]): { white?: number; black?: number } {
+export function gameAccuracy(whitePercents: number[], movePercents?: [number, number][]): { white?: number; black?: number } {
   const n = whitePercents.length;
   if (n < 2) return {};
   const windowSize = Math.max(2, Math.min(8, Math.floor((n - 1) / 10)));
@@ -68,8 +70,7 @@ export function gameAccuracy(whitePercents: number[]): { white?: number; black?:
   const per: Record<"white" | "black", { acc: number; w: number }[]> = { white: [], black: [] };
   for (let i = 0; i + 1 < n && i < weights.length; i++) {
     const color = i % 2 === 0 ? "white" : "black";
-    const prev = whitePercents[i];
-    const next = whitePercents[i + 1];
+    const [prev, next] = movePercents?.[i] ?? [whitePercents[i], whitePercents[i + 1]];
     const acc = color === "white" ? moveAccuracy(prev, next) : moveAccuracy(100 - prev, 100 - next);
     per[color].push({ acc, w: weights[i] });
   }

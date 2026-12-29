@@ -6,6 +6,7 @@
 
 - **Win %**: the player's win probability, 0 to 100, from the Lichess formula (`src/core/winprob.ts`). Mate is 0 or 100.
 - **Loss** of a move: win % before the move minus win % after it, for the player who moved. Never negative.
+- **Accuracy** of a game: Lichess `AccuracyPercent` (`src/core/winprob.ts`), purely from Stockfish (never Maia). Each move compares same-budget evaluations: pass-2 `before`/`after` where verified, pass-1 `before`/`after` otherwise, so pass-1 noise before a pass-2 blunder does not distort its accuracy.
 - **Judgement**: inaccuracy ≥ 5, mistake ≥ 10, blunder ≥ 15 points (Lichess thresholds). Only moves re-analysed in pass 2 are judged.
 - **Error** in counts such as `errorsPer100` means mistake or blunder. Inaccuracies are counted apart.
 - `ply`: 1 is White's first move. `EvidenceRef = { gameId, ply }` points to the player's move at that ply; look it up in `errors` (same `gameId` and `ply`). If it is not there, it points to a position of the game (for example, the end of the opening).

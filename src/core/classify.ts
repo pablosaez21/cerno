@@ -236,7 +236,14 @@ export function classifyGame(a: AnalyzedGame): GameAnalysis {
   }
 
   const whiteCurve = [winPercentWhite(scoreOf(a, 0)), ...parsed.plies.map((p) => winPercentWhite(a.deep[p.ply]?.after.score ?? scoreOf(a, p.ply)))];
-  const acc = gameAccuracy(whiteCurve)[me];
+  // Measure each move's accuracy within a single search budget: deep before/after where verified, pass-1 before/after otherwise.
+  const movePairs: [number, number][] = parsed.plies.map((p) => {
+    const d = a.deep[p.ply];
+    return d
+      ? [winPercentWhite(d.before.score), winPercentWhite(d.after.score)]
+      : [winPercentWhite(scoreOf(a, p.ply - 1)), winPercentWhite(scoreOf(a, p.ply))];
+  });
+  const acc = gameAccuracy(whiteCurve, movePairs)[me];
 
   return {
     game,

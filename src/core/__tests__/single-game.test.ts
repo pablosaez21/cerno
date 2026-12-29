@@ -262,6 +262,25 @@ describe("one game, both perspectives", () => {
     expect(reversed.sides).toEqual(g.sides);
   });
 
+  it("computes game accuracy from same-budget before/after pairs when pass 1 and pass 2 disagree", () => {
+    const a = singleFixture();
+    // Pass 1 missed White's tactic before ply 5 (evals[4] = 0), while pass 2 saw +350 before and 0 after.
+    a.deep[5] = {
+      before: { lines: [{ score: { cp: 350 }, pv: ["d2d4"], depth: 18 }], score: { cp: 350 }, nodes: 500_000 },
+      after: { lines: [{ score: { cp: 0 }, pv: ["d8d5"], depth: 18 }], score: { cp: 0 }, nodes: 500_000 },
+    };
+    delete a.deep[6];
+    a.evals[5] = { lines: [{ score: { cp: 0 }, pv: ["d8d5"], depth: 14 }], score: { cp: 0 }, nodes: 60_000 };
+    const g = buildSingleGame(a);
+    const curve = a.evals.map((e, i) => winPercentWhite(a.deep[i]?.after.score ?? e.score));
+    const pairs = a.parsed.plies.map((p): [number, number] => a.deep[p.ply]
+      ? [winPercentWhite(a.deep[p.ply].before.score), winPercentWhite(a.deep[p.ply].after.score)]
+      : [winPercentWhite(a.evals[p.ply - 1].score), winPercentWhite(a.evals[p.ply].score)]);
+    // Naive curve sees 50 -> 50 at ply 5 and misses the 28-point blunder; same-budget deep pair scores the real drop.
+    expect(g.sides.white.accuracy).toBeCloseTo(gameAccuracy(curve, pairs).white!, 1);
+    expect(gameAccuracy(curve).white! - g.sides.white.accuracy!).toBeGreaterThan(15);
+  });
+
   for (const source of ["chesscom", "lichess", "pgn"] as const) it("shows both population estimates and both ladders on " + source + "’s scale", async () => {
     const a = singleFixture(source), peers = singlePeers(a), g = buildSingleGame(a, peers);
     const offset = source === "chesscom" ? 360 : 0;
