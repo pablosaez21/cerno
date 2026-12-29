@@ -12,15 +12,6 @@
     "acct.title": "Sign in or create an account",
     "acct.intro": "Keep your analyses and exercise progress in sync across devices.",
     "acct.google": "Continue with Google",
-    "acct.or": "or",
-    "acct.email": "Email",
-    "acct.emailPh": "you@example.com",
-    "acct.continue": "Send sign-in link",
-    "acct.inbox": "Check your email",
-    "acct.codeSent": "Open the link or enter the 6-digit code sent to {email}.",
-    "acct.code": "6-digit code",
-    "acct.verify": "Verify code",
-    "acct.change": "Change email",
     "acct.status.loading": "Checking session…",
     "acct.status.syncing": "Syncing…",
     "acct.status.synced": "Synced",
@@ -72,15 +63,6 @@
     "acct.title": "Iniciar sesión o crear cuenta",
     "acct.intro": "Sincroniza tus análisis y tu progreso en los ejercicios entre dispositivos.",
     "acct.google": "Continuar con Google",
-    "acct.or": "o",
-    "acct.email": "Correo electrónico",
-    "acct.emailPh": "tu@correo.com",
-    "acct.continue": "Enviar enlace de acceso",
-    "acct.inbox": "Revisa tu correo",
-    "acct.codeSent": "Abre el enlace o escribe el código de 6 dígitos enviado a {email}.",
-    "acct.code": "Código de 6 dígitos",
-    "acct.verify": "Verificar código",
-    "acct.change": "Cambiar correo",
     "acct.status.loading": "Comprobando sesión…",
     "acct.status.syncing": "Sincronizando…",
     "acct.status.synced": "Sincronizado",
@@ -133,7 +115,7 @@
     <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.441 1.346l2.581-2.582C13.464.892 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58Z"/>
   </svg>`;
 
-  let otpEmail = "", busy = false, localErr = "";
+  let busy = false, localErr = "";
   let owner = st.user?.id;
 
   function statusLabel() {
@@ -287,22 +269,12 @@
     if (st.status === "loading" || (st.user && st.status === "signed_out")) return `<p role="status" class="small muted">${copy("status.loading")}</p>`;
 
     if (!st.user) {
-      const google = st.googleEnabled && !otpEmail;
       return `<div class="acct-auth">
-        <div>${title(otpEmail ? "inbox" : "title")}
-          <p class="acct-intro">${otpEmail ? esc(t("acct.codeSent", { email: otpEmail })) : copy("intro")}</p>
+        <div>${title("title")}
+          <p class="acct-intro">${copy("intro")}</p>
         </div>
         <div class="acct-fields">
-          ${google ? `<button class="btn acct-google" type="button" data-acct-google>${googleG}${copy("google")}</button>
-            <div class="acct-or">${copy("or")}</div>` : ""}
-          ${otpEmail ? `<form class="acct-form" data-acct-verify>
-            <input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" required autocomplete="one-time-code" aria-label="${copy("code")}" placeholder="000000">
-            <button type="submit" class="btn ink">${copy("verify")}</button>
-            <button type="button" class="acct-text" data-acct-reset-otp>${copy("change")}</button>
-          </form>` : `<form class="acct-form" data-acct-send>
-            <label>${copy("email")}<input name="email" type="email" required autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="${copy("emailPh")}"></label>
-            <button type="submit" class="btn ink">${copy("continue")}${F.icon("arrow")}</button>
-          </form>`}
+          <button class="btn acct-google" type="button" data-acct-google>${googleG}${copy("google")}</button>
           ${warning}
         </div>
       </div>`;
@@ -400,7 +372,7 @@
   cloud.onChange(() => {
     if (owner !== st.user?.id) {
       owner = st.user?.id;
-      otpEmail = localErr = "";
+      localErr = "";
     }
     refresh();
     const tpl = document.createElement("template");
@@ -442,21 +414,10 @@
       }
     };
 
-    box.addEventListener("input", (e) => {
-      if (e.target.name === "code") e.target.value = e.target.value.replace(/\s/g, "").slice(0, 6);
-    });
     box.addEventListener("submit", (e) => {
       e.preventDefault();
       const form = e.target, fd = new FormData(form);
-      if (form.matches("[data-acct-send]")) {
-        const email = fd.get("email").trim();
-        run(async () => {
-          await cloud.sendEmailOtp(email);
-          if (!st.user) otpEmail = email;
-        }, "input");
-      } else if (form.matches("[data-acct-verify]")) {
-        run(() => cloud.verifyEmailOtp(otpEmail, fd.get("code")), "[name=code]");
-      } else if (form.matches("[data-acct-handles]")) {
+      if (form.matches("[data-acct-handles]")) {
         run(async () => {
           await cloud.saveHandles({ chesscom: fd.get("chesscom"), lichess: fd.get("lichess") });
           // The cover can predate sign-in. Pick up the new defaults on its next visit.
@@ -471,15 +432,6 @@
       if (!btn || busy) return;
       const data = btn.dataset;
       if ("acctGoogle" in data) return run(() => cloud.signInWithGoogle());
-      if ("acctResetOtp" in data) {
-        const email = otpEmail;
-        otpEmail = localErr = "";
-        draw(box);
-        const field = box.querySelector("[name=email]");
-        field.value = email;
-        field.select();
-        return;
-      }
       if (data.acctConflict) return run(async () => {
         await cloud.resolveConflict(data.acctConflict);
         // Some controllers clear the conflict but still gate sync on needs_choice.
