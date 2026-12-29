@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, evalKey, type AnalyzedGame, type EvalCache } from "../analyze";
+import { DEFAULT_SETTINGS, evalKey, reviewSettings, type AnalyzedGame, type EvalCache } from "../analyze";
 import { EnginePool, type UciTransport } from "../engine";
 import { parseGameMoves } from "../game";
 import { maiaLegalMoves, type MaiaPrediction } from "../maia";
@@ -51,6 +51,28 @@ function analyzedGame(): AnalyzedGame {
 }
 
 describe("peer analysis", () => {
+  it("only splits a game's population searches for standalone review, independently of worker count", async () => {
+    const games = [analyzedGame()];
+    const sk = await predictPeers(games, { predict: uniform });
+    const run = async (workers: number, settings = DEFAULT_SETTINGS) => {
+      const log: string[] = [];
+      const pool = new EnginePool(() => fakeTransport(log), workers);
+      await pool.start();
+      try {
+        const decisions = await evaluatePeers(sk, games, { pool, settings });
+        const tasks = log.filter((cmd) => cmd === "ucinewgame").length;
+        const positions = log.filter((cmd) => cmd.startsWith("position fen ")).sort();
+        return { decisions, tasks, positions };
+      } finally { pool.stop(); }
+    };
+    const study = await run(3);
+    const review = await run(3, reviewSettings());
+    expect(study.tasks).toBe(1);
+    expect(review.tasks).toBeGreaterThan(1);
+    expect(review.positions).toEqual(study.positions);
+    expect(review).toEqual(await run(1, reviewSettings()));
+  });
+
   it("builds decisions for both sides, keeps fast moves out of scope, and reuses cached searches", async () => {
     const games = [analyzedGame()];
     const sk = await predictPeers(games, { predict: uniform });

@@ -2,7 +2,7 @@
 //  predictPeers: Maia-3 at five Elo levels (needs only the parsed games).
 //  PeerStage: Stockfish on the candidate moves at the pass-1 budget, game by game as each one gets
 //  its pass-1 evals and its predictions; evaluatePeers runs it when both are already there.
-import { evalKey, PRIORITY, type AnalysisSettings, type AnalyzedGame } from "./analyze";
+import { evalKey, PRIORITY, submitSearches, type AnalysisSettings, type AnalyzedGame } from "./analyze";
 import { abortError, deferred, untilAbort, type Deferred } from "./async";
 import { fenOf, parseStdUci, positionFromFen } from "./chess";
 import type { EnginePool } from "./engine";
@@ -240,21 +240,19 @@ export class PeerStage {
     this.plannedGames++;
     this.planned += search.length;
     if (search.length) {
-      deps.pool
-        .submit({
-          requests: search.map((fen) => ({ fen, nodes: s.pass1Nodes, multiPv: 1 })),
-          priority: PRIORITY.candidates,
-          weight: search.length,
-          signal: deps.signal,
-          onResult: ({ fen }, ev) => {
-            const key = store.get(fen);
-            if (key) this.writes.add(deps.cache?.setEval(key, ev));
-            this.candidates.get(fen)!.resolve(ev);
-            this.done++;
-            this.report();
-          },
-        })
-        .catch((e: Error) => this.finished.reject(e));
+      submitSearches(deps.pool, s, {
+        requests: search.map((fen) => ({ fen, nodes: s.pass1Nodes, multiPv: 1 })),
+        priority: PRIORITY.candidates,
+        weight: search.length,
+        signal: deps.signal,
+        onResult: ({ fen }, ev) => {
+          const key = store.get(fen);
+          if (key) this.writes.add(deps.cache?.setEval(key, ev));
+          this.candidates.get(fen)!.resolve(ev);
+          this.done++;
+          this.report();
+        },
+      }).catch(this.finished.reject);
     }
     this.report();
     // Not awaited: the next game is planned meanwhile, and a pool slot is never held waiting.

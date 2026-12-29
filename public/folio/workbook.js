@@ -7,7 +7,7 @@
 
   /* ---------- strings (kept here, merged into the dictionaries) ---------- */
   Object.assign(I.en, {
-    "wb.name": "Workbook",
+    "wb.name": "Exercises",
     "wb.door.t": "Exercises for your rating",
     "wb.door.attack": "Attack", "wb.door.mixed": "No clue", "wb.door.defense": "Defense",
     "wb.loadErrHint": "Check the connection and try again. Nothing you did here is lost.",
@@ -18,7 +18,7 @@
     "wb.againGo": (p) => `Try the ${p.n === 1 ? "missed one" : `${p.n} missed`} again`,
     "wb.againTitle": "Series {k}, again",
     "wb.title": "Exercises for your rating",
-    "wb.toWorkbook": "Open the whole workbook", "wb.toStudy": "Your study",
+    "wb.toWorkbook": "Open all exercises", "wb.toStudy": "Your study",
     "wb.turk": "The Turk, 1770", "wb.turk.a": "Its story, on\u00a0the\u00a0BBC", "wb.turk.url": "https://www.bbc.com/news/magazine-21876120",
     "wb.tryThis": "Try this one",
     "wb.soon": "soon",
@@ -59,7 +59,7 @@
     "wb.reveal": "Solution",
     "wb.why.wrong": "And if you play something else?", "wb.why.data": "The numbers", "wb.why.line": "Move by move",
     "wb.next": "Next",
-    "wb.back": "Workbook",
+    "wb.back": "Exercises",
     "wb.solution": "Solution",
     "wb.theme": "Theme",
     "wb.had.attack": "There was a tactic.",
@@ -118,10 +118,10 @@
     "wb.score": (p) => `${p.right} <small>of ${p.n}</small>`, "wb.res.ok": "right", "wb.res.no": "missed",
     "wb.goal": (p) => `${p.fast} within ${p.secs} s. Goal: ${p.need}.`, "wb.goalMet": (p) => `Goal reached: ${p.fast} within ${p.secs} s.`,
     "wb.doneNext": "Next series",
-    "wb.doneBack": "Back to the workbook",
+    "wb.doneBack": "Back to exercises",
     "wb.empty": "This band is not ready yet.",
-    "wb.loading": "Opening the workbook…",
-    "wb.loadErr": "The workbook could not be loaded.",
+    "wb.loading": "Opening exercises…",
+    "wb.loadErr": "The exercises could not be loaded.",
     "wb.tag.mate": "mate", "wb.tag.fork": "fork", "wb.tag.free_piece": "a loose piece", "wb.tag.back_rank_mate": "back-rank mate",
     "wb.tag.promotion": "promotion", "wb.tag.material": "winning material", "wb.tag.threat": "there is a threat", "wb.tag.trap": "the natural move loses",
     "wb.tag.nothing": "nothing to find", "wb.tag.open_file": "rook to an open file", "wb.tag.outpost": "piece to an outpost", "wb.tag.worst_piece": "improve the worst piece",
@@ -129,7 +129,7 @@
     "wb.tag.minor_ending": "minor-piece ending", "wb.tag.queen_ending": "queen ending", "wb.tag.weak_f7": "the weak point f7 (f2)",
   });
   Object.assign(I.es, {
-    "wb.name": "Cuaderno",
+    "wb.name": "Ejercicios",
     "wb.door.t": "Ejercicios para tu Elo",
     "wb.door.attack": "Ataque", "wb.door.mixed": "Sin pista", "wb.door.defense": "Defensa",
     "wb.loadErrHint": "Revisa la conexión y vuelve a probar. No se pierde nada de lo que hiciste aquí.",
@@ -140,7 +140,7 @@
     "wb.againGo": (p) => `Repetir ${p.n === 1 ? "la fallada" : `las ${p.n} falladas`}`,
     "wb.againTitle": "Serie {k}, otra vez",
     "wb.title": "Ejercicios para tu Elo",
-    "wb.toWorkbook": "Abrir el cuaderno completo", "wb.toStudy": "Tu estudio",
+    "wb.toWorkbook": "Ver todos los ejercicios", "wb.toStudy": "Tu estudio",
     "wb.turk": "El Turco, 1770", "wb.turk.a": "Su historia, en\u00a0la\u00a0BBC", "wb.turk.url": "https://www.bbc.com/mundo/noticias-50508973",
     "wb.tryThis": "Prueba esta",
     "wb.soon": "pronto",
@@ -181,7 +181,7 @@
     "wb.reveal": "Solución",
     "wb.why.wrong": "¿Y si juegas otra cosa?", "wb.why.data": "Los números", "wb.why.line": "Jugada a jugada",
     "wb.next": "Siguiente",
-    "wb.back": "Cuaderno",
+    "wb.back": "Ejercicios",
     "wb.solution": "Solución",
     "wb.theme": "Tema",
     "wb.had.attack": "Había una táctica.",
@@ -240,10 +240,10 @@
     "wb.score": (p) => `${p.right} <small>de ${p.n}</small>`, "wb.res.ok": "bien", "wb.res.no": "fallada",
     "wb.goal": (p) => `${p.fast} en ${p.secs} s o menos. Objetivo: ${p.need}.`, "wb.goalMet": (p) => `Objetivo cumplido: ${p.fast} en ${p.secs} s o menos.`,
     "wb.doneNext": "Serie siguiente",
-    "wb.doneBack": "Volver al cuaderno",
+    "wb.doneBack": "Volver a los ejercicios",
     "wb.empty": "Este tramo aún no está listo.",
-    "wb.loading": "Abriendo el cuaderno…",
-    "wb.loadErr": "No se ha podido cargar el cuaderno.",
+    "wb.loading": "Abriendo los ejercicios…",
+    "wb.loadErr": "No se han podido cargar los ejercicios.",
     "wb.tag.mate": "mate", "wb.tag.fork": "horquilla", "wb.tag.free_piece": "pieza suelta", "wb.tag.back_rank_mate": "mate en la última fila",
     "wb.tag.promotion": "coronación", "wb.tag.material": "ganar material", "wb.tag.threat": "hay una amenaza", "wb.tag.trap": "la jugada natural pierde",
     "wb.tag.nothing": "nada que buscar", "wb.tag.open_file": "torre a columna abierta", "wb.tag.outpost": "pieza a una avanzada", "wb.tag.worst_piece": "mejorar la peor pieza",
@@ -252,18 +252,18 @@
   });
 
   Object.assign(I.en, {
-    "wb.go": "Train", "wb.why.ai": "Explanation written by an AI.", "wb.study": (p) => `${p.n} workbook ${p.n === 1 ? "exercise" : "exercises"} for this`,
-    "wb.recs": "Workbook exercises for you", "wb.recs.band": "Choose your rating in the workbook and the ones you should do will be here.",
-    "wb.study.see": "Result", "wb.study.next": "Next: {cat}", "wb.study.back": "All your exercises", "wb.study.more": "More in the workbook: {cat}",
+    "wb.go": "Train", "wb.why.ai": "Explanation written by an AI.", "wb.study": (p) => `${p.n} ${p.n === 1 ? "exercise" : "exercises"} for this`,
+    "wb.recs": "Exercises for your level", "wb.recs.band": "Choose your rating in Exercises and the ones you should do will be here.",
+    "wb.study.see": "Result", "wb.study.next": "Next: {cat}", "wb.study.back": "All your exercises", "wb.study.more": "More exercises: {cat}",
     "wb.pick.src": "You play on", "wb.pick.tc": "Pace", "wb.pick.elo": "Your rating", "wb.pick.ref": "Approx., by ChessGoals",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Pawn", "Passed pawn", "Knight", "Bishop", "Rook", "Queen", "King"],
     "wb.sheet": "Your scoresheet", "wb.sheetGave": "looked",
   });
   Object.assign(I.es, {
-    "wb.go": "Entrenar", "wb.why.ai": "Explicación escrita por una IA.", "wb.study": (p) => `${p.n} ${p.n === 1 ? "ejercicio" : "ejercicios"} del cuaderno para esto`,
-    "wb.recs": "Ejercicios del cuaderno para ti", "wb.recs.band": "Elige tu Elo en el cuaderno y aquí saldrán los que te conviene hacer.",
-    "wb.study.see": "Resultado", "wb.study.next": "Siguiente: {cat}", "wb.study.back": "Todos tus ejercicios", "wb.study.more": "Más en el cuaderno: {cat}",
+    "wb.go": "Entrenar", "wb.why.ai": "Explicación escrita por una IA.", "wb.study": (p) => `${p.n} ${p.n === 1 ? "ejercicio" : "ejercicios"} para esto`,
+    "wb.recs": "Ejercicios para tu nivel", "wb.recs.band": "Elige tu Elo en Ejercicios y aquí saldrán los que te conviene hacer.",
+    "wb.study.see": "Resultado", "wb.study.next": "Siguiente: {cat}", "wb.study.back": "Todos tus ejercicios", "wb.study.more": "Más ejercicios: {cat}",
     "wb.pick.src": "Juegas en", "wb.pick.tc": "Ritmo", "wb.pick.elo": "Tu Elo", "wb.pick.ref": "Aprox., según ChessGoals",
     "wb.tc.rapid": "Rapid", "wb.tc.blitz": "Blitz", "wb.tc.rapid.s": "10+ min", "wb.tc.blitz.s": "3–5 min",
     "wb.rank": ["Peón", "Peón pasado", "Caballo", "Alfil", "Torre", "Dama", "Rey"],
@@ -338,7 +338,7 @@
   function meta(o) {
     return Object.assign({ noDock: true, noRibbon: true, noHead: true, standalone: true, where: t("wb.name"), back: toStudy(), title: t("wb.name") }, o);
   }
-  const topbar = () => `<div class="wb-top"><a class="wb-home" href="#/">${F.mark()}Cerno</a><span class="wb-top-r">${toStudy()}${F.accountBtn ? F.accountBtn() : ""}${F.langSwitch()}${F.themeBtn()}</span></div>`;
+  const topbar = (doors = false) => `<div class="wb-top"><a class="wb-home" href="#/">${F.mark()}Cerno</a>${doors ? F.doors("wb") : ""}<span class="wb-top-r">${toStudy()}${F.accountBtn ? F.accountBtn() : ""}${F.langSwitch()}${F.themeBtn()}</span></div>`;
   /** The exercises the analysis recommends (#/workbook/study/…) are pages of the study: its frame, under Exercises. */
   const studyMeta = (o) => Object.assign({ nav: "exercises", ribbon: "exercises", where: t("nav.exercises"), title: t("nav.exercises") }, o);
   const frame = (study) => (study ? { meta: studyMeta, top: "" } : { meta, top: topbar() });
@@ -520,7 +520,8 @@
     const due = WBData.due(F.store, file, now);
     const review = due.length
       ? `<div class="wb-review"><p>${t("wb.reviewDue", { n: due.length })}</p><button type="button" class="btn sm primary" data-review>${t("wb.reviewGo")}</button></div>` : "";
-    const html = `${topbar()}<div class="wb wbh">
+    const html = `${topbar(true)}<div class="wb wbh">
+      <div class="wb-mobile-doors">${F.doors("wb")}</div>
       <div class="wbh-top"><div class="wbh-l">
         <h1 class="title">${t("wb.title")}</h1>
         ${picker(mine)}

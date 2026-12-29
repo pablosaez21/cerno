@@ -1,6 +1,7 @@
 // Game sources: Chess.com public API, Lichess export API and PGN files.
 // All three normalise to GameRecord. Network calls take an injectable fetch.
-import { parsePgn } from "chessops/pgn";
+import { makePgn, parsePgn } from "chessops/pgn";
+import { parseGameMoves } from "./game";
 import type { Color, GameRecord, GameResult, Termination, TimeClass } from "./types";
 
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
@@ -299,23 +300,7 @@ export function readPgnFile(text: string, player: string, opts: Pick<FetchOption
     if (!playerColor) return;
     const res = h.get("Result") ?? "*";
     if (res === "*") return;
-    const result: GameResult =
-      res === "1/2-1/2" ? "draw" : (res === "1-0") === (playerColor === "white") ? "win" : "loss";
-    const timeControl = parseTimeControl(h.get("TimeControl"));
-    const g: GameRecord = {
-      id: `pgn:${h.get("Link") ?? h.get("Site") ?? ""}:${h.get("Date") ?? ""}:${h.get("UTCTime") ?? h.get("EndTime") ?? ""}:${white}:${black}:${index}`,
-      source: "pgn",
-      url: urlOf(h.get("Link") ?? h.get("Site")),
-      pgn: chunk,
-      white: { name: white, rating: num(h.get("WhiteElo")) },
-      black: { name: black, rating: num(h.get("BlackElo")) },
-      playerColor,
-      result,
-      termination: pgnTermination(h, res),
-      timeClass: timeClassFromControl(timeControl),
-      timeControl,
-      endTime: dateOf(h.get("UTCDate") ?? h.get("Date"), h.get("UTCTime") ?? h.get("EndTime")),
-    };
+    const g = pgnRecord(h, chunk, index, playerColor);
     if (keepClass(g, opts.timeClasses)) out.push(g);
   });
   // Most recent first when dates are known, keeping file order otherwise.
@@ -324,6 +309,29 @@ export function readPgnFile(text: string, player: string, opts: Pick<FetchOption
     .sort((a, b) => (b.g.endTime ?? -b.i) - (a.g.endTime ?? -a.i))
     .map(({ g }) => g)
     .slice(0, opts.max);
+}
+
+function pgnRecord(h: Map<string, string>, chunk: string, index: number, playerColor: Color): GameRecord {
+  const white = h.get("White") ?? "?";
+  const black = h.get("Black") ?? "?";
+  const res = h.get("Result") ?? "*";
+  const result: GameResult =
+    res === "1/2-1/2" || res === "*" ? "draw" : (res === "1-0") === (playerColor === "white") ? "win" : "loss";
+  const timeControl = parseTimeControl(h.get("TimeControl"));
+  return {
+    id: `pgn:${h.get("Link") ?? h.get("Site") ?? ""}:${h.get("Date") ?? ""}:${h.get("UTCTime") ?? h.get("EndTime") ?? ""}:${white}:${black}:${index}`,
+    source: "pgn",
+    url: urlOf(h.get("Link") ?? h.get("Site")),
+    pgn: chunk,
+    white: { name: white, rating: num(h.get("WhiteElo")) },
+    black: { name: black, rating: num(h.get("BlackElo")) },
+    playerColor,
+    result,
+    termination: pgnTermination(h, res),
+    timeClass: timeClassFromControl(timeControl),
+    timeControl,
+    endTime: dateOf(h.get("UTCDate") ?? h.get("Date"), h.get("UTCTime") ?? h.get("EndTime")),
+  };
 }
 
 /** Splits a PGN file into one string per game (header block + movetext). */
@@ -367,4 +375,58 @@ export class SourceError extends Error {
   ) {
     super(message);
   }
+}
+
+// A scoresheet can end in '*'. GameRecord needs a result for the engine;
+// never publish the neutral placeholder or infer a decisive move from it.
+export type SingleRecord = GameRecord & { unknownResult?: boolean };
+
+export class SingleInputError extends Error {
+  constructor(public readonly code: "chesscom_url" | "invalid_url" | "invalid_pgn") {
+    super(code);
+  }
+}
+
+/** First legal standard game in file order. A match takes priority over the fallback colour. */
+export function singlePgn(text: string, username = "", side: Color = "white"): SingleRecord {
+  for (const chunk of splitPgn(text.trim())) {
+    for (const parsed of parsePgn(chunk)) {
+      const h = parsed.headers;
+      if ((h.get("Variant") ?? "standard").toLowerCase() !== "standard" || (h.has("FEN") && h.get("FEN") !== STANDARD_FEN)) continue;
+      const user = username.trim();
+      const color = user && sameName(h.get("White"), user) ? "white" : user && sameName(h.get("Black"), user) ? "black" : side;
+      try {
+        const game = pgnRecord(h, makePgn(parsed), 0, color);
+        const { plies } = parseGameMoves(game);
+        if (!plies.length || plies.length !== Array.from(parsed.moves.mainline()).length) continue;
+        for (const player of [game.white, game.black]) if (!(player.rating && player.rating > 0)) delete player.rating;
+        return { ...game, unknownResult: h.get("Result") === "*" };
+      } catch {
+        // An unreadable scoresheet must not hide a later, legal game.
+      }
+    }
+  }
+  throw new SingleInputError("invalid_pgn");
+}
+
+/** Extract only the public eight characters, never the player token, query or fragment. */
+export function lichessGameId(text: string): string {
+  const url = text.trim();
+  if (/^https?:\/\/(?:[\w-]+\.)*chess\.com(?:[/?#]|$)/i.test(url)) throw new SingleInputError("chesscom_url");
+  const m = /^https?:\/\/(?:www\.)?lichess\.org\/([a-z0-9]{8})(?:[a-z0-9]{4})?(?:\/(?:white|black))?\/?(?:[?#][^\s]*)?$/i.exec(url);
+  if (!m) throw new SingleInputError("invalid_url");
+  return m[1];
+}
+
+export async function fetchLichessGame(
+  url: string,
+  opts: Pick<FetchOptions, "fetchFn" | "signal"> & { username?: string; side?: Color } = {},
+): Promise<SingleRecord> {
+  const id = lichessGameId(url);
+  const response = await (opts.fetchFn ?? fetch)(`https://lichess.org/game/export/${id}?clocks=true&evals=false`, {
+    headers: { Accept: "application/x-chess-pgn" }, signal: opts.signal,
+  });
+  if (!response.ok) throw new SourceError(response.status === 404 ? "not_found" : response.status === 429 ? "rate_limited" : "http", `Lichess: ${response.status}`);
+  const game = singlePgn(await response.text(), opts.username, opts.side);
+  return { ...game, id: `lichess:${id}`, source: "lichess", url: `https://lichess.org/${id}` };
 }

@@ -242,3 +242,68 @@ function isFreeCapture(pos: Chess, best: string | undefined): boolean {
   if (!victim || !capturer || victim.color === pos.turn) return false;
   return !isDefended(pos, mv.to, victim) || PIECE_VALUE[victim.role] > PIECE_VALUE[capturer.role];
 }
+
+/** Material the side to move wins on `to` when both take with their least valuable piece and either may stop. */
+function exchangeOn(pos: Chess, to: Square): number {
+  const victim = pos.board.get(to);
+  if (!victim || victim.role === "king") return 0;
+  let from: Square | undefined;
+  let least = Infinity;
+  for (const [sq, dests] of pos.allDests()) {
+    const value = KING_VALUE[pos.board.get(sq)!.role];
+    if (value < least && dests.has(to)) [from, least] = [sq, value];
+  }
+  if (from === undefined) return 0;
+  const { next, gain } = capture(pos, from, to);
+  return Math.max(0, gain - exchangeOn(next, to));
+}
+
+/** Plays a capture, promoting to a queen on the last rank. */
+function capture(pos: Chess, from: Square, to: Square): { next: Chess; gain: number } {
+  const promotion = pos.board.get(from)!.role === "pawn" && (squareRank(to) === 0 || squareRank(to) === 7) ? ("queen" as const) : undefined;
+  const next = pos.clone();
+  next.play({ from, to, promotion });
+  return { next, gain: PIECE_VALUE[pos.board.get(to)!.role] + (promotion ? PIECE_VALUE.queen - PIECE_VALUE.pawn : 0) };
+}
+
+/** Pawns of material `color` is down, against the start, once the opponent has taken a piece and `color` has taken back what it can. */
+function conceded(before: Chess, move: Move, color: Color): number {
+  const after = before.clone();
+  after.play(move);
+  const start = materialBalance(before, color), now = materialBalance(after, color);
+  const mine = after.board[color].diff(after.board.pawn).diff(after.board.king);
+  let worst = 0;
+  for (const [from, dests] of after.allDests()) {
+    for (const to of dests.intersect(mine)) {
+      const { next, gain } = capture(after, from, to);
+      const down = start - (now - gain);
+      if (down <= worst) continue;
+      let back = 0;
+      for (const sq of next.board[opposite(color)]) back = Math.max(back, exchangeOn(next, sq));
+      worst = Math.max(worst, down - back);
+    }
+  }
+  return worst;
+}
+
+/**
+ * Pawns of material a move gives up by choice: the opponent can take a piece at once and come out at least a pawn
+ * ahead, counting what the move took and the best capture in return, while another legal move would have kept it.
+ * A trade is 0, and so is a piece that was lost whatever was played. It says nothing about whether it was worth it.
+ */
+export function sacrificeOf(fenBefore: string, uci: string): number {
+  const pos = positionFromFen(fenBefore);
+  const move = parseStdUci(pos, uci);
+  if (!move) return 0;
+  const color = pos.turn;
+  const given = conceded(pos, move, color);
+  let least = given;
+  for (const [from, dests] of pos.allDests()) {
+    for (const to of dests) {
+      if (least < 1) return given;
+      const promotion = pos.board.get(from)!.role === "pawn" && (squareRank(to) === 0 || squareRank(to) === 7) ? ("queen" as const) : undefined;
+      least = Math.min(least, conceded(pos, { from, to, promotion }, color));
+    }
+  }
+  return given - least;
+}

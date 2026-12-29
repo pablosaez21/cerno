@@ -13,6 +13,8 @@
 .cb-hl{position:absolute;width:12.5%;height:12.5%;pointer-events:none}
 .cb-hl-last{background:var(--cb-hl-last,rgba(0,0,0,.08))}
 .cb-hl-bad{background:var(--cb-hl-bad,rgba(200,40,30,.16))}
+.cb-hl-tone{background:color-mix(in srgb,var(--pen-red) 26%,transparent)}
+.cb-hl-trail{background:color-mix(in srgb,var(--pen-red) 13%,transparent)}
 .cb-hl-sel{background:var(--cb-hl-sel,rgba(0,0,0,.14))}
 .cb-hl-dot{background:radial-gradient(circle,var(--cb-hl-dot,rgba(0,0,0,.28)) 15%,transparent 17%)}
 .cb-hl-cap{background:radial-gradient(circle,transparent 62%,var(--cb-hl-dot,rgba(0,0,0,.28)) 64%,var(--cb-hl-dot,rgba(0,0,0,.28)) 70%,transparent 72%)}
@@ -98,6 +100,19 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
     }
     return d;
   }
+
+  /* The marks of a graded move, drawn once for the board and for the page, on a disc of radius 23 around 0,0. */
+  const SIGNS = { brilliant: "!!", great: "!", inaccuracy: "?!", mistake: "?", blunder: "??" };
+  const STAR = "M0-14.6 4.1-5 14.4-4.1 6.6 2.7 9 12.8 0 7.4-9 12.8-6.6 2.7-14.4-4.1-4.1-5Z";
+  const page = (s) => `M${1.4 * s}-6.8C${4.5 * s}-9.4 ${9 * s}-9.6 ${14 * s}-8.6V7.4C${9 * s} 6.4 ${4.5 * s} 6.6 ${1.4 * s} 9.2Z`;
+  const DRAWN = {
+    best: `<path d="${STAR}" style="fill:var(--paper)"/>`,
+    excellent: `<path d="M-9.6.8-3 7.6 9.8-7.4" style="fill:none;stroke:var(--paper);stroke-width:5.4;stroke-linecap:round;stroke-linejoin:round"/>`,
+    book: `<path d="${page(-1)}${page(1)}" style="fill:var(--paper)"/>`,
+  };
+  DRAWN.good = DRAWN.excellent;
+  const disc = (grade, edge = "") => `<circle r="23" style="fill:var(--g-${grade})${edge}"/>${DRAWN[grade]
+    || `<text y="8.5" text-anchor="middle" style="fill:var(--paper);font:700 25px var(--serif);letter-spacing:-1px">${SIGNS[grade]}</text>`}`;
 
   class CernoBoard {
     constructor(el, opts = {}) {
@@ -231,18 +246,20 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
     }
     _c(sq) { const [x, y] = this.xy(sq); return [x * 100 + 50, y * 100 + 50]; }
 
-    /* spec: { rings:[sq], pencil:[{from,to}], ink:[{from,to,dashed}], glyph:{sq,text}, seed } */
+    /* spec: { rings:[sq], pencil:[{from,to}], ink:[{from,to,dashed}], glyph:{sq,text|grade}, tone, seed }.
+     * tone: a grade, whose colour takes the place of the red one in the pencil and in the "tone" and "trail" highlights. */
     pencil(spec = {}, { draw = false } = {}) {
       this._pencil = spec;
+      this.el.style.setProperty("--pen-red", spec.tone ? `var(--g-${spec.tone})` : "");
       const g = this.pen;
       g.innerHTML = "";
       g.classList.remove("draw");
       const R = rng((spec.seed || "") + (this.fen || "") + this.orientation);
       let t = 80;
-      for (const a of spec.ink || []) { this._inkArrow(g, a.from, a.to, "var(--pen-ink)", draw, t, a.dashed); t += 160; }
+      for (const a of spec.ink || []) { this._inkArrow(g, a.from, a.to, a.color || "var(--pen-ink)", draw, t, a.dashed); t += 160; }
       for (const sq of spec.rings || []) { this._ring(g, sq, R, t); t += 260; }
       for (const a of spec.pencil || []) { this._pencilArrow(g, a.from, a.to, R, t); t += 300; }
-      if (spec.glyph) this._glyph(g, spec.glyph.sq, spec.glyph.text, t);
+      if (spec.glyph) this._glyph(g, spec.glyph.sq, spec.glyph.text, t, false, spec.glyph.grade);
       for (const l of spec.labels || []) this._glyph(g, l.sq, l.text, t, true);
       if (draw) { void g.getBoundingClientRect(); g.classList.add("draw"); }
       return this;
@@ -316,12 +333,17 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       poly.style.cssText = `fill:${color};stroke:none;opacity:${oOver || (dashed ? 0.55 : 0.82)};--dl:${delay + 260}ms`;
       g.appendChild(poly);
     }
-    _glyph(g, sq, text, delay, ink) {
+    _glyph(g, sq, text, delay, ink, grade) {
       const [x, y] = this.xy(sq);
       const cx = x * 100 + 86, cy = y * 100 + 14;
       const gg = document.createElementNS(NS, "g");
       gg.setAttribute("class", "pf");
       gg.style.cssText = `--dl:${delay}ms`;
+      if (grade) {
+        gg.setAttribute("transform", `translate(${Math.min(cx, 776)} ${Math.max(cy, 24)})`);
+        gg.innerHTML = disc(grade, ";stroke:var(--paper);stroke-width:4");
+        return g.appendChild(gg);
+      }
       const c = document.createElementNS(NS, "circle");
       c.setAttribute("cx", Math.min(cx, 776)); c.setAttribute("cy", Math.max(cy, 24)); c.setAttribute("r", 23);
       c.style.cssText = `fill:${ink ? "var(--ink)" : "var(--pen-red)"};stroke:var(--paper);stroke-width:4`;
@@ -413,5 +435,8 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
   function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
   CernoBoard.parseFen = parseFen;
   CernoBoard.applyUci = applyUci;
+  CernoBoard.SIGNS = SIGNS;
+  CernoBoard.STAR = STAR;
+  CernoBoard.badge = (grade) => `<svg class="gbadge" viewBox="-23 -23 46 46" aria-hidden="true" focusable="false">${disc(grade)}</svg>`;
   window.CernoBoard = CernoBoard;
 })();

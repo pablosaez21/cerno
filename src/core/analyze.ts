@@ -1,15 +1,18 @@
 // Two-pass engine analysis of a set of games.
 //   Pass 1: every distinct position once, with a small node budget. The eval
 //           after a move is the eval before the next one.
-//   Pass 2: only the player's moves that lose win probability in pass 1, with
-//           a larger budget and MultiPV, before and after the move.
+//   Pass 2: the player's costly moves (both colours in a single review), with
+//           a larger budget and MultiPV, before and after the move. A single
+//           review also checks its good moves here: was there a second one?
 // The passes overlap: a game goes to pass 2 as soon as its own pass 1 ends, so no engine waits
 // for the slowest game. What each task searches, and in which order, never depends on timing.
 import { positionKey } from "./chess";
 import { abortError, deferred, untilAbort } from "./async";
-import type { AnalyseRequest, EnginePool } from "./engine";
+import type { AnalyseRequest, EnginePool, EngineTask } from "./engine";
 import { CacheWrites, EvalBoard, readEvals, type EvalCache } from "./eval-cache";
 import { parseGameMoves, type ParsedGame } from "./game";
+import { wantsCheck } from "./grades";
+import { openingOf } from "./phase";
 import type { GameRecord, PlyRecord, PositionEval } from "./types";
 import { winPercentFor } from "./winprob";
 
@@ -23,6 +26,10 @@ export interface AnalysisSettings {
   candidateLoss: number;
   /** Identifies engine + net. Part of the cache key. */
   engineId: string;
+  /** Standalone review only. Fixed search batches within a game, instead of one task per game. */
+  singleGame?: true;
+  /** Standalone review only. Nodes of the MultiPV search that tells a great or brilliant move from a good one. */
+  checkNodes?: number;
 }
 
 export const DEFAULT_SETTINGS: AnalysisSettings = {
@@ -54,6 +61,8 @@ export interface AnalyzedGame {
   evals: PositionEval[];
   /** Pass-2 evals keyed by ply. */
   deep: Record<number, DeepEval>;
+  /** Standalone review only: the position before each good move that pass 2 does not verify, with MultiPV. */
+  checks?: Record<number, PositionEval>;
 }
 
 export interface Progress {
@@ -78,16 +87,21 @@ export interface GameDone {
   game: AnalyzedGame;
 }
 
+// Each task starts with a fresh engine hash. A different partition can change the
+// evaluation, so even the position cache is separate from the study's.
+const engineKey = (s: AnalysisSettings) => s.singleGame ? `single-v1:${s.engineId}` : s.engineId;
 export const evalKey = (s: AnalysisSettings, nodes: number, multiPv: number, fen: string) =>
-  `${s.engineId}|${nodes}|${multiPv}|${positionKey(fen)}`;
+  `${engineKey(s)}|${nodes}|${multiPv}|${positionKey(fen)}`;
 export const gameKey = (s: AnalysisSettings, id: string) =>
-  `${ANALYSIS_VERSION}|${s.engineId}|${s.pass1Nodes}|${s.pass2Nodes}|${s.multiPv}|${s.candidateLoss}|${id}`;
+  `${ANALYSIS_VERSION}|${engineKey(s)}|${s.pass1Nodes}|${s.pass2Nodes}|${s.multiPv}|${s.candidateLoss}|${s.checkNodes ? `check-v1:${s.checkNodes}|` : ""}${id}`;
 
 /** Order of the engine queue: what other work waits for goes first. */
 export const PRIORITY = { pass1: 2, pass2: 1, candidates: 0 } as const;
 
 export interface AnalyzeDeps {
   pool: EnginePool;
+  /** Standalone review only. Both colours, independent parallel searches and cache. */
+  bothSides?: boolean;
   cache?: EvalCache;
   settings?: AnalysisSettings;
   onProgress?: (p: Progress) => void;
@@ -112,15 +126,36 @@ interface Pending {
   missing: number;
 }
 
-const isPlayers = (game: GameRecord) => (p: PlyRecord) => p.color === game.playerColor;
+/** 250k nodes over two lines: measured in REPORT.md, "One-game review". */
+export const reviewSettings = (s = DEFAULT_SETTINGS): AnalysisSettings => ({ ...s, singleGame: true, checkNodes: 250_000 });
+
+/** Split short and deep searches across workers without tying results to the number of cores. */
+export async function submitSearches(pool: EnginePool, settings: AnalysisSettings, task: EngineTask): Promise<void> {
+  if (!settings.singleGame) return pool.submit(task);
+  const size = task.priority === PRIORITY.pass2 ? 1 : 5;
+  const batches = [];
+  for (let i = 0; i < task.requests.length; i += size) {
+    batches.push(pool.submit({ ...task, requests: task.requests.slice(i, i + size) }));
+  }
+  await Promise.all(batches);
+}
+
+export function candidateLoss(evals: PositionEval[], p: PlyRecord): number {
+  return winPercentFor(evals[p.ply - 1].score, p.color) - winPercentFor(evals[p.ply].score, p.color);
+}
 
 /** The two pass-2 searches of a player move: the position before it (MultiPV) and after it. */
 function deepRequests(s: AnalysisSettings, p: PlyRecord): { before: AnalyseRequest; after: AnalyseRequest } {
   return { before: { fen: p.fenBefore, nodes: s.pass2Nodes, multiPv: s.multiPv }, after: { fen: p.fenAfter, nodes: s.pass2Nodes, multiPv: 1 } };
 }
 
+const checkRequest = (s: AnalysisSettings, p: PlyRecord): AnalyseRequest => ({ fen: p.fenBefore, nodes: s.checkNodes!, multiPv: 2 });
+
 export async function analyzeGames(games: GameRecord[], deps: AnalyzeDeps): Promise<AnalyzedGame[]> {
-  const { pool, cache, signal, settings: s = DEFAULT_SETTINGS, board = new EvalBoard() } = deps;
+  const { pool, cache, signal, board = new EvalBoard() } = deps;
+  const s = deps.bothSides ? reviewSettings(deps.settings) : deps.settings ?? DEFAULT_SETTINGS;
+  const bothSides = s.singleGame;
+  const eligible = (game: GameRecord) => (p: PlyRecord) => bothSides || p.color === game.playerColor;
   const writes = new CacheWrites();
   const reqKey = (r: AnalyseRequest) => evalKey(s, r.nodes, r.multiPv, r.fen);
   const tell = (pass: 1 | 2, game: AnalyzedGame) => {
@@ -138,7 +173,7 @@ export async function analyzeGames(games: GameRecord[], deps: AnalyzeDeps): Prom
   games.forEach((game, i) => {
     const hit = stored[i];
     // The deep evals are the moves of one side: the same game seen from the other player is another analysis.
-    if (hit && hit.game.playerColor === game.playerColor) {
+    if (hit && (bothSides ? hit.game.pgn === game.pgn : hit.game.playerColor === game.playerColor)) {
       results.set(game.id, { ...hit, game });
       return;
     }
@@ -157,7 +192,7 @@ export async function analyzeGames(games: GameRecord[], deps: AnalyzeDeps): Prom
   // not depend on which other task finished first.
   const known = await readEvals(
     cache,
-    pending.flatMap((p) => [...p.keys, ...p.parsed.plies.filter(isPlayers(p.game)).flatMap((x) => Object.values(deepRequests(s, x)).map(reqKey))]),
+    pending.flatMap((p) => [...p.keys, ...p.parsed.plies.filter(eligible(p.game)).flatMap((x) => [...Object.values(deepRequests(s, x)), ...(s.checkNodes ? [checkRequest(s, x)] : [])].map(reqKey))]),
   );
   if (signal?.aborted) throw abortError();
   for (const g of results.values()) {
@@ -197,7 +232,7 @@ export async function analyzeGames(games: GameRecord[], deps: AnalyzeDeps): Prom
   };
   const failed = deferred<never>();
   const submit = (requests: AnalyseRequest[], priority: number, weight: number, onResult: (req: AnalyseRequest, ev: PositionEval) => void) =>
-    pool.submit({ requests, priority, weight, signal, onResult }).catch((e: Error) => failed.reject(e));
+    submitSearches(pool, s, { requests, priority, weight, signal, onResult }).catch(failed.reject);
 
   const complete = pending.map((p) => ({ p, ...deferred<void>() }));
   const startPass2 = ({ p, resolve }: (typeof complete)[number]) => {
@@ -208,9 +243,14 @@ export async function analyzeGames(games: GameRecord[], deps: AnalyzeDeps): Prom
     const deep: Record<number, Partial<DeepEval>> = {};
     const requests: AnalyseRequest[] = [];
     const place = new Map<AnalyseRequest, (ev: PositionEval) => void>();
-    for (const ply of p.parsed.plies.filter(isPlayers(p.game))) {
-      const loss = winPercentFor(evals[ply.ply - 1].score, ply.color) - winPercentFor(evals[ply.ply].score, ply.color);
-      if (loss < s.candidateLoss) continue;
+    const checks: Record<number, PositionEval> | undefined = s.checkNodes ? {} : undefined;
+    const toCheck: PlyRecord[] = [];
+    const bookPlies = checks ? openingOf(p.parsed.plies).bookPlies : 0;
+    for (const ply of p.parsed.plies.filter(eligible(p.game))) {
+      if (candidateLoss(evals, ply) < s.candidateLoss) {
+        if (checks && wantsCheck(evals, ply, p.parsed.plies[ply.ply - 2], bookPlies)) toCheck.push(ply);
+        continue;
+      }
       const d: Partial<DeepEval> = (deep[ply.ply] = {});
       for (const [side, req] of Object.entries(deepRequests(s, ply)) as ["before" | "after", AnalyseRequest][]) {
         d[side] = known.get(reqKey(req));
@@ -219,11 +259,20 @@ export async function analyzeGames(games: GameRecord[], deps: AnalyzeDeps): Prom
         place.set(req, (ev) => (d[side] = ev));
       }
     }
+    // After the verified moves, which Maia's figures wait for.
+    for (const ply of toCheck) {
+      const req = checkRequest(s, ply), hit = known.get(reqKey(req));
+      if (hit) checks![ply.ply] = hit;
+      else {
+        requests.push(req);
+        place.set(req, (ev) => (checks![ply.ply] = ev));
+      }
+    }
     plannedGames++;
     planned2 += requests.length;
     let left = requests.length;
     const finish = () => {
-      const g: AnalyzedGame = { game: p.game, parsed: p.parsed, evals, deep: deep as Record<number, DeepEval> };
+      const g: AnalyzedGame = { game: p.game, parsed: p.parsed, evals, deep: deep as Record<number, DeepEval>, ...(checks && { checks }) };
       results.set(p.game.id, g);
       writes.add(cache?.setGame(gameKey(s, p.game.id), g));
       tell(2, g);

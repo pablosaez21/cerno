@@ -19,11 +19,12 @@ import { blockMaia, clearRun, isSmallDevice, maiaBlocked, markRun, markStage, ta
 import { calibrated, current, DEFAULT_LOAD, estimates, formatSecs, learn, workersFor, type Pace } from "./pace";
 import { hasPressure, watchPressure } from "./pressure";
 import { StageBoard, type Stage } from "./progress";
+import { readSingle, recentGames, reviewSingle } from "./single";
 import { runAnalysis, type RunProgress, type SourceInput } from "./run";
 
 export const FOLIO_KEY = "folio";
 /** Load order matters: each script reads the globals the previous ones set. */
-export const FOLIO_SCRIPTS = ["vendor/chess.min.js", "labels.js", "board-folio.js", "i18n.js", "model.js", "core.js", "icons.js", "motion.js", "views.js", "train.js", "wb-judge.js", "wb-data.js", "wb-art.js", "wb-scene.js", "turk.js", "opera.js", "column.js", "workbook.js", "sieve.js", "cerno.js", "card.js", "ascii.js", "export.js", "account.js"];
+export const FOLIO_SCRIPTS = ["vendor/chess.min.js", "labels.js", "board-folio.js", "i18n.js", "model.js", "core.js", "icons.js", "motion.js", "views.js", "train.js", "single.js", "wb-judge.js", "wb-data.js", "wb-art.js", "wb-scene.js", "turk.js", "opera.js", "column.js", "workbook.js", "sieve.js", "cerno.js", "card.js", "ascii.js", "export.js", "account.js"];
 
 export interface SavedStudy {
   version: number;
@@ -134,7 +135,8 @@ async function writeStudy(study: SavedStudy): Promise<void> {
 export async function bootFolio(base = "folio/"): Promise<void> {
   initAnalytics();
   const w = window as unknown as Record<string, unknown>;
-  const saved = await readStudy();
+  const [saved, single] = await Promise.all([readStudy(), readSingle()]);
+  w.CERNO_SINGLE = single ?? null;
   w.CERNO_DATA = saved?.data ?? null;
   w.CERNO_ELO = saved?.elo ?? EMPTY_ELO;
   const app = createApp();
@@ -405,6 +407,11 @@ function createApp() {
 
   return {
     live,
+    recentGames,
+    reviewSingle(input: Parameters<typeof reviewSingle>[0], progress: Parameters<typeof reviewSingle>[1], signal: AbortSignal) {
+      calibrating?.abort.abort();
+      return reviewSingle(input, progress, signal, { small, blocked: maiaBlocked(storage("localStorage")) });
+    },
     cloud,
     onChange(fn: () => void) {
       listeners.add(fn);

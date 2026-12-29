@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findFork, isBackRankMate, settledBalance, tacticEvidence } from "../tactics";
+import { findFork, isBackRankMate, sacrificeOf, settledBalance, tacticEvidence } from "../tactics";
 
 // Each case gives the engine lines by hand: the labels must follow from them.
 describe("tactic evidence", () => {
@@ -172,5 +172,27 @@ describe("helpers", () => {
   it("back-rank mate requires the king boxed by its own pieces", () => {
     expect(isBackRankMate("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1", ["d1d8"])).toBe(true);
     expect(isBackRankMate("6k1/5p1p/6p1/8/8/8/5PPP/3R2K1 w - - 0 1", ["d1d8"])).toBe(false);
+  });
+});
+
+describe("material given up by choice", () => {
+  const cases: [string, string, string, number][] = [
+    ["a queen offered for a mate (Légal)", "rn1qkbnr/ppp2p1p/3p2p1/4p3/2B1P1b1/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 5", "f3e5", 5],
+    ["the same bishop answered with a quiet move", "rn1qkbnr/ppp2p1p/3p2p1/4p3/2B1P1b1/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 5", "h2h3", 0],
+    ["a rook for a defended pawn", "3k4/8/2p5/3p4/8/3R4/8/4K3 w - - 0 1", "d3d5", 4],
+    ["a free piece", "4k3/8/8/3r4/8/8/8/3RK3 w - - 0 1", "d1d5", 0],
+    ["a trade of rooks", "4k3/8/2p5/3r4/8/8/8/3RK3 w - - 0 1", "d1d5", 0],
+    ["a knight left where a pawn takes it", "4k3/8/8/8/1p6/N7/8/4K3 w - - 0 1", "e1e2", 3],
+    ["the knight moved away", "4k3/8/8/8/1p6/N7/8/4K3 w - - 0 1", "a3c4", 0],
+    ["a rook left to a knight, from a real game", "r3r1k1/5p2/4b2p/Pq1pp3/7Q/1Bn1P2P/P1P3PK/3R1R2 w - - 0 31", "f1f6", 4],
+  ];
+  it.each(cases)("%s", (_, fen, uci, pawns) => expect(sacrificeOf(fen, uci)).toBe(pawns));
+
+  it("does not count a piece that was lost whatever was played", () => {
+    // The bishop takes the knight in the corner; the pawn or the rook take it on its two squares.
+    const cornered = "2r3k1/6b1/8/8/p7/8/8/N5K1 w - - 0 1";
+    for (const uci of ["g1f1", "a1b3", "a1c2"]) expect(sacrificeOf(cornered, uci)).toBe(0);
+    // Without the rook it could have gone to c2: now staying gives it up.
+    expect(sacrificeOf(cornered.replace("2r3k1", "6k1"), "g1f1")).toBe(3);
   });
 });

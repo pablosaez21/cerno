@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { judge, moveAccuracy, winPercentFor, winPercentWhite, winningChances } from "../winprob";
+import { gameAccuracy, judge, moveAccuracy, winPercentFor, winPercentWhite, winningChances } from "../winprob";
 
 describe("win probability (Lichess formula)", () => {
   it("is 50% at equality and symmetric", () => {
@@ -40,5 +40,15 @@ describe("win probability (Lichess formula)", () => {
   it("move accuracy is 100 without loss and decreases with it", () => {
     expect(moveAccuracy(60, 60)).toBe(100);
     expect(moveAccuracy(60, 50)).toBeLessThan(moveAccuracy(60, 55));
+  });
+
+  it("gameAccuracy uses per-move pairs when supplied so pass-1 and pass-2 budgets are not mixed", () => {
+    // Curve only shows 50 -> 50 on ply 1, while deep before/after revealed a 25-point missed tactic.
+    const curve = [50, 50, 50, 50, 50];
+    const mixed = gameAccuracy(curve);
+    const sameBudget = gameAccuracy(curve, [[75, 50], [50, 50], [50, 50], [50, 50]]);
+    expect(mixed.white).toBe(100);
+    expect(sameBudget.white!).toBeLessThan(70);
+    expect(sameBudget.black).toBe(100);
   });
 });
