@@ -1195,13 +1195,13 @@ html.theming .cb-sq, html.theming .dia-board { transition: background-color 480m
 }
 
 /* the export sheet */
-dialog.xp { border: 1px solid var(--ink); border-radius: 0; padding: 0; background: var(--paper); color: var(--ink); width: min(440px, calc(100vw - 32px)); }
+dialog.xp { border: 1px solid var(--ink); border-radius: 6px; padding: 0; background: var(--paper); color: var(--ink); width: min(440px, calc(100vw - 32px)); }
 dialog.xp::backdrop { background: oklch(0.21 0.012 260 / 0.35); }
 .xp-in { padding: 20px 22px 18px; }
 .xp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .xp-x { appearance: none; border: 0; background: none; font: 400 26px/1 var(--serif); color: var(--ink-2); min-width: 44px; min-height: 44px; cursor: pointer; margin-right: -12px; }
 .xp-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
-.xp-o { appearance: none; border: 1px solid var(--ink); background: none; border-radius: 0; padding: 16px 14px; text-align: center; cursor: pointer; font: 400 24px/1.1 var(--serif); color: var(--ink); min-height: 72px; transition: background-color var(--dur-fast); }
+.xp-o { appearance: none; border: 1px solid var(--ink); background: none; border-radius: 4px; padding: 16px 14px; text-align: center; cursor: pointer; font: 400 24px/1.1 var(--serif); color: var(--ink); min-height: 72px; transition: background-color var(--dur-fast); }
 .xp-o:active { transform: scale(.98); }
 .xp-o:disabled { opacity: .5; cursor: progress; }
 @media (hover: hover) { .xp-o:hover:not(:disabled) { background: var(--paper-2); } }
@@ -1725,7 +1725,7 @@ html:has(.acct-sheet[open]) { overflow: hidden; }
 .acct-fields, .acct-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .acct-wrap .btn { white-space: normal; line-height: 1.25; padding-block: 8px; }
 .acct-fields .btn { min-height: 46px; }
-.acct-fields .acct-google { background: white; color: #1f1f1f; border-color: #747775; }
+.acct-fields .acct-google { background: white; color: #1f1f1f; border-color: #747775; border-radius: 4px; }
 .acct-google svg { flex: none; }
 .acct-form label, .acct-hrow label { font: 500 14px/1.4 var(--sans); color: var(--ink-2); }
 .acct-wrap label input { display: block; margin-top: 5px; }
