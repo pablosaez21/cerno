@@ -9,6 +9,7 @@ import { buildFolioData, FOLIO_DATA_VERSION, ladderTargets, type FolioData, type
 import { buildReport, type Report } from "@/core/report";
 import type { TimeClass } from "@/core/types";
 import { defaultPoolSize, type EnginePool, type LoadMode } from "@/core/engine";
+import { createCloudController, type CloudController } from "@/cloud/sync";
 import { classifyError, initAnalytics, track, trackFolioEvent } from "./analytics";
 import { calibrateRamp } from "./calibrate";
 import { Diag } from "./diag";
@@ -22,7 +23,7 @@ import { runAnalysis, type RunProgress, type SourceInput } from "./run";
 
 export const FOLIO_KEY = "folio";
 /** Load order matters: each script reads the globals the previous ones set. */
-export const FOLIO_SCRIPTS = ["vendor/chess.min.js", "labels.js", "board-folio.js", "i18n.js", "model.js", "core.js", "icons.js", "motion.js", "views.js", "train.js", "wb-judge.js", "wb-data.js", "wb-art.js", "wb-scene.js", "turk.js", "opera.js", "column.js", "workbook.js", "sieve.js", "cerno.js", "card.js", "ascii.js", "export.js"];
+export const FOLIO_SCRIPTS = ["vendor/chess.min.js", "labels.js", "board-folio.js", "i18n.js", "model.js", "core.js", "icons.js", "motion.js", "views.js", "train.js", "wb-judge.js", "wb-data.js", "wb-art.js", "wb-scene.js", "turk.js", "opera.js", "column.js", "workbook.js", "sieve.js", "cerno.js", "card.js", "ascii.js", "export.js", "account.js"];
 
 export interface SavedStudy {
   version: number;
@@ -121,6 +122,15 @@ export async function readStudy(): Promise<SavedStudy | undefined> {
   return saved;
 }
 
+async function writeStudy(study: SavedStudy): Promise<void> {
+  const cache = await IdbCache.open();
+  try {
+    await cache?.setMeta(FOLIO_KEY, study);
+  } finally {
+    void cache?.close();
+  }
+}
+
 export async function bootFolio(base = "folio/"): Promise<void> {
   initAnalytics();
   const w = window as unknown as Record<string, unknown>;
@@ -135,6 +145,8 @@ export async function bootFolio(base = "folio/"): Promise<void> {
   const F = w.F as { render: () => void };
   window.addEventListener("hashchange", () => F.render());
   F.render();
+  // Start optional cloud sync after initial paint so it never blocks loading.
+  void app.cloud.init();
 }
 
 function createApp() {
@@ -299,6 +311,7 @@ function createApp() {
       live.status = "done";
       live.endedAt = Date.now();
       (window as unknown as { __cernoRun: unknown }).__cernoRun = { timings: res.timings };
+      void cloud.notifyStudySaved(study);
       const t = res.timings;
       track("analysis_completed", {
         source: input.src,
@@ -341,8 +354,58 @@ function createApp() {
     return board.running() || "start";
   };
 
+  async function wipeLocalDevice(): Promise<void> {
+    abort?.abort();
+    calibrating?.abort.abort();
+    await new Promise<void>((resolve) => {
+      const req = indexedDB.deleteDatabase("cerno");
+      req.onsuccess = req.onerror = () => resolve();
+      // Blocked by a connection that is still writing or by an old tab: it is deleted once that
+      // one closes, but the page does not wait for it forever.
+      req.onblocked = () => setTimeout(resolve, 3000);
+    });
+    try {
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith("cernod.ex.") || k.startsWith("cernod.wb.") || k === "cernod.lastInput" || k.startsWith("cerno.cloud."))
+        .forEach((k) => localStorage.removeItem(k));
+      unblockMaia(localStorage);
+    } catch {
+      // Storage blocked: nothing to delete.
+    }
+    location.hash = "#/";
+    location.reload();
+  }
+
+  const cloud: CloudController = createCloudController({
+    readStudy,
+    writeStudy,
+    clearDeviceData: wipeLocalDevice,
+    onPrefsApplied: (prefs) => {
+      const w = window as unknown as { F?: { state?: Record<string, unknown>; applySettings?: () => void } };
+      if (!w.F?.state) return;
+      if (prefs.lang) w.F.state.lang = prefs.lang;
+      if (prefs.theme) w.F.state.theme = prefs.theme;
+      if (prefs.pieces) w.F.state.pieces = prefs.pieces;
+      if (prefs.board) w.F.state.board = prefs.board;
+      if (prefs.notation) w.F.state.notation = prefs.notation;
+      if (prefs.motion) w.F.state.motion = prefs.motion;
+      w.F.applySettings?.();
+    },
+    onStudyDownloaded: () => {
+      const w = window as unknown as { CERNO_DATA?: unknown; F?: { toast?: (m: string) => void; t?: (k: string) => string } };
+      // If this device had no study yet, load the synced study immediately; otherwise notify discreetly.
+      if (!w.CERNO_DATA) {
+        location.hash = "#/contents";
+        location.reload();
+      } else if (w.F?.toast && w.F?.t) {
+        w.F.toast(w.F.t("acct.studySyncedToast"));
+      }
+    },
+  });
+
   return {
     live,
+    cloud,
     onChange(fn: () => void) {
       listeners.add(fn);
       return () => listeners.delete(fn);
@@ -402,23 +465,9 @@ function createApp() {
       trackFolioEvent(event, properties);
     },
     async forget() {
-      abort?.abort();
-      calibrating?.abort.abort();
-      await new Promise<void>((resolve) => {
-        const req = indexedDB.deleteDatabase("cerno");
-        req.onsuccess = req.onerror = () => resolve();
-        // Blocked by a connection that is still writing or by an old tab: it is deleted once that
-        // one closes, but the page does not wait for it forever.
-        req.onblocked = () => setTimeout(resolve, 3000);
-      });
-      try {
-        Object.keys(localStorage).filter((k) => k.startsWith("cernod.ex.") || k === "cernod.lastInput").forEach((k) => localStorage.removeItem(k));
-        unblockMaia(localStorage);
-      } catch {
-        // Storage blocked: nothing to delete.
-      }
-      location.hash = "#/";
-      location.reload();
+      // Sign out locally first so forgetting this browser never touches cloud data or re-pulls it.
+      await cloud.signOut(false);
+      await wipeLocalDevice();
     },
   };
 }

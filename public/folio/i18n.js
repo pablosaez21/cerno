@@ -248,7 +248,7 @@
     /* footer */
     "foot.colophon": "Colophon",
     "foot.set": "Set in Literata, Funnel Sans and IBM Plex Mono.",
-    "foot.made": (p) => `Typeset in your browser by Stockfish 19 and Maia-3 from ${p.n} games played between ${p.from} and ${p.to}. Nothing left this machine.`,
+    "foot.made": (p) => `Typeset in your browser by Stockfish 19 and Maia-3 from ${p.n} games played between ${p.from} and ${p.to}. ${window.CernoApp && window.CernoApp.cloud && window.CernoApp.cloud.state.user ? "Synced to your account." : "Nothing left this machine."}`,
     "foot.open": "Cerno is free software (AGPL-3.0).",
     "foot.exlibris": "Ex libris",
     "foot.asciiCap": (p) => `Final position, ${p.w}–${p.b}, ${p.date}. ${p.res}. Tap to replay the last moves.`,
@@ -497,7 +497,7 @@
 
     "foot.colophon": "Colofón",
     "foot.set": "Compuesto en Literata, Funnel Sans e IBM Plex Mono.",
-    "foot.made": (p) => `Compuesto en tu navegador por Stockfish 19 y Maia-3 a partir de ${p.n} partidas jugadas entre el ${p.from} y el ${p.to}. Nada salió de este ordenador.`,
+    "foot.made": (p) => `Compuesto en tu navegador por Stockfish 19 y Maia-3 a partir de ${p.n} partidas jugadas entre el ${p.from} y el ${p.to}. ${window.CernoApp && window.CernoApp.cloud && window.CernoApp.cloud.state.user ? "Sincronizado con tu cuenta." : "Nada salió de este ordenador."}`,
     "foot.open": "Cerno es software libre (AGPL-3.0).",
     "foot.exlibris": "Ex libris",
     "foot.asciiCap": (p) => `Posición final, ${p.w}–${p.b}, ${p.date}. ${p.res}. Toca para repetir las últimas jugadas.`,
