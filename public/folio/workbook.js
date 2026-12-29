@@ -338,7 +338,7 @@
   function meta(o) {
     return Object.assign({ noDock: true, noRibbon: true, noHead: true, standalone: true, where: t("wb.name"), back: toStudy(), title: t("wb.name") }, o);
   }
-  const topbar = (doors = false) => `<div class="wb-top"><a class="wb-home" href="#/">${F.mark()}Cerno</a>${doors ? F.doors("wb") : ""}<span class="wb-top-r">${toStudy()}${F.langSwitch()}${F.themeBtn()}</span></div>`;
+  const topbar = (doors = false) => `<div class="wb-top"><a class="wb-home" href="#/">${F.mark()}Cerno</a>${doors ? F.doors("wb") : ""}<span class="wb-top-r">${toStudy()}${F.accountBtn ? F.accountBtn() : ""}${F.langSwitch()}${F.themeBtn()}</span></div>`;
   /** The exercises the analysis recommends (#/workbook/study/…) are pages of the study: its frame, under Exercises. */
   const studyMeta = (o) => Object.assign({ nav: "exercises", ribbon: "exercises", where: t("nav.exercises"), title: t("nav.exercises") }, o);
   const frame = (study) => (study ? { meta: studyMeta, top: "" } : { meta, top: topbar() });

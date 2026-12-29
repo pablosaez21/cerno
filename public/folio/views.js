@@ -49,7 +49,16 @@
   }
   function cover(err) {
     const last = F.store.get("lastInput", null);
-    const st = F.coverState || (F.coverState = { src: (last && last.src) || "chesscom", user: (last && last.user) || M.user, n: (last && last.n) || 100, tc: (last && last.tc) || { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" });
+    const cloud = window.CernoApp?.cloud?.state;
+    const ch = (cloud?.enabled && cloud.handles) || {};
+    const defSrc = last && ch[last.src] ? last.src : ch.chesscom ? "chesscom" : ch.lichess ? "lichess" : last?.src || "chesscom";
+    const defUser = ch[defSrc] || last?.user || M.user;
+    const st = F.coverState || (F.coverState = { src: defSrc, user: defUser, n: (last && last.n) || 100, tc: (last && last.tc) || { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" });
+    if (st.useSavedHandles) {
+      st.src = defSrc;
+      st.user = defUser;
+      st.useSavedHandles = false;
+    }
     const loads = window.CernoApp.loads(st.n);
     if (!st.load) st.load = loads.initial;
     const loadBtn = (k) => `<button type="button" data-load="${k}" aria-pressed="${st.load === k}">${t("cover.load." + k)}<span class="est" data-est="${k}">${loads[k].text}</span>${st.load === k ? F.ringSvg(k.length + 3) : ""}</button>`;
@@ -138,8 +147,13 @@
           field.focus();
         };
         root.querySelectorAll("[data-src]").forEach((b) => b.addEventListener("click", () => {
+          const previous = st.src === "pgn" ? st.previousSite : st.src;
           if (b.dataset.src === "pgn" && st.src !== "pgn") st.previousSite = st.src;
           st.src = b === paste && st.src === "pgn" ? st.previousSite || "chesscom" : b.dataset.src;
+          // Switching sites may supply a default, but never replace a typed username.
+          if (ch[st.src] && (!form.user.value || form.user.value === ch[previous])) {
+            form.user.value = st.user = ch[st.src];
+          }
           const showPgn = st.src === "pgn";
           form.querySelectorAll(".cover-sites button").forEach((btn) => btn.setAttribute("aria-pressed", btn.dataset.src === st.src));
           paste.setAttribute("aria-expanded", showPgn);
@@ -213,7 +227,7 @@
       <p class="kicker"><span class="red">${t("ed2.kicker")}</span></p>
       <h1 class="wm-big">${F.mark("big")}Cerno</h1>
       <hr class="rule2">
-      <p class="madlib" style="font-size:inherit">${t("brand.sub", { n: M.N, user: `<i>${M.user}</i>` })}</p>
+      <p class="madlib" style="font-size:inherit">${t("brand.sub", { n: M.N, user: `<i>${esc(M.user)}</i>` })}</p>
       <div class="ed-sheet"><span class="demo-tag stamp" style="position:absolute;top:-10px;right:12px;background:var(--paper)">${t("demoTag")}</span>
         <h2 class="h2">${t("ed2.title", { n: 12, date: F.date(D.sample.to, { day: "numeric", month: "long" }) })}</h2>
         <p class="prose" style="margin-top:10px">${t("ed2.body", { old: M.N, total: M.N })}</p>
@@ -265,7 +279,7 @@
     const startHref = (M.exSets[tact.area] || []).length ? `#/exercises/${tact.area}/1` : "#/exercises";
     const html = `<div class="spread">
       <div class="row"><div class="v">
-        <h1 class="title">${t("brand.sub", { n: M.N, user: `<em>${M.user}</em>` })}</h1>
+        <h1 class="title">${t("brand.sub", { n: M.N, user: `<em>${esc(M.user)}</em>` })}</h1>
         <p class="meta">${t("toc.meta", { site: siteName, dates: dateSpan, tc: tcLine, record })}</p>
         <p class="verdict">${t("toc.verdict", { cat: F.catName(tact.area).toLowerCase(), share: F.pct(tact.winLossShare, 1) })}</p>
         <div class="btnrow" style="margin-top:22px"><a class="btn primary" href="${startHref}">${t("toc.start")}</a><a class="btn ghost" href="#/preface">${t("nav.preface")}</a></div>
@@ -848,7 +862,8 @@
     const sw = (b) => { const st = { print: ["var(--sq-light)", "repeating-linear-gradient(-45deg,var(--hatch) 0 1px,transparent 1px 3px)"], grey: ["oklch(0.93 0.004 260)", "oklch(0.74 0.006 260)"], pencil: ["var(--paper)", "color-mix(in oklch,var(--ink) 16%,var(--paper))"], wood: ["#f0d9b5", "#b58863"] }[b]; return `<span class="sw"><i style="background:${st[0]}"></i><i style="background:${st[1]}"></i><i style="background:${st[1]}"></i><i style="background:${st[0]}"></i></span>`; };
     const html = `<div class="page">
       <h1 class="title">${t("set.title")}</h1>
-      <div class="set-group" style="margin-top:26px"><div class="lab">${t("set.lang")}</div><div class="opts">${opt("lang", "en", "English")}${opt("lang", "es", "Español")}</div></div>
+      ${F.accountSection ? F.accountSection() : ""}
+      <div class="set-group"><div class="lab">${t("set.lang")}</div><div class="opts">${opt("lang", "en", "English")}${opt("lang", "es", "Español")}</div></div>
       <div class="set-group"><div class="lab">${t("set.theme")}</div><div class="opts">${opt("theme", "light", t("set.theme.light"))}${opt("theme", "dark", t("set.theme.dark"))}${opt("theme", "auto", t("set.theme.auto"))}</div></div>
       <div class="set-group"><div class="lab">${t("set.pieces")}</div><div class="opts">${sets.map((s) => opt("pieces", s, s, `<img src="folio/pieces/${s}/wN.svg" alt="">`)).join("")}</div></div>
       <div class="set-group"><div class="lab">${t("set.board")}</div><div class="opts">${["print", "grey", "pencil", "wood"].map((b) => opt("board", b, t("set.board." + b), sw(b))).join("")}</div>
@@ -857,14 +872,28 @@
       <div class="set-group"><div class="lab">${t("set.motion")}</div><div class="opts">${opt("motion", "auto", t("set.motion.auto"))}${opt("motion", "reduced", t("set.motion.reduced"))}</div></div>
       <div class="set-group"><div class="lab">${t("set.data")}</div><div class="btnrow">
         <a class="btn sm" href="#/">${t("set.newRun")}</a>${M.empty ? "" : `<a class="btn sm" href="#/typesetting">${t("set.replay")}</a>`}${F.exportBtn ? F.exportBtn("btn sm") : ""}<button class="btn sm ghost" data-reset>${t("set.resetEx")}</button><button class="btn sm ghost" data-forget>${t("set.forget")}</button></div>
-        <p class="small muted" style="margin-top:8px">${t("set.dataNote")}</p></div>
+        <p class="small muted" data-device-note style="margin-top:8px">${esc(t("set.dataNote"))}</p></div>
     </div>`;
     return {
-      html, nav: "settings", ribbon: "", where: t("set.title"), title: t("set.title"),
+      html, nav: "settings", ribbon: "", hasAccount: true, where: t("set.title"), title: t("set.title"),
+      noRibbon: M.empty, noDock: M.empty, noHead: M.empty, standalone: M.empty,
       after(root) {
+        F.wireAccount && F.wireAccount(root);
         root.querySelectorAll(".opt").forEach((b) => b.addEventListener("click", () => { if (b.dataset.k === "theme") { F.themeTo(b.dataset.v); F.toast(t("set.saved")); return; } F.crossfade(() => { F.set(b.dataset.k, b.dataset.v); F._keepScroll = true; F.render(); }); F.toast(t("set.saved")); }));
-        root.querySelector("[data-forget]").addEventListener("click", async () => { if (!confirm(t("set.forgetAsk"))) return; await window.CernoApp.forget(); });
-        root.querySelector("[data-reset]").addEventListener("click", () => { try { Object.keys(localStorage).filter((k) => k.startsWith("cernod.ex.")).forEach((k) => localStorage.removeItem(k)); } catch (e) {} F.toast(t("set.saved")); });
+        root.querySelector("[data-forget]").addEventListener("click", async () => {
+          const signedIn = Boolean(window.CernoApp && window.CernoApp.cloud && window.CernoApp.cloud.state.user);
+          const msg = signedIn ? t("acct.forgetLocalAsk") : t("set.forgetAsk");
+          if (!confirm(msg)) return;
+          await window.CernoApp.forget();
+        });
+        root.querySelector("[data-reset]").addEventListener("click", () => {
+          if (window.CernoApp && window.CernoApp.cloud) {
+            window.CernoApp.cloud.notifyResetExercises();
+          } else {
+            try { Object.keys(localStorage).filter((k) => k.startsWith("cernod.ex.")).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+          }
+          F.toast(t("set.saved"));
+        });
       },
     };
   });
