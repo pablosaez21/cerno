@@ -51,9 +51,14 @@
     const last = F.store.get("lastInput", null);
     const cloud = window.CernoApp?.cloud?.state;
     const ch = (cloud?.enabled && cloud.handles) || {};
-    const defSrc = (last && last.src) || (!ch.chesscom && ch.lichess ? "lichess" : "chesscom");
-    const defUser = (last && last.user) || (defSrc === "lichess" ? ch.lichess : ch.chesscom) || M.user;
+    const defSrc = last && ch[last.src] ? last.src : ch.chesscom ? "chesscom" : ch.lichess ? "lichess" : last?.src || "chesscom";
+    const defUser = ch[defSrc] || last?.user || M.user;
     const st = F.coverState || (F.coverState = { src: defSrc, user: defUser, n: (last && last.n) || 100, tc: (last && last.tc) || { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" });
+    if (st.useSavedHandles) {
+      st.src = defSrc;
+      st.user = defUser;
+      st.useSavedHandles = false;
+    }
     const loads = window.CernoApp.loads(st.n);
     if (!st.load) st.load = loads.initial;
     const loadBtn = (k) => `<button type="button" data-load="${k}" aria-pressed="${st.load === k}">${t("cover.load." + k)}<span class="est" data-est="${k}">${loads[k].text}</span>${st.load === k ? F.ringSvg(k.length + 3) : ""}</button>`;
@@ -142,8 +147,13 @@
           field.focus();
         };
         root.querySelectorAll("[data-src]").forEach((b) => b.addEventListener("click", () => {
+          const previous = st.src === "pgn" ? st.previousSite : st.src;
           if (b.dataset.src === "pgn" && st.src !== "pgn") st.previousSite = st.src;
           st.src = b === paste && st.src === "pgn" ? st.previousSite || "chesscom" : b.dataset.src;
+          // Switching sites may supply a default, but never replace a typed username.
+          if (ch[st.src] && (!form.user.value || form.user.value === ch[previous])) {
+            form.user.value = st.user = ch[st.src];
+          }
           const showPgn = st.src === "pgn";
           form.querySelectorAll(".cover-sites button").forEach((btn) => btn.setAttribute("aria-pressed", btn.dataset.src === st.src));
           paste.setAttribute("aria-expanded", showPgn);

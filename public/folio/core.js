@@ -210,7 +210,7 @@
   F.render = () => {
     const path = decodeURIComponent((location.hash || "#/").slice(1)) || "/";
     // Without a saved analysis only the cover, the wait, the workbook, the account and the settings exist.
-    if (M.empty && !/^\/(?:$|cover|analysing|settings|account|workbook)/.test(path)) { F.go("#/"); return; }
+    if (M.empty && !/^\/(?:$|cover|analysing|settings|account|profile|workbook)/.test(path)) { F.go("#/"); return; }
     F.cleanups.splice(0).forEach((fn) => { try { fn(); } catch (e) {} });
     F.boards.forEach((b) => b.destroy && b.stopLine && b.stopLine());
     F.boards = [];
