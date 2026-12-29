@@ -3,12 +3,13 @@ import { analyzeGames, DEFAULT_SETTINGS, evalKey, gameKey, reviewSettings, type 
 import { EnginePool, type UciTransport } from "../engine";
 import { eloLadder } from "../folio-data";
 import { parseGameMoves } from "../game";
+import { GRADE_RULES, gradeOf, isRecapture, wantsCheck, type GradeEvidence } from "../grades";
 import { finishDecision } from "../peers";
 import { peerFields } from "../profile";
-import { buildSingleGame, singleLadderTargets } from "../single-game";
+import { buildSingleGame, SINGLE_VERSION, singleLadderTargets } from "../single-game";
 import { fetchLichessGame, lichessGameId, singlePgn, type FetchFn } from "../sources";
-import type { PositionEval } from "../types";
-import { gameAccuracy, winPercentWhite } from "../winprob";
+import type { PositionEval, Score } from "../types";
+import { gameAccuracy, THRESHOLDS, winPercentWhite } from "../winprob";
 import { SCORESHEET, singleFixture, singlePeers } from "./fixtures/single";
 
 describe("two-colour verification", () => {
@@ -63,6 +64,183 @@ describe("two-colour verification", () => {
       const [changed] = await analyzeGames([{ ...game, pgn: "1. d4 d5 1-0" }], { pool, cache, bothSides: true });
       expect(changed.parsed.plies.map((p) => p.san)).toEqual(["d4", "d5"]);
     } finally { pool.stop(); }
+  });
+});
+
+describe("the grade of a move", () => {
+  // The engine's first choice of an open game, 20 points better than the second. Each case changes what it is about.
+  const only: GradeEvidence = { book: false, loss: 0, top: true, winBefore: 60, winAfter: 60, bestGap: 20 };
+  const grade = (e: Partial<GradeEvidence>) => gradeOf({ ...only, ...e });
+
+  it("leaves pass 2's judgement alone whatever else is true of the move, and then the book", () => {
+    for (const judgement of ["inaccuracy", "mistake", "blunder"] as const) {
+      expect(grade({ judgement, book: true, sacrifice: 5 })).toBe(judgement);
+    }
+    expect(grade({ book: true, sacrifice: 5 })).toBe("book");
+    expect(grade({ book: true, top: false, loss: 4.9 })).toBe("book");
+  });
+
+  it("calls brilliant a sound sacrifice with no other move as good, in a game not lost before nor after", () => {
+    expect(grade({ sacrifice: 1, bestGap: 10 })).toBe("brilliant");
+    expect(grade({ sacrifice: 3, bestGap: 10, winBefore: 25, winAfter: 35 })).toBe("brilliant");
+    expect(grade({ sacrifice: 5, winBefore: 97, winAfter: 99 })).toBe("brilliant"); // everything else throws the win away
+    expect(grade({ sacrifice: 0, bestGap: 10 })).toBe("best"); // nothing given up
+    expect(grade({ bestGap: 10 })).toBe("best");
+    expect(grade({ sacrifice: 5, bestGap: 9.9 })).toBe("best"); // another move does as well, as in a game already won
+    expect(grade({ sacrifice: 5, winBefore: 24.9, winAfter: 36 })).not.toBe("brilliant");
+    expect(grade({ sacrifice: 5, winBefore: 34, winAfter: 34.9 })).toBe("best"); // the last trick of a lost game
+    expect(grade({ sacrifice: 5, loss: 2, top: false })).toBe("excellent"); // not sound
+  });
+
+  it("calls great the only good move, unless there was nothing to find", () => {
+    expect(grade({ bestGap: 15 })).toBe("great");
+    expect(grade({ bestGap: 14.9 })).toBe("best");
+    expect(grade({ bestGap: undefined })).toBe("best"); // one legal move: the search has no second line
+    expect(grade({ recapture: true })).toBe("best");
+    expect(grade({ recapture: true, sacrifice: 2 })).toBe("brilliant");
+    expect(grade({ winAfter: 34.9 })).toBe("best");
+    expect(grade({ top: false, loss: 1.5 })).toBe("excellent"); // the only good move was another one
+  });
+
+  it("divides the rest by what they lose, and says nothing of a loss of 5 that nobody verified", () => {
+    const rest = (loss: number) => grade({ top: false, loss, bestGap: undefined });
+    expect([0, 0.9, 1, 2.4, 2.5, 4.9, 5, 5.9].map(rest)).toEqual(["best", "best", "excellent", "excellent", "good", "good", undefined, undefined]);
+    expect(GRADE_RULES.good).toBe(THRESHOLDS.inaccuracy);
+  });
+
+  it("tells a recapture from any other capture", () => {
+    const { plies } = parseGameMoves(singlePgn("1. e4 d5 2. exd5 Qxd5 3. Nc3 Qxg2 4. Bxg2 1-0"));
+    expect(plies.map((p, i) => isRecapture(p, plies[i - 1]))).toEqual([false, false, false, true, false, false, true]);
+  });
+});
+
+describe("a game with every grade", () => {
+  const LEGAL = "1. e4 e5 2. Nf3 d6 3. Bc4 Bg4 4. Nc3 g6 5. Nxe5 Bxd1 6. Bxf7+ Ke7 7. Nd5# 1-0";
+  // White's point of view, position by position, and the first choice there when it is not the move played.
+  const SCORES: Score[] = [30, 30, 30, 30, 40, 40, 60, 20, 300, 300].map((cp) => ({ cp }));
+  SCORES.push({ mate: 2 }, { mate: 1 }, { mate: 1 }, { mate: 0 });
+  const FIRST: Record<number, string> = { 5: "g8f6", 6: "d2d4", 7: "g8f6", 9: "d6e5" };
+  const SECOND = 60; // of the position before 5.Nxe5, where the queen can just go back
+
+  const review = async () => {
+    const game = { ...singlePgn(LEGAL), id: "legal" };
+    const { startFen, plies } = parseGameMoves(game);
+    const fens = [startFen, ...plies.map((p) => p.fenAfter)];
+    const checked: [number, number][] = [];
+    function transport(): UciTransport {
+      let receive: (line: string) => void = () => {}, at = 0, pv = 1;
+      return {
+        onLine(f) { receive = f; },
+        send(cmd) {
+          if (cmd.startsWith("position fen ")) at = fens.indexOf(cmd.slice(13));
+          if (cmd.startsWith("setoption name MultiPV")) pv = Number(cmd.split(" ").at(-1));
+          if (cmd === "go nodes 250000") checked.push([at, pv]);
+          const lines = cmd === "uci" ? ["uciok"] : cmd === "isready" ? ["readyok"] : [];
+          if (cmd.startsWith("go")) {
+            const sign = at % 2 ? -1 : 1, s = SCORES[at], first = FIRST[at] ?? plies[at]?.uci ?? "e2e4";
+            const cp = "cp" in s ? s.cp : 0, score = "cp" in s ? `cp ${sign * s.cp}` : `mate ${sign * s.mate}`;
+            lines.push(`info depth 9 multipv 1 score ${score} nodes 20 pv ${first}`);
+            if (pv === 2) lines.push(`info depth 9 multipv 2 score cp ${at === 8 ? SECOND : sign * cp - 20} nodes 20 pv ${at === 8 ? "c4e2" : plies[at].uci}`);
+            lines.push(`bestmove ${first}`);
+          }
+          queueMicrotask(() => lines.forEach(receive));
+        },
+        terminate() {},
+      };
+    }
+    const games = new Map<string, AnalyzedGame>(), evals = new Map<string, PositionEval>();
+    const cache = {
+      getGame: async (k: string) => games.get(k), setGame: async (k: string, a: AnalyzedGame) => void games.set(k, a),
+      getEval: async (k: string) => evals.get(k), setEval: async (k: string, a: PositionEval) => void evals.set(k, a),
+    };
+    const pool = new EnginePool(transport, 3);
+    await pool.start();
+    try {
+      const [study] = await analyzeGames([game], { pool, cache });
+      const quiet = [...checked];
+      const [a] = await analyzeGames([game], { pool, cache, bothSides: true });
+      const first = checked.splice(0).sort(([x], [y]) => x - y);
+      games.clear(); // the searches themselves are kept too, each under its own budget and number of lines
+      const [again] = await analyzeGames([game], { pool, cache, bothSides: true });
+      return { game, study, a, again, quiet, first, repeated: checked, keys: [...evals.keys()] };
+    } finally { pool.stop(); }
+  };
+
+  it("searches a second move only where a good one could be great, and never in a study", async () => {
+    const { game, study, a, again, quiet, first, repeated, keys } = await review();
+    // Out of the book from 3…Bg4. Not 4.Nc3, which loses too much; not the blunders; not a game already won or a single legal move.
+    expect(first).toEqual([[5, 2], [8, 2]]);
+    expect(Object.keys(a.checks!)).toEqual(["6", "9"]);
+    expect(quiet).toEqual([]);
+    expect(study).not.toHaveProperty("checks");
+    expect(repeated).toEqual([]);
+    expect(again.checks).toEqual(a.checks);
+    expect(keys.filter((k) => k.includes("|250000|2|"))).toHaveLength(2);
+    // The study finds its games and evaluations where they were; the review does not take one saved without checks.
+    expect(gameKey(DEFAULT_SETTINGS, game.id)).not.toContain("check");
+    expect(gameKey(reviewSettings(), game.id)).not.toBe(gameKey({ ...reviewSettings(), checkNodes: undefined }, game.id));
+    expect(evalKey(reviewSettings(), 500_000, 2, "x")).toBe(evalKey({ ...reviewSettings(), checkNodes: undefined }, 500_000, 2, "x"));
+  });
+
+  it("grades each move of both sides on that evidence, and counts them", async () => {
+    const { a } = await review(), g = buildSingleGame(a);
+    expect(SINGLE_VERSION).toBe(3);
+    expect(g.plies.map((p) => p.grade)).toEqual([
+      "book", "book", "book", "book", "book", "excellent", "good", "blunder", "brilliant", "blunder", "best", "best", "best",
+    ]);
+    expect(g.sides.white.grades).toEqual({ brilliant: 1, great: 0, best: 2, excellent: 0, good: 1, book: 3, inaccuracy: 0, mistake: 0, blunder: 0 });
+    expect(g.sides.black.grades).toEqual({ brilliant: 0, great: 0, best: 1, excellent: 1, good: 0, book: 2, inaccuracy: 0, mistake: 0, blunder: 2 });
+    for (const side of Object.values(g.sides)) expect(side.grades).toMatchObject(side.errors);
+    // What the card of each one says.
+    expect(g.plies[4].theory).toMatch(/Philidor/);
+    expect(g.plies[4]).not.toHaveProperty("better");
+    expect(g.plies[5]).toMatchObject({ better: "Nf6", loss: expect.closeTo(1.8, 1) });
+    expect(g.plies[6]).toMatchObject({ better: "d4", loss: expect.closeTo(3.7, 1) });
+    expect(g.plies[8]).toMatchObject({ san: "Nxe5", sacrifice: 5, bestGap: expect.closeTo(19.6, 1), line: { uci: ["f3e5"], san: ["Nxe5"] }, second: { san: ["Be2"] } });
+    expect(g.plies[8].better).toBeUndefined();
+    for (const i of [7, 9]) for (const k of ["loss", "bestGap", "line", "sacrifice"]) expect(g.plies[i][k as "loss"]).toBeUndefined();
+  });
+
+  it("changes the grade of the same move with its evidence", async () => {
+    const { a } = await review();
+    const lines = (first: number, second?: number, uci = "f3e5") => [[first, uci], ...(second === undefined ? [] : [[second, "c4e2"]])]
+      .map(([cp, move]) => ({ score: { cp: cp as number }, pv: [move as string], depth: 9 }));
+    // `before` and `after` 5.Nxe5, or 5.h3 in its place.
+    const ninth = (first: number, second?: number, move = "Nxe5") => {
+      const quiet = move === "h3", b = structuredClone(a), uci = quiet ? "h2h3" : "f3e5";
+      if (quiet) b.parsed = parseGameMoves({ ...a.game, pgn: LEGAL.replace(/5\. Nxe5.*/, "5. h3 1-0") });
+      b.checks = { 9: { lines: lines(first, second, uci), score: { cp: first }, nodes: 1 } };
+      b.evals[8] = { ...b.evals[8], score: { cp: first }, lines: lines(first, undefined, uci) };
+      b.evals[9] = { ...b.evals[9], score: { cp: first }, lines: lines(first, undefined, "d6e5") };
+      if (quiet) b.evals.length = 10;
+      return buildSingleGame(b).plies[8].grade;
+    };
+    expect(ninth(300, 60)).toBe("brilliant");
+    expect(ninth(300, 60, "h3")).toBe("great"); // the same gap, nothing given up
+    expect(ninth(200, 60, "h3")).toBe("best"); // 12 points: enough for a sacrifice only
+    expect(ninth(200, 60)).toBe("brilliant");
+    expect(ninth(900, 600)).toBe("best"); // already winning, and so does the second move
+    expect(ninth(-300, -900)).toBe("best"); // still lost
+    expect(ninth(300)).toBe("best"); // nothing else to play
+  });
+
+  it("asks for no search about the last try of a lost game, a recapture or a decided one", async () => {
+    const { a } = await review(), { plies } = a.parsed;
+    const wants = (ply: number, before: number, after = before, book = 5) => {
+      const evals = a.evals.map((e) => ({ ...e }));
+      evals[ply - 1] = { ...evals[ply - 1], score: { cp: before } };
+      evals[ply] = { ...evals[ply], score: { cp: after } };
+      return wantsCheck(evals, plies[ply - 1], plies[ply - 2], book);
+    };
+    expect(wants(7, 20)).toBe(true);
+    expect(wants(7, 20, 20, 7)).toBe(false); // in the book
+    expect(wants(7, 600)).toBe(false); // decided, and nothing given up
+    expect(wants(9, 600)).toBe(true); // decided, but a queen is
+    expect(wants(9, -300)).toBe(false);
+    expect(wants(12, 20)).toBe(false); // 6…Ke7 is the only legal move
+    const swap = parseGameMoves(singlePgn("1. e4 d5 2. exd5 Qxd5 1-0")).plies;
+    const even = swap.map((p) => ({ lines: [{ score: { cp: 0 }, pv: [p.uci], depth: 9 }], score: { cp: 0 }, nodes: 1 }));
+    expect(swap.map((p, i) => wantsCheck([...even, even[0]], p, swap[i - 1], 0))).toEqual([true, true, true, false]);
   });
 });
 

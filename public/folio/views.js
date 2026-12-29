@@ -650,11 +650,14 @@
       const fen = pl ? g.plies[pl - 1].fen : g.startFen;
       if (anim && pl === prev + 1) b.setFen(fen, { uci: g.plies[pl - 1].uci }); else b.setFen(fen);
       const hl = {};
-      if (pl) { const u = g.plies[pl - 1].uci; hl[u.slice(0, 2)] = "last"; hl[u.slice(2, 4)] = "last"; }
+      const grade = inspect && pl ? g.plies[pl - 1].grade : null;
+      if (pl) { const u = g.plies[pl - 1].uci; hl[u.slice(0, 2)] = grade ? "trail" : "last"; hl[u.slice(2, 4)] = grade ? "tone" : "last"; }
       b.highlight(hl);
       const e = errByPly[pl];
       if (inspect && e) {
-        b.pencil(F.pencilFor(M.posFromError(e, g)), { draw: !F.reduced() });
+        b.pencil(F.pencilFor({ ...M.posFromError(e, g), grade }), { draw: !F.reduced() });
+      } else if (grade) {
+        b.pencil({ tone: grade, glyph: { sq: g.plies[pl - 1].uci.slice(2, 4), grade } }, { draw: !F.reduced() });
       } else if (e && (e.judgement !== "inaccuracy")) {
         b.pencil({ seed: e.gameId + pl, rings: e.refutationUci && e.refutationUci[0] ? [e.refutationUci[0].slice(2, 4)] : [], pencil: [], ink: e.best && e.best.uci ? [{ from: e.best.uci.slice(0, 2), to: e.best.uci.slice(2, 4), dashed: true }] : [], glyph: { sq: e.played.uci.slice(2, 4), text: M.glyph(e.judgement) } }, { draw: !F.reduced() });
       } else b.pencil({}, {});
@@ -730,17 +733,19 @@
     return setPly;
   };
   // kind: none, the appendix figure with the player's clock · "overview", the bare plot · "mini", a slim strip.
+  // The last two are the one-game review's: their marks are its turning points, each in the colour of its grade.
   F.winCurve = (g, errs, kind = "") => {
     const N = g.plies.length;
     if (!N || !g.winCurve || g.winCurve.length < 2) return "";
     const mini = kind === "mini";
-    const W = 600, H = mini ? 58 : kind ? 216 : 170, L = 8, R = 8, T = kind ? 2 : 10, B = kind ? 2 : 18;
+    const W = 600, H = mini ? 58 : kind ? 144 : 170, L = 8, R = 8, T = kind ? 2 : 10, B = kind ? 2 : 18;
     const x = (pl) => L + (pl / N) * (W - L - R), y = (v) => T + (1 - v / 100) * (H - T - B);
     const pts = g.winCurve.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
     const area = `M${x(0)},${y(0)} L${pts.join(" L")} L${x(g.winCurve.length - 1)},${y(0)} Z`;
     const marks = errs.filter((e) => e.judgement !== "inaccuracy").map((e) => {
       const vx = x(e.ply).toFixed(1), vy = y(g.winCurve[Math.min(e.ply, g.winCurve.length - 1)]).toFixed(1);
-      return `<g data-jump="${e.ply}" style="cursor:pointer"><line x1="${vx}" x2="${vx}" y1="${T}" y2="${H - B}" style="stroke:var(--red);stroke-width:${mini ? 2 : 1};opacity:${mini ? 0.8 : 0.5}"/>${mini ? "" : `<circle cx="${vx}" cy="${vy}" r="${!kind ? 4 : e.judgement === "blunder" ? 6 : 4}" style="fill:var(--red)"/>`}${!kind && e.judgement === "blunder" ? `<text x="${vx}" y="${H - 4}" text-anchor="middle" style="fill:var(--red);font-size:11px;font-weight:600">??</text>` : ""}</g>`;
+      const tone = kind ? `var(--g-${e.judgement})` : "var(--red)";
+      return `<g data-jump="${e.ply}" style="cursor:pointer"><line x1="${vx}" x2="${vx}" y1="${T}" y2="${H - B}" style="stroke:${tone};stroke-width:${mini ? 2.5 : 1};opacity:${mini ? 1 : 0.5}"/>${mini ? "" : `<circle cx="${vx}" cy="${vy}" r="${!kind ? 4 : e.judgement === "mistake" ? 5.5 : 7}" style="fill:${tone}${kind ? ";stroke:var(--paper);stroke-width:1.5" : ""}"/>`}${!kind && e.judgement === "blunder" ? `<text x="${vx}" y="${H - 4}" text-anchor="middle" style="fill:var(--red);font-size:11px;font-weight:600">??</text>` : ""}</g>`;
     }).join("");
     const plot = `<svg viewBox="${kind ? `${L} 0 ${W - L - R}` : `0 0 ${W}`} ${H}" data-wc data-draw class="scrub" role="img" aria-label="${esc(t("g.curve"))}">
         <defs><pattern id="wch${kind}" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" style="stroke:var(--ink);stroke-width:.8;opacity:.45"/></pattern></defs>

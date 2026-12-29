@@ -37,7 +37,15 @@
     if (/^https?:\/\//i.test(g.url || "")) facts.push(`<a class="link" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">${t("g.onSite")} ↗</a>`);
     return `<p class="sg-facts num">${facts.map((f) => `<span>${f}</span>`).join("")}</p>`;
   };
-  const position = (g, e) => M.posFromError(e, g, g.ladder?.positions[g.id + "#" + e.ply]);
+  const position = (g, e) => ({ ...M.posFromError(e, g, g.ladder?.positions[g.id + "#" + e.ply]), grade: e.judgement });
+  /* ---------- the nine grades, computed in src/core/grades.ts ---------- */
+  const GRADES = ["brilliant", "great", "best", "excellent", "good", "book", "inaccuracy", "mistake", "blunder"];
+  const wrong = { inaccuracy: true, mistake: true, blunder: true };
+  const signs = CernoBoard.SIGNS;
+  const gradeName = (k) => wrong[k] ? F.lbl("judg." + k) : sg("g." + k);
+  const signed = (x) => (x < 0 ? "−" : "+") + F.pctv(Math.abs(x), Math.abs(x) < 10 ? 1 : 0);
+  // The moves that turned the game, for the win curve.
+  const turns = (g) => g.plies.flatMap(({ grade }, i) => ["brilliant", "great", "mistake", "blunder"].includes(grade) ? [{ ply: i + 1, judgement: grade }] : []);
   const frame = (html, after) => ({
     noDock: true, noRibbon: true, noHead: true, standalone: true, noFooter: true, doors: F.doors("single"), title: sg("title"),
     back: M.empty ? "" : `<a class="wb-tostudy sg-study" href="#/contents" aria-label="${sg("toStudy")}">${F.icon("book")}<span>${sg("toStudy")}</span></a>`,
@@ -239,6 +247,17 @@
         <p>${level}${sg("avoidable", { loss: F.n(peer.avoidableLoss, 1) })}</p></details>` : `<p class="sg-maia">${line}</p>`;
   }
 
+  // Why a move that is not an error got its grade: the figures it was decided on, and nothing else.
+  function praise(pl, at) {
+    const move = pl.better && F.mvn(at, pl.better);
+    const figure = (html) => `\u2002<span class="num" title="${sg("winPoints")}">${html}</span>`;
+    if (!pl.grade) return sg("why.none", { move }) + figure(signed(-pl.loss));
+    if (pl.second) return sg("why." + pl.grade) + figure(sg("overSecond", { gap: signed(pl.bestGap), move: F.mvn(at, pl.second.san[0]) }));
+    if (pl.grade === "book") return `${sg("why.book")}${pl.theory ? ` <span>${esc(pl.theory)}</span>` : ""}`;
+    if (pl.grade === "best") return move ? sg("why.equal", { move }) : sg("why.best");
+    return sg("why." + pl.grade, { move }) + figure(signed(-pl.loss));
+  }
+
   function inspector(g, at) {
     const pl = g.plies[at - 1];
     if (!pl) {
@@ -254,16 +273,19 @@
       tags.push(...e.clockTags.map((k) => F.lbl("tag." + k)));
       if (g.sides[pl.color].decisivePly === at) tags.push(`<em class="sg-decisive">${sg("decisive")}</em>`);
     } else tags.push(`${t("white")} ${F.pctv(g.winCurve[at])}`);
-    const heading = `<div class="sg-verdict"><h2 class="h2">${F.mvn(at, pl.san, { cls: e ? "bad" : "", glyph: M.glyph(pl.j) })}
-        ${e ? `<span class="sg-judg ${e.judgement}">${F.lbl("judg." + e.judgement)}</span>` : ""}</h2>
+    const heading = `<div class="sg-verdict${pl.grade ? ` g-${pl.grade}` : ""}">${pl.grade ? CernoBoard.badge(pl.grade) : ""}<h2 class="h2">${F.mvn(at, pl.san)}
+        ${pl.grade ? `<span class="sg-judg">${gradeName(pl.grade)}</span>` : ""}</h2>
         <span class="sg-eval num">${evaluation(g, at)}</span></div>
-      <p class="sg-tags">${tags.join(" · ")}</p>`;
-    if (!e) return heading;
-    const p = position(g, e);
+      <p class="sg-tags">${tags.join(" · ")}</p>
+      <p class="sg-playing" role="status" hidden></p>`;
     const replay = (kind, label, moves) => moves?.length ? `<button type="button" data-line-kind="${kind}" aria-pressed="false">${sg(label)} <span aria-hidden="true">▷</span></button>` : "";
+    if (!e) return `${heading}
+      <p class="sg-impact">${praise(pl, at)}</p>
+      ${pl.second ? `<p class="dia-line sg-pv" hidden></p>
+      <div class="sg-replay">${replay("line", "line", pl.line.san)}${replay("second", "second", pl.second.san)}</div>` : ""}`;
+    const p = position(g, e);
     return `${heading}
-      <p class="sg-playing" role="status" hidden></p>
-      <p class="sg-impact">${sg("wasBest", { move: F.mvn(at, p.solution.san[0]) })} <span class="num">${t(pl.color)} ${F.pctv(pl.winBefore)} → ${F.pctv(pl.winAfter)}</span></p>
+      <p class="sg-impact">${sg("wasBest", { move: F.mvn(at, p.solution.san[0]) })}\u2002<span class="num">${t(pl.color)} ${F.pctv(pl.winBefore)} → ${F.pctv(pl.winAfter)}</span></p>
       <p class="dia-line sg-pv" hidden></p>
       ${e.category === "strategy" ? `<p class="sg-scope">${sg("strategy")}</p>` : ""}
       <div class="sg-replay">${replay("best", "best", e.bestLine)}${replay("ref", "reply", e.refutation)}</div>
@@ -274,9 +296,16 @@
     const chart = box.querySelector(".sg-elo-drawer")?.open && box.querySelector(".mfig");
     if (chart) box.scrollTop += Math.max(0, chart.getBoundingClientRect().bottom + 4 - box.getBoundingClientRect().bottom);
   };
-  // Best line and reply play on the board, with their moves in place of the impact line and the game's own evaluation and
+  // What a button of the card replays: the position, and which of its lines (F.playOn).
+  function lineOf(g, at, kind) {
+    const pl = g.plies[at - 1];
+    if (pl.error) return [position(g, pl.error), kind];
+    return [{ ply: at, fen: g.plies[at - 2]?.fen || g.startFen, solution: pl[kind], mark: kind === "line" ? signs[pl.grade] : "" }, "best"];
+  }
+  const playing = { best: "playingBest", ref: "playingRef", line: "playingLine", second: "playingSecond" };
+  // The lines play on the board, with their moves in place of the impact line and the game's own evaluation and
   // clocks muted. `back` puts the game back: when the line ends, or when its button is pressed again.
-  async function replay(btn, box, board, p, back) {
+  async function replay(btn, box, board, [p, which], back) {
     const kind = btn.dataset.lineKind, line = box.querySelector(".sg-pv"), status = box.querySelector(".sg-playing");
     const restore = () => {
       const focused = document.activeElement === btn, open = box.querySelector(".sg-elo-drawer")?.open;
@@ -291,9 +320,9 @@
     });
     box.querySelector(".sg-tags").hidden = box.querySelector(".sg-impact").hidden = true;
     status.hidden = line.hidden = false;
-    status.textContent = sg(kind === "best" ? "playingBest" : "playingRef");
+    status.textContent = sg(playing[kind]);
     box.closest(".sg-columns").classList.toggle("is-replaying", true);
-    if (!await F.playOn(board, p, kind, line)) return;
+    if (!await F.playOn(board, p, which, line)) return;
     const last = board._lineToken;
     await new Promise((r) => setTimeout(r, 900)); // time to look at the final position
     if (line.isConnected && board._lineToken === last) restore();
@@ -308,17 +337,20 @@
       <span class="sg-meter" aria-hidden="true"><i style="width:${s.accuracy || 0}%"></i></span>
     </button>`;
   }
-  const tallies = (g) => `<table class="sg-tallies"><thead class="vh"><tr><th>${t("white")}</th><td></td><th>${t("black")}</th></tr></thead><tbody>${["blunder", "mistake", "inaccuracy"].map((k) => {
-    const n = (c) => `<td class="num${g.sides[c].errors[k] ? "" : " none"}">${g.sides[c].errors[k]}</td>`;
-    return `<tr class="${k}">${n("white")}<th scope="row"><span><b class="gl" aria-hidden="true">${M.glyph(k)}</b>${sg(k)}</span></th>${n("black")}</tr>`;
+  // The best moves and the three errors always have their row; the other grades, when somebody played one.
+  const tallies = (g) => `<table class="sg-tallies"><thead class="vh"><tr><th>${t("white")}</th><td></td><th>${t("black")}</th></tr></thead><tbody>${GRADES.flatMap((k) => {
+    const n = (c) => g.sides[c].grades[k];
+    if (k !== "best" && !wrong[k] && !n("white") && !n("black")) return [];
+    const cell = (c) => `<td class="num${n(c) ? "" : " none"}">${n(c)}</td>`;
+    return `<tr class="g-${k}">${cell("white")}<th scope="row"><span>${CernoBoard.badge(k)}${sg(wrong[k] ? k : "n." + k)}</span></th>${cell("black")}</tr>`;
   }).join("")}</tbody></table>`;
   // One line per move number, as on a tournament scoresheet. The variations live in the card.
   function scoresheet(g) {
     const cell = (i) => {
       const pl = g.plies[i];
       if (!pl) return "<td></td>";
-      const cls = pl.j && pl.j !== "i" ? "bad" : "";
-      return `<td><button type="button" class="mv" data-ply="${i + 1}">${F.san(pl.san, { cls, glyph: M.glyph(pl.j) })}</button></td>`;
+      const star = pl.grade === "best" ? `<svg viewBox="-15 -15 30 30" role="img" aria-label="${sg("g.best")}"><path d="${CernoBoard.STAR}"/></svg>` : "";
+      return `<td><button type="button" class="mv${pl.grade ? ` g-${pl.grade}` : ""}" data-ply="${i + 1}">${F.san(pl.san, { glyph: signs[pl.grade] || star })}</button></td>`;
     };
     const rows = [];
     for (let i = 0; i < g.plies.length; i += 2) rows.push(`<tr><th scope="row" class="num">${M.moveNo(i + 1)}.</th>${cell(i)}${cell(i + 1)}</tr>`);
@@ -332,7 +364,6 @@
 
   function review(g) {
     const errs = g.plies.flatMap((p) => p.error ? [p.error] : []);
-    const byPly = Object.fromEntries(errs.map((e) => [e.ply, e]));
     const orientation = facing || side;
     const tabBtn = (k) => `<button type="button" role="tab" id="sg-tab-${k}" data-tab="${k}" aria-controls="sg-${k}" aria-selected="${k === tab}">${sg(k)}</button>`;
     const panel = (k, html) => `<section id="sg-${k}" class="sg-${k}" role="tabpanel" tabindex="-1" aria-labelledby="sg-tab-${k}"${k === tab ? "" : " hidden"}>${html}</section>`;
@@ -346,13 +377,13 @@
           ${panel("overview", `
             <div class="sg-count"><p class="sg-kicker" id="sg-seat">${sg("seat")}</p>
               <div class="sg-seats" role="group" aria-labelledby="sg-seat">${colours.map((c) => seatOf(g, c)).join("")}</div>${tallies(g)}</div>
-            <div class="sg-curve"><p class="sg-kicker">${t("g.curve")}</p>${F.winCurve(g, errs, "overview")}</div>
+            <div class="sg-curve"><p class="sg-kicker">${t("g.curve")}</p>${F.winCurve(g, turns(g), "overview")}</div>
             <div class="sg-go"><button type="button" class="btn primary" data-start>${sg("start")}${F.icon("arrow")}</button><div data-practise>${practise(g)}</div></div>
             <p class="sg-bridge">${sg("bridge")} <a class="link" href="#/" data-study>${sg("study")} →</a></p>`)}
           ${panel("moves", `
             <div class="sg-inspect"></div>
             ${scoresheet(g)}
-            <div class="sg-mini">${F.winCurve(g, errs, "mini")}</div>
+            <div class="sg-mini">${F.winCurve(g, turns(g), "mini")}</div>
             <div data-practise>${practise(g)}</div>`)}
         </div>
       </div>`, (root) => {
@@ -434,7 +465,7 @@
       box.onclick = (e) => {
         if (e.target.closest("[data-first]")) return nav("err").click();
         const btn = e.target.closest("[data-line-kind]");
-        if (btn) replay(btn, box, board, position(g, byPly[ply]), () => go(ply));
+        if (btn) replay(btn, box, board, lineOf(g, ply, btn.dataset.lineKind), () => go(ply));
       };
     });
   }
@@ -485,7 +516,7 @@
         sol.addEventListener("toggle", () => showChart(sol), true);
         sol.onclick = (e) => {
           const btn = e.target.closest("[data-line-kind]");
-          if (btn) replay(btn, sol, b, p, () => { F.resetDia(b, p); card(); });
+          if (btn) replay(btn, sol, b, lineOf(g, at, btn.dataset.lineKind), () => { F.resetDia(b, p); card(); });
         };
       };
       const tryMove = (uci) => {

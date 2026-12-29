@@ -33,11 +33,11 @@ async function measureSingle() {
   await page.locator("#sg-pgn").fill(readFileSync(games, "utf8"));
   const start = Date.now();
   await page.locator("[data-paste] .btn").click();
-  await page.locator(".sg-summary, .formerr").first().waitFor({ timeout: 120_000 });
+  await page.locator(".sg-review, .formerr").first().waitFor({ timeout: 120_000 });
   const elapsedMs = Date.now() - start;
   if (await page.locator(".formerr").count()) throw new Error(await page.locator(".formerr").innerText());
   await page.reload();
-  await page.locator(".sg-summary").waitFor();
+  await page.locator(".sg-review").waitFor();
   const stats = await page.evaluate(() => ({
     hardwareConcurrency: navigator.hardwareConcurrency,
     plies: window.CERNO_SINGLE.plies.length,

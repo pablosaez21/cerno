@@ -372,7 +372,8 @@
       spec.pencil.push({ from: p.played.uci.slice(0, 2), to: p.played.uci.slice(2, 4) });
       const ring = p.refutation && p.refutation.uci[0] ? p.refutation.uci[0].slice(2, 4) : p.played.uci.slice(2, 4);
       spec.rings.push(ring);
-      spec.glyph = { sq: p.played.uci.slice(2, 4), text: M.glyph(p.judgement) || "?" };
+      spec.glyph = { sq: p.played.uci.slice(2, 4), text: M.glyph(p.judgement) || "?", grade: p.grade };
+      spec.tone = p.grade; // only the one-game review grades its moves
     }
     return spec;
   };
@@ -464,7 +465,7 @@
     const sans = isRef ? [p.played.san, ...(p.refutation ? p.refutation.san : [])].slice(0, 7) : p.solution.san.slice(0, 7);
     b.pen.innerHTML = "";
     if (lineEl) lineEl.innerHTML = sans.map((s, i) => {
-      const ply = p.ply + i, o = { cls: isRef && i === 0 ? "bad" : "", glyph: isRef && i === 0 ? M.glyph(p.judgement) : i === 0 ? "!" : "" };
+      const ply = p.ply + i, o = { cls: isRef && i === 0 ? "bad" : "", glyph: isRef && i === 0 ? M.glyph(p.judgement) : i === 0 ? p.mark ?? "!" : "" };
       const html = i === 0 || ply % 2 === 1 ? F.mvn(ply, s, o) : F.san(s, o);
       return `<span data-i="${i}">${html}</span>`;
     }).join(" ");

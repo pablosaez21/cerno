@@ -4,7 +4,8 @@ import vm from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SCORESHEET, singleFixture, singlePeers } from "@/core/__tests__/fixtures/single";
 import { sampleStudy } from "@/core/__tests__/fixtures/study";
-import { buildSingleGame, type SingleGame } from "@/core/single-game";
+import { GRADES, type MoveGrade } from "@/core/grades";
+import { buildSingleGame, type SingleGame, type SinglePly } from "@/core/single-game";
 import { lichessGameId, singlePgn } from "@/core/sources";
 import { eloLadder } from "@/core/folio-data";
 import { FOLIO_SCRIPTS } from "../host";
@@ -13,6 +14,7 @@ import { El } from "./mini-dom";
 const script = (name: string) => fs.readFileSync(path.resolve(__dirname, "../../../public/folio", name), "utf8");
 interface Page { html: string; doors: string; after: (root: unknown) => void }
 type BoardInput = { onMove: (from: string, to: string) => void };
+interface BoardSpec { tone?: string; glyph?: { sq: string; text?: string; grade?: string }; pencil?: { from: string; to: string }[]; ink?: unknown[]; rings?: string[] }
 function openPage(lang: string, game?: SingleGame, study = false, seat?: string) {
   function element() {
     return {
@@ -53,7 +55,9 @@ function openPage(lang: string, game?: SingleGame, study = false, seat?: string)
   let input: BoardInput | null = null;
   const board = {
     orientation: "white", fen: "", pen: element(), flip() { this.orientation = this.orientation === "white" ? "black" : "white"; }, setFen(fen: string) { this.fen = fen; },
-    input: (cfg: BoardInput | null) => { input = cfg; }, highlight() {}, pencil() {},
+    input: (cfg: BoardInput | null) => { input = cfg; },
+    squares: {} as Record<string, string>, spec: {} as BoardSpec,
+    highlight(squares: Record<string, string>) { this.squares = squares; }, pencil(spec: BoardSpec) { this.spec = spec; },
     // A line stays on the board until the test ends it, or until the page stops it as the real board does.
     _lineToken: null as symbol | null, end: null as ((whole: boolean) => void) | null,
     playLine(fen: string, moves: string[]) {
@@ -205,7 +209,7 @@ describe("standalone single-game pages", () => {
         expect(seat).toContain("sg-accuracy");
       }
       for (const k of ["blunder", "mistake", "inaccuracy"] as const) {
-        const row = review.html.match(new RegExp(`<tr class="${k}">[\\s\\S]*?</tr>`))![0];
+        const row = review.html.match(new RegExp(`<tr class="g-${k}">[\\s\\S]*?</tr>`))![0];
         expect(row).toContain(dict[lang]["sg." + k]);
         expect([...row.matchAll(/<td class="num[^"]*">(\d+)<\/td>/g)].map((m) => +m[1])).toEqual([g.sides.white.errors[k], g.sides.black.errors[k]]);
       }
@@ -304,7 +308,10 @@ describe("standalone single-game pages", () => {
   it("defines every literal single-page key in both languages and keeps placeholders identical", () => {
     const { dict } = openPage("es");
     const keys = new Set([...Object.keys(dict.es), ...Object.keys(dict.en)].filter((k) => k.startsWith("sg.") || k.startsWith("cover.door.")));
-    for (const m of script("single.js").matchAll(/sg\("([\w.]+)"/g)) keys.add("sg." + m[1]);
+    // "g." and the like are completed with a grade.
+    const good = GRADES.slice(0, 6), ends: Record<string, string[]> = { "g.": good, "n.": good, "why.": [...good, "none", "equal"] };
+    for (const m of script("single.js").matchAll(/sg\((?:[^()"]*\? k : )?"([\w.]+)"/g)) for (const end of ends[m[1]] ?? [""]) keys.add("sg." + m[1] + end);
+    expect([...keys]).toEqual(expect.arrayContaining(["sg.g.book", "sg.n.brilliant", "sg.why.great", "sg.why.none"]));
     for (const k of keys) {
       expect(dict.en[k], k).toBeTruthy();
       expect(dict.es[k], k).toBeTruthy();
@@ -441,13 +448,217 @@ describe("standalone single-game pages", () => {
     });
     expect(all(".mv")).toHaveLength(g.plies.length);
     expect($(".sg-sheet").querySelectorAll(".var")).toHaveLength(0);
-    // Only computed judgements are marked, and nothing is praised.
-    const marked = $(".sg-sheet").querySelectorAll(".gl").map((e) => e.closest(".mv")!.dataset.ply + e.textContent);
-    expect(marked).toEqual(g.plies.flatMap((p, i) => p.error?.judgement ? [i + 1 + { blunder: "??", mistake: "?", inaccuracy: "?!" }[p.error.judgement]] : []));
-    expect($(".sg-review").textContent).not.toMatch(/brilliant|book move|great move|excellent/i);
+    // Only computed grades are marked: 2.Nc3 lost more than 5 points on the quick search alone and has none.
+    expect(all(".mv").map((b) => b.className.replace("mv", "").trim())).toEqual(["g-book", "g-inaccuracy", "", "g-best", "g-blunder", "g-blunder", "g-best"]);
+    expect(all(".mv").map((b) => b.querySelector(".gl")?.textContent)).toEqual([undefined, "?!", undefined, "", "??", "??", ""]);
+    expect(all(".mv").map((b) => b.querySelector(".gl")?.querySelector("svg")?.attrs["aria-label"])).toEqual([undefined, undefined, undefined, "Best move", undefined, undefined, "Best move"]);
+    expect($(".sg-review").textContent).not.toMatch(/brilliant|great|excellent/i);
     for (let i = 0; i < 5; i++) press("ArrowRight");
     expect(text(".sg-impact")).toMatch(/^3\.d4 was best White \d+% → \d+%$/);
     expect($(".sg-pv").hidden).toBe(true); // the line is written only while it is played on the board
+  });
+
+  /* ---------- the nine grades ---------- */
+  // The fixture's 2…Nf6 with the evidence of another grade: the page must say it, and nothing more.
+  const EVIDENCE: Record<MoveGrade | "none", Partial<SinglePly>> = {
+    brilliant: { loss: 0, bestGap: 17.4, sacrifice: 4, line: { uci: ["g8f6", "e2e4"], san: ["Nf6", "e4"] }, second: { uci: ["e7e6"], san: ["e6"] } },
+    great: { loss: 0, bestGap: 22.6, line: { uci: ["g8f6", "e2e4"], san: ["Nf6", "e4"] }, second: { uci: ["e7e6"], san: ["e6"] } },
+    best: { loss: 0 }, excellent: { loss: 1.8, better: "e6" }, good: { loss: 3.7, better: "e6" }, book: { theory: "Clemenz Opening <b>" },
+    inaccuracy: {}, mistake: {}, blunder: {}, none: { loss: 5.4, better: "e6" },
+  };
+  const praised = GRADES.slice(0, 6);
+  const withGrade = (grade: MoveGrade | "none", more: Partial<SinglePly> = {}) => {
+    const g = lost();
+    Object.assign(g.plies[3], { grade: undefined, loss: undefined }, EVIDENCE[grade], grade === "none" ? {} : { grade }, more);
+    return g;
+  };
+  const WHY: Record<string, Partial<Record<MoveGrade | "none", string>>> = {
+    en: {
+      brilliant: "Sound sacrifice: gives up material it could have kept. +17% over the second choice, 2…e6",
+      great: "The only good move. +23% over the second choice, 2…e6", best: "Stockfish’s first choice.",
+      excellent: "Almost the best, 2…e6. −1.8%", good: "Good, though 2…e6 was a little better. −3.7%", book: "Opening theory. Clemenz Opening <b>",
+      none: "No grade. The quick search prefers 2…e6, and nothing deeper confirmed it. −5.4%",
+    },
+    es: {
+      brilliant: "Sacrificio correcto: entrega material que podía conservar. +17 % sobre la segunda, 2…e6",
+      great: "La única jugada buena. +23 % sobre la segunda, 2…e6", best: "La primera opción de Stockfish.",
+      excellent: "Casi la mejor, 2…e6. −1,8 %", good: "Buena, aunque 2…e6 era algo mejor. −3,7 %", book: "Teoría de aperturas. Clemenz Opening <b>",
+      none: "Sin calificar. La búsqueda rápida prefiere 2…e6, sin confirmación más profunda. −5,4 %",
+    },
+  };
+  const LABEL: Record<string, string[]> = {
+    en: ["Brilliant", "Great move", "Best move", "Excellent", "Good", "Book", "Inaccuracy", "Mistake", "Blunder"],
+    es: ["Brillante", "Gran jugada", "Mejor jugada", "Excelente", "Buena", "Libro", "Imprecisión", "Error", "Error grave"],
+  };
+
+  for (const lang of ["en", "es"]) it("names each grade on its card with the evidence for it, in " + lang, () => {
+    for (const grade of [...praised, "none"] as const) {
+      const { $, all, press, text } = openPage(lang, withGrade(grade)).mount("/single");
+      for (let i = 0; i < 4; i++) press("ArrowRight");
+      expect(text(".sg-impact"), grade).toBe(WHY[lang][grade]);
+      if (grade === "none") {
+        expect([$(".sg-verdict").className, all(".gbadge").filter((b) => b.closest(".sg-verdict")).length, all(".sg-judg").length]).toEqual(["sg-verdict", 0, 0]);
+        continue;
+      }
+      expect($(".sg-verdict").className).toBe("sg-verdict g-" + grade);
+      expect($(".sg-verdict").querySelector(".gbadge"), grade).toBeTruthy();
+      expect(text(".sg-judg")).toBe(LABEL[lang][GRADES.indexOf(grade)]);
+      // A line only where the grade rests on one.
+      expect(all("[data-line-kind]").map((b) => b.dataset.lineKind)).toEqual(grade === "brilliant" || grade === "great" ? ["line", "second"] : []);
+    }
+    const equal = openPage(lang, withGrade("best", { loss: 0.6, better: "e6" })).mount("/single");
+    for (let i = 0; i < 4; i++) equal.press("ArrowRight");
+    expect(equal.text(".sg-impact")).toBe(lang === "es" ? "Tan buena como la primera opción de Stockfish, 2…e6." : "As good as Stockfish’s first choice, 2…e6.");
+    // The errors keep the name the rest of Cerno gives them.
+    const { press, text } = openPage(lang, lost()).mount("/single");
+    press("ArrowRight"); press("ArrowRight");
+    expect(text(".sg-judg")).toBe(LABEL[lang][6]);
+    for (let i = 0; i < 3; i++) press("ArrowRight");
+    expect(text(".sg-judg")).toBe(LABEL[lang][8]);
+  });
+
+  it("replays the line of a great move and the one of the second choice, and marks only the first", () => {
+    const { mount, board } = openPage("en", withGrade("great"));
+    const { $, press, text } = mount("/single");
+    for (let i = 0; i < 4; i++) press("ArrowRight");
+    $('[data-line-kind="line"]').click();
+    expect([board.fen, text(".sg-playing"), text(".sg-pv")]).toEqual(["line g8f6 e2e4", "Replaying how it goes on…", "2…f6! 3.e4"]);
+    $('[data-line-kind="second"]').click();
+    expect([board.fen, text(".sg-playing"), text(".sg-pv")]).toEqual(["line e7e6", "Replaying the second choice…", "2…e6"]);
+    $('[data-tab="overview"]').click();
+    expect([$(".sg-columns").classList.contains("is-replaying"), board._lineToken]).toEqual([false, null]);
+  });
+
+  it("marks the move on the board in the colour of its grade: a badge for all, an arrow for the errors", () => {
+    for (const grade of praised) {
+      const { mount, board } = openPage("en", withGrade(grade)), { press } = mount("/single");
+      for (let i = 0; i < 4; i++) press("ArrowRight");
+      expect(board.squares).toEqual({ g8: "trail", f6: "tone" });
+      expect(board.spec).toEqual({ tone: grade, glyph: { sq: "f6", grade } });
+    }
+    const { mount, board } = openPage("en", lost()), { press } = mount("/single");
+    for (let i = 0; i < 5; i++) press("ArrowRight");
+    expect(board.squares).toEqual({ c3: "trail", d5: "tone" });
+    expect(board.spec).toMatchObject({ tone: "blunder", glyph: { sq: "d5", grade: "blunder" }, pencil: [{ from: "c3", to: "d5" }] });
+    expect(board.spec.ink).toHaveLength(1);
+    // Without a grade, the last move as in the study.
+    const bare = openPage("en", withGrade("none")), view = bare.mount("/single");
+    for (let i = 0; i < 4; i++) view.press("ArrowRight");
+    expect([bare.board.squares, bare.board.spec]).toEqual([{ g8: "last", f6: "last" }, {}]);
+  });
+
+  it("draws every badge on the token of its grade, the same on the board and on the page", () => {
+    const { ctx } = openPage("en");
+    const Board = ctx.CernoBoard as { badge: (grade: string) => string; prototype: { _glyph: (...a: unknown[]) => void } };
+    (ctx.document as Record<string, unknown>).createElementNS = (_: string, tag: string) => new El(tag);
+    const signs = { brilliant: "!!", great: "!", inaccuracy: "?!", mistake: "?", blunder: "??" } as Record<string, string>;
+    const drawn = new Set<string>();
+    for (const grade of GRADES) {
+      const on = (el: El) => ({ fill: el.querySelector("circle")!.attrs.style.split(";")[0], sign: el.textContent, d: el.querySelector("path")?.attrs.d });
+      const page = new El("div"), pen = new El("g");
+      page.innerHTML = Board.badge(grade);
+      Object.assign(pen, { appendChild: (el: El) => pen.append(el), style: {} });
+      Board.prototype._glyph.call({ xy: () => [7, 0] }, pen, "h8", undefined, 0, false, grade);
+      expect(on(page)).toMatchObject({ fill: `fill:var(--g-${grade})`, sign: signs[grade] ?? "" });
+      expect(on(pen)).toEqual(on(page));
+      expect(pen.children[0].attrs.transform).toBe("translate(776 24)"); // whole, on the corner square too
+      drawn.add(on(page).sign + on(page).d);
+    }
+    expect(drawn.size).toBe(8); // excellent and good share the tick, in two colours
+  });
+
+  for (const lang of ["en", "es"]) it("counts the good moves of both sides over the errors, in " + lang, () => {
+    const g = lost();
+    const rows = (game: SingleGame) => openPage(lang, game).mount("/single").$(".sg-tallies").querySelector("tbody")!.querySelectorAll("tr")
+      .map((r) => [r.className, ...r.querySelectorAll("td").map((td) => +td.textContent), r.querySelector("th")!.textContent.replace(/^[?!]+/, "")]); // the badge writes its sign
+    const names = lang === "es" ? ["Brillantes", "Grandes jugadas", "Mejores", "Excelentes", "Buenas", "De libro", "Imprecisiones", "Errores", "Errores graves"]
+      : ["Brilliant", "Great", "Best", "Excellent", "Good", "Book", "Inaccuracies", "Mistakes", "Blunders"];
+    const row = (k: MoveGrade, game = g) => ["g-" + k, game.sides.white.grades[k], game.sides.black.grades[k], names[GRADES.indexOf(k)]];
+    // The best moves and the errors are always there, at zero too; the rest, when somebody played one.
+    expect(g.sides.white.grades.mistake + g.sides.black.grades.mistake).toBe(0);
+    expect(rows(g)).toEqual((["best", "book", "inaccuracy", "mistake", "blunder"] as const).map((k) => row(k)));
+    const full = lost();
+    GRADES.forEach((k, i) => { full.sides.white.grades[k] = i; full.sides.black.grades[k] = 9 - i; });
+    expect(rows(full)).toEqual(GRADES.map((k) => row(k, full)));
+    const { all } = openPage(lang, full).mount("/single");
+    expect(all(".gbadge").filter((b) => b.closest(".sg-tallies"))).toHaveLength(9);
+    expect(all("td").filter((td) => td.matches(".none")).map((td) => td.textContent)).toEqual(["0"]);
+  });
+
+  it("writes signs, stars and colours on the scoresheet, and nothing on an ordinary move", () => { // the knight is drawn
+    const cell = (grade: MoveGrade | "none") => {
+      const mv = openPage("en", withGrade(grade)).mount("/single").all(".mv")[3];
+      return [mv.className, mv.textContent, !!mv.querySelector(".gl")?.querySelector("svg")];
+    };
+    expect(([...GRADES, "none"] as const).map(cell)).toEqual([
+      ["mv g-brilliant", "f6!!", false], ["mv g-great", "f6!", false], ["mv g-best", "f6", true],
+      ["mv g-excellent", "f6", false], ["mv g-good", "f6", false], ["mv g-book", "f6", false],
+      ["mv g-inaccuracy", "f6?!", false], ["mv g-mistake", "f6?", false], ["mv g-blunder", "f6??", false], ["mv", "f6", false],
+    ]);
+  });
+
+  it("marks on both win curves the moves that turned the game, each in its colour, and on the study's only red", () => {
+    const g = lost();
+    g.plies[2].grade = "mistake"; g.plies[3].grade = "brilliant"; g.plies[6].grade = "great";
+    const { all } = openPage("en", g).mount("/single");
+    const marks = all("[data-jump]").map((m) => [+m.dataset.jump, m.querySelector("line")!.attrs.style.match(/stroke:([^;]+)/)![1]]);
+    const turned = [[3, "mistake"], [4, "brilliant"], [5, "blunder"], [6, "blunder"], [7, "great"]].map(([ply, k]) => [ply, `var(--g-${k})`]);
+    expect(marks).toEqual([...turned, ...turned]);
+    const game = sampleStudy().games[0], study = openPage("en", undefined, true).page(`/game/${encodeURIComponent(game.id)}/0`).html;
+    expect(study).toMatch(/data-jump/);
+    expect(study).not.toMatch(/--g-|gbadge|class="[^"]*\bg-(?:best|book|blunder)/);
+  });
+
+  it("leaves the study's board as it was: its own marks, no grade and no colour", () => {
+    const { mount, board } = openPage("en", undefined, true), study = sampleStudy();
+    const game = study.games[0], error = study.errors.find((e) => e.gameId === game.id && e.judgement !== "inaccuracy")!;
+    mount(`/game/${encodeURIComponent(game.id)}/${error.ply}`);
+    const sq = error.played.uci.slice(2, 4);
+    expect(board.squares).toEqual({ [error.played.uci.slice(0, 2)]: "last", [sq]: "last" });
+    expect(board.spec.glyph).toEqual({ sq, text: { blunder: "??", mistake: "?" }[error.judgement as "blunder"] });
+    expect(board.spec).not.toHaveProperty("tone");
+  });
+
+  describe("the palette", () => {
+    const css = script("styles.css");
+    const tokens = (block: string) => Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
+    const themes = {
+      light: tokens(css.match(/^:root, #pv-book \{([\s\S]*?)^\}/m)![1]),
+      dark: tokens(css.match(/^:root\[data-theme="dark"\] \{([\s\S]*?)^\}/m)![1]),
+      auto: tokens(css.match(/^@media \(prefers-color-scheme: dark\) \{\n {2}:root:not\(\[data-theme="light"\]\):not\(\[data-theme="dark"\]\) \{([\s\S]*?)^ {2}\}/m)![1]),
+    };
+    type RGB = number[];
+    const light = (x: number) => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    const gamma = (x: number) => x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
+    // sRGB from "#rrggbb" or "oklch(L C h)". Out of the gamut is an error: the browser would show another colour.
+    const rgb = (value: string): RGB => {
+      if (value[0] === "#") return [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16) / 255);
+      const [L, C, h] = value.match(/[\d.]+/g)!.map(Number), a = C * Math.cos(h * Math.PI / 180), b = C * Math.sin(h * Math.PI / 180);
+      const [l, m, s] = [L + 0.3963377774 * a + 0.2158037573 * b, L - 0.1055613458 * a - 0.0638541728 * b, L - 0.0894841775 * a - 1.291485548 * b].map((x) => x ** 3);
+      const linear = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+      for (const x of linear) { expect(x, value).toBeGreaterThan(-0.003); expect(x, value).toBeLessThan(1.003); }
+      return linear.map((x) => gamma(Math.min(1, Math.max(0, x))));
+    };
+    const Y = (c: RGB) => c.map(light).reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i], 0);
+    const contrast = (a: RGB, b: RGB) => { const [x, y] = [Y(a), Y(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+    it("is whole in the light, in a chosen night and in the system's, and both nights are the same", () => {
+      for (const theme of Object.values(themes)) for (const k of GRADES) expect(theme["g-" + k], k).toBeTruthy();
+      expect(themes.auto).toEqual(themes.dark);
+      for (const k of GRADES) expect(css).toContain(`.g-${k} { --g: var(--g-${k}); }`);
+    });
+
+    for (const name of ["light", "dark"] as const) it("reads at 4.5:1 on the paper, on its own wash and inside its badge, by " + name, () => {
+      const theme = themes[name], paper = rgb(theme.paper), wash = parseFloat(theme["g-wash"]) / 100;
+      const colours = GRADES.map((k) => rgb(k === "blunder" ? theme.red : theme["g-" + k]));
+      expect(theme["g-blunder"]).toBe("var(--red)");
+      GRADES.forEach((k, i) => {
+        const c = colours[i];
+        expect(contrast(c, paper), k + " on paper and in its badge").toBeGreaterThanOrEqual(4.5);
+        expect(contrast(c, paper.map((x, j) => c[j] * wash + x * (1 - wash))), k + " on its wash").toBeGreaterThanOrEqual(4.5);
+      });
+      expect(new Set(colours.map((c) => c.map((x) => x.toFixed(2)).join())).size).toBe(9);
+    });
   });
 
   it("leaves the study's own game page as it was: five controls, its notes in the score, its address per move", () => {

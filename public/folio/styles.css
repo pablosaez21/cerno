@@ -37,6 +37,11 @@
   --pen-red: var(--red);
   --pen-ink: var(--ink);
   --sq-light: var(--paper);
+  /* the nine grades of the one-game review: mineral pigments, 4.5:1 as text on the paper and on their own wash */
+  --g-brilliant: oklch(0.48 0.081 200); --g-great: oklch(0.45 0.155 262); --g-best: oklch(0.465 0.115 152);
+  --g-excellent: oklch(0.495 0.1 133); --g-good: oklch(0.5 0.08 112); --g-book: oklch(0.45 0.065 55);
+  --g-inaccuracy: oklch(0.51 0.105 80); --g-mistake: oklch(0.52 0.14 47); --g-blunder: var(--red);
+  --g-wash: 8%;
   --serif: "Literata", Georgia, serif;
   --sans: "Funnel Sans", ui-sans-serif, system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
@@ -67,6 +72,10 @@
   --red-wash: oklch(0.69 0.165 27 / 0.14);
   --hatch: oklch(0.935 0.006 90 / 0.42);
   --sq-light: oklch(0.29 0.008 260);
+  --g-brilliant: oklch(0.8 0.115 195); --g-great: oklch(0.73 0.13 258); --g-best: oklch(0.77 0.155 152);
+  --g-excellent: oklch(0.8 0.13 130); --g-good: oklch(0.78 0.085 112); --g-book: oklch(0.74 0.07 62);
+  --g-inaccuracy: oklch(0.83 0.14 85); --g-mistake: oklch(0.75 0.145 52); --g-blunder: var(--red);
+  --g-wash: 15%;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -75,7 +84,12 @@
     --rule: oklch(0.38 0.008 260); --rule-2: oklch(0.3 0.008 260);
     --ink: oklch(0.935 0.006 90); --ink-2: oklch(0.78 0.006 90); --ink-3: oklch(0.732 0.006 90); --ink-detail: oklch(0.62 0.006 90);
     --red: oklch(0.69 0.165 27); --red-wash: oklch(0.69 0.165 27 / 0.14); --hatch: oklch(0.935 0.006 90 / 0.42);
-    --sq-light: oklch(0.29 0.008 260); color-scheme: dark;
+    --sq-light: oklch(0.29 0.008 260);
+    --g-brilliant: oklch(0.8 0.115 195); --g-great: oklch(0.73 0.13 258); --g-best: oklch(0.77 0.155 152);
+    --g-excellent: oklch(0.8 0.13 130); --g-good: oklch(0.78 0.085 112); --g-book: oklch(0.74 0.07 62);
+    --g-inaccuracy: oklch(0.83 0.14 85); --g-mistake: oklch(0.75 0.145 52); --g-blunder: var(--red);
+    --g-wash: 15%;
+    color-scheme: dark;
   }
 }
 
@@ -1836,9 +1850,15 @@ html.mo .sg-tabs button::after { transition: transform var(--dur-slow) var(--eas
 .sg-tabs button[aria-selected=true] { color: var(--ink); }
 .sg-tabs button[aria-selected=true]::after { transform: none; }
 .sg-overview, .sg-moves { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.sg-overview { gap: clamp(14px, 3svh, 28px); padding-top: clamp(14px, 2.4svh, 22px); }
+.sg-overview { gap: clamp(14px, 2.2svh, 20px); padding-top: clamp(12px, 1.8svh, 18px); }
 .sg-panel .btn { min-height: 46px; padding: 0 14px; }
 .sg-panel [data-practise] .btn { width: 100%; }
+
+/* a grade gives its colour to whatever wears it */
+.g-brilliant { --g: var(--g-brilliant); } .g-great { --g: var(--g-great); } .g-best { --g: var(--g-best); }
+.g-excellent { --g: var(--g-excellent); } .g-good { --g: var(--g-good); } .g-book { --g: var(--g-book); }
+.g-inaccuracy { --g: var(--g-inaccuracy); } .g-mistake { --g: var(--g-mistake); } .g-blunder { --g: var(--g-blunder); }
+.gbadge { flex: none; width: 20px; height: 20px; }
 
 /* overview: both sides face each other across the table */
 .sg-seats { display: grid; grid-template-columns: 1fr 1fr; }
@@ -1851,15 +1871,15 @@ html.mo .sg-tabs button::after { transition: transform var(--dur-slow) var(--eas
 .sg-accuracy b { font-size: 34px; font-weight: 400; line-height: 1.15; letter-spacing: -.02em; }
 .sg-accuracy small { display: block; font: 400 13px/1.3 var(--sans); color: var(--ink-2); }
 .sg-meter { height: 3px; margin-top: 4px; background: var(--rule); }
-.sg-meter i { display: block; height: 100%; background: var(--ink); }
+.sg-meter i { display: block; height: 100%; background: var(--g-best); }
 .sg-side + .sg-side .sg-meter i { margin-left: auto; }
-.sg-tallies { width: 100%; border-collapse: collapse; font-size: 17px; line-height: 1.3; }
-.sg-tallies td, .sg-tallies th { padding: clamp(5px, 1svh, 9px) 12px; border-bottom: 1px solid var(--rule-2); font-weight: 400; }
-.sg-tallies td { width: 4.5em; font-weight: 500; }
+.sg-tallies { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 16px; line-height: 20px; }
+.sg-tallies :is(td, th) { padding: 2px 12px; border-bottom: 1px solid var(--rule-2); font-weight: 400; vertical-align: middle; }
+.sg-tallies td { width: 4.5em; font-weight: 600; color: var(--g); }
 .sg-tallies td:last-child { text-align: right; }
 .sg-tallies .none { color: var(--ink-3); font-weight: 400; }
-.sg-tallies th span { display: inline-grid; grid-template-columns: 1.7em auto; width: 9em; text-align: left; }
-.sg-tallies .gl { color: var(--red); }
+.sg-tallies th span { display: grid; grid-template-columns: 20px auto; gap: 11px; align-items: center; width: 10.5em; margin: auto; text-align: left; }
+.sg-tallies tr.g-inaccuracy > * { border-top: 1px solid var(--rule); } /* below it, the errors */
 .sg-go { display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 10px; align-items: center; }
 .sg-go .btn { width: 100%; }
 .sg-go .ico { width: 17px; height: 17px; }
@@ -1868,17 +1888,19 @@ html.mo .sg-tabs button::after { transition: transform var(--dur-slow) var(--eas
 .sg-kicker { margin-bottom: 6px; font: 400 13px/1.3 var(--sans); color: var(--ink-2); }
 
 /* moves: the card keeps its height from move to move, so the sheet below never jumps */
-.sg-inspect:not(:empty) { flex: none; min-height: 226px; padding: 16px 0 12px; }
-.sg-verdict { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
-.sg-judg { margin-left: .3em; font-size: 19px; }
-.sg-judg:is(.blunder, .mistake) { color: var(--red); }
+.sg-inspect:not(:empty) { flex: none; min-height: 250px; padding: 12px 0; }
+.sg-verdict { display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 5px 12px; background: color-mix(in srgb, var(--g, transparent) var(--g-wash), transparent); }
+.sg-verdict:not([class*="g-"]) { padding-inline: 0; }
+.sg-verdict .gbadge { width: 28px; height: 28px; }
+.sg-verdict .h2 { flex: 1; min-width: 0; line-height: 1.25; }
+.sg-judg { margin-left: .3em; font-size: 19px; color: var(--g); white-space: nowrap; }
 .sg-eval { font-size: 19px; color: var(--ink-2); }
-.sg-tags, .sg-playing { margin-top: 3px; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.sg-tags, .sg-playing { margin-top: 8px; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
 .sg-playing { color: var(--red); }
 .sg-decisive { color: var(--red); }
-.sg-impact, .sg-panel .sg-pv { margin-top: 9px; min-height: 0; font-size: 16.5px; line-height: 1.5; color: var(--ink); }
-.sg-impact > .num { margin-left: .5em; color: var(--ink-2); white-space: nowrap; }
-.sg-replay { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.sg-impact, .sg-panel .sg-pv { margin-top: 5px; min-height: 0; font-size: 16.5px; line-height: 1.5; color: var(--ink); }
+.sg-impact > .num { display: inline-block; color: var(--ink-2); white-space: nowrap; }
+.sg-replay { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .sg-replay button { min-height: 36px; padding: 0 12px; border: 1px solid var(--rule); background: none; font: 500 14px/1 var(--sans); color: var(--ink); cursor: pointer; transition: background-color var(--dur-mod), border-color var(--dur-mod); }
 .sg-replay button[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 .sg-replay .gl { color: var(--red); }
@@ -1887,7 +1909,7 @@ html.mo .sg-tabs button::after { transition: transform var(--dur-slow) var(--eas
   .sg-side:not([aria-pressed=true]):hover, .sg-replay button:not([aria-pressed=true]):hover { background: var(--paper-2); }
   .sg-tabs button:hover { color: var(--ink); }
 }
-.sg-maia { margin-top: 12px; font-size: 15px; line-height: 1.45; }
+.sg-maia { margin-top: 9px; font-size: 15px; line-height: 1.45; }
 .sg-maia b { font-weight: 600; }
 .sg-scope { margin-top: 8px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
 .sg-elo-drawer { font-size: 14px; line-height: 1.45; color: var(--ink-2); }
@@ -1910,7 +1932,10 @@ html.mo .sg-tabs button::after { transition: transform var(--dur-slow) var(--eas
 .sg-sheet th { width: 48px; padding: 0 10px 0 0; text-align: right; font-weight: 400; font-size: 15px; color: var(--ink-3); }
 .sg-sheet td { padding: 0; }
 .sg-sheet .mv { display: block; width: 100%; padding: 5px 10px 6px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.sg-sheet .gl { color: var(--red); }
+.sg-sheet .gl { color: var(--g); }
+.sg-sheet .gl svg { display: inline-block; width: .62em; height: .62em; margin-left: .32em; vertical-align: .06em; fill: currentColor; }
+/* the moves that turned the game are inked whole, the rest only carry their sign */
+.sg-sheet .mv:is(.g-brilliant, .g-great, .g-mistake, .g-blunder) .san { color: var(--g); }
 .sg-sheet .mv.cur { background: var(--ink); color: var(--paper); }
 .sg-sheet .mv.cur :is(.san, .gl) { color: var(--paper); }
 @media (hover: hover) { .sg-sheet .mv:not(.cur):hover { background: var(--paper-2); } }
@@ -1935,12 +1960,14 @@ html.mo .sg-tabs button::after { transition: transform var(--dur-slow) var(--eas
   }
 }
 @media (min-width: 900px) and (max-height: 820px) {
-  .sg-overview { gap: 10px; padding-top: 8px; }
-  .sg-side { padding-block: 6px 10px; }
-  .sg-tallies :is(td, th) { padding-block: 4px; }
+  .sg-overview { gap: 9px; padding-top: 7px; }
+  .sg-side { padding-block: 5px 8px; }
+  .sg-accuracy b { font-size: 29px; }
+  .sg-tallies { margin-top: 4px; font-size: 15px; }
+  .sg-tallies :is(td, th) { padding-block: 0; }
   .sg-accuracy small { display: inline; }
   .sg-kicker { margin-bottom: 4px; }
-  .sg-curve svg { max-width: calc((100svh - 500px) * 2.7); } /* the only part that can give way, in proportion */
+  .sg-curve svg { max-width: calc((100svh - 589px) * 4.2); } /* the only part that can give way, in proportion */
 }
 @media (max-width: 899px) {
   .sg:has(.sg-review, .sg-train) { max-width: 580px; }

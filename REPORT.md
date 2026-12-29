@@ -93,6 +93,31 @@ Maia-3 (CSSLab, AGPL-3.0) predicts the move a **Lichess blitz player of a given 
 
 **One-game review** (`src/core/single-game.ts`). It reuses these per-move fields for both colours, with a 30 s minimum. "Good" is decided at the pass-1 budget (60k nodes), the judgement at pass 2's (500k), and they can disagree about the move played. A judged move that pass 1 rated good (losing under 5) gets no `peer` and no ladder there: `outOfScope: contradicted`. Measured on the audited 45-ply game: 19…Qxa1+ loses 14.7 points at pass 2 but was the only good move of its pass-1 set, so `pGood` was 1.00, its own `pPlayed` of 0.86 included, and the page said that everyone finds a good move on a mistake. Thresholds and the fields of the multi-game report are unchanged.
 
+**Grades of the one-game review** (`src/core/grades.ts`, `SINGLE_VERSION` 3). Each move of both sides gets one grade, in `plies[].grade`, and each side its count in `sides.<colour>.grades`. Only Stockfish and the opening dataset decide them; Maia does not. The rules are read in this order and the first that holds applies. All figures are win % (0 to 100) for the side that moves.
+
+| Grade | Rule |
+| --- | --- |
+| `inaccuracy`, `mistake`, `blunder` | the pass-2 judgement of the report: a loss of 5, 10 or 15 or more. Never changed, not even inside the book (2.f4 of the King's Gambit is an inaccuracy) |
+| `book` | inside `opening.bookPlies` |
+| `brilliant` | the first choice; it gives up material by choice (`sacrificeOf`); at least 10 better than the second move; at least 25 before and 35 after |
+| `great` | the first choice; at least 15 better than the second move, which would be a blunder; at least 35 after; more than one legal move; not a capture on the square of the capture just made |
+| `best` | the first choice, or a loss under 1 |
+| `excellent` | a loss under 2.5 |
+| `good` | a loss under 5 |
+| none | the quick search puts the loss at 5 or more and pass 2 did not verify it |
+
+- *Second move.* A good move is searched again with 250k nodes and two lines (`checkNodes`, its own cache key) when it could be brilliant or great: out of the book, more than one legal move, a loss under 2, at least 35 after, and either a sacrifice or a position not decided yet (85 or less before) and not a recapture. `loss`, `better` and `bestGap` then come from that search. The other grades use pass 1 (60k nodes).
+- *`sacrificeOf`* (`src/core/tactics.ts`). The opponent can take a piece (not a pawn) at once and stay at least a pawn ahead, after counting what the move took and the best exchange in return; another legal move would have kept it. A trade is 0, and so is a piece that was lost whatever was played. The field `sacrifice` is that net figure, so the card says that material is given up and not how much.
+- *No grade.* Pass 2 verifies from an estimated loss of 6 (`candidateLoss`), so 5 to 6 stays open. Of 31 such moves searched with 500k nodes, 11 were inaccuracies and none a mistake. The card says that nothing deeper confirmed it.
+
+Measured on 14 public Lichess games (990 moves, 267 second searches):
+
+| brilliant | great | best | excellent | good | book | inaccuracy | mistake | blunder | none |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 | 25 | 514 | 94 | 107 | 82 | 37 | 26 | 70 | 31 |
+
+That is one brilliant or great move per side and game. The games were chosen for a video, so they lean to tactics: read the rate as a check that the grades are neither rare nor cheap, not as a rate for all games. The four brilliant moves were checked by hand and are real sacrifices. *Budget:* with 500k nodes 27 of the 29 brilliant and great moves keep their grade; 125k agrees with 250k on 28.
+
 **Elo.** Lichess Elo = Chess.com rating + `level.eloOffset` (+360: the offset that makes the reference player's opponents' moves most likely, 95% interval [+313, +399], mean Chess.com rating 1453). Lichess games use their own rating. `level.opponentsTotalShift` re-checks it per user with the opponents' full move likelihood; `offsetWarning` when it exceeds 150. Because the profile compares with the opponents, an offset error moves both sides alike.
 
 **Elo scales.** Every Elo inside the report is Maia's (Lichess): `errors[].peer.eloSelf`, `eloOppo`, `drills[].maiaElo`. The interface never shows those: it shows Elo on the scale of the games' source, Lichess Elo - offset (`shownElo()` in `src/core/level.ts`, the only conversion back). `buildFolioData()` and `eloLadder()` (`src/core/folio-data.ts`) apply it once: `eloScale` (source, offset, its interval and the rating it was measured at), `peer.elo` and the ladder's `curve[].elo` are shown values; Maia's own stay beside them as `maiaEloSelf`, `maiaEloOppo` and `curve[].maiaElo`. The ladder asks Maia at Lichess 600 to 2600 every 100 (21 points), so with Chess.com games its points are shown at 240 to 2240; axis marks are round numbers. The lower bound (600 Lichess) was measured directly on `maia3-5m.onnx` across 8 positions: policy progression is smooth from 600 upwards (mean L1 step 0.07–0.13 per 100–200 Elo) and collapses out-of-distribution below 600 (0.33–0.57 per 200 Elo). Differences in Elo (gaps, -400 / +200 / +400) are the same on both scales. PGN ratings are taken as given, with no offset, as in the analysis. The method chapter states the offset, its interval and that it was measured on one player; elsewhere texts say "at your level", not "at your rating", because the Lichess population sits at the equivalent rating, not at the same number.
