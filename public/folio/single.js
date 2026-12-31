@@ -47,7 +47,7 @@
   // The moves that turned the game, for the win curve.
   const turns = (g) => g.plies.flatMap(({ grade }, i) => ["brilliant", "great", "mistake", "blunder"].includes(grade) ? [{ ply: i + 1, judgement: grade }] : []);
   const frame = (html, after) => ({
-    noDock: true, noRibbon: true, noHead: true, standalone: true, noFooter: true, doors: F.doors("single"), title: sg("title"),
+    noDock: true, noRibbon: true, noHead: true, standalone: true, noFooter: true, showWm: true, doors: F.doors("single"), title: sg("title"),
     back: M.empty ? "" : `<a class="wb-tostudy sg-study" href="#/contents" aria-label="${sg("toStudy")}">${F.icon("book")}<span>${sg("toStudy")}</span></a>`,
     html: `<div class="sg">${html}</div>`,
     after,

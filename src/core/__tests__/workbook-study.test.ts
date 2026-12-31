@@ -27,7 +27,7 @@ function app(study: FolioData | null, lang = "en", offline = false) {
   const ctx: Record<string, unknown> = {
     CERNO_DATA: study && JSON.parse(JSON.stringify(study)), CERNO_ELO: null, console, URLSearchParams, setTimeout, clearTimeout, setInterval, clearInterval,
     location: { hash: "#/", search: "?lang=" + lang, replace: (h: string) => replaced.push(h) }, navigator: { language: "en" }, localStorage: { getItem: () => null, setItem() {} },
-    CernoApp: { live: { status: "running", startedAt: 1, stages: {}, byId: {} } },
+    CernoApp: { live: { status: "running", startedAt: 1, stages: {}, byId: {} }, loads: () => ({ initial: "soft", soft: { workers: 1, text: "" }, full: { workers: 1, text: "" } }) },
     matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, scrollY: 0, innerHeight: 900,
     document: { documentElement: el(), body, addEventListener() {}, createElement: el, getElementById: (id: string) => (els[id] ||= el()), querySelector: () => null, querySelectorAll: () => [] },
     fetch: async (url: string) => (offline ? { ok: false, status: 503 } : { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(UI, url.replace(/^folio\//, "")), "utf8")) }),
@@ -61,15 +61,18 @@ describe("the workbook is a page of its own", () => {
   for (const lang of ["en", "es"]) for (const p of PAGES) it(`${p} (${lang}) never wears the study's frame`, async () => {
     const { F, open, body, els } = app(study, lang);
     const page = await open(p);
-    expect(page).toMatchObject({ noRibbon: true, noDock: true, noHead: true, standalone: true });
-    expect([...body.classes].sort()).toEqual(["no-dock", "no-ribbon"]);
+    expect(page).toMatchObject({ noRibbon: true, noDock: true, noHead: true, standalone: true, showWm: true });
+    expect([...body.classes].sort()).toEqual(p === "/workbook" ? ["has-doors", "has-head", "no-dock", "no-ribbon"] : ["has-head", "no-dock", "no-ribbon"]);
     expect(els.deskhead.style.display).toBe("none");
     expect(page.nav ?? page.ribbon).toBeUndefined();
-    // its own head: the cover, and one way back to the study
-    expect(page.html).toMatch(/^<div class="wb-top"><a class="wb-home" href="#\/">/);
-    expect(hrefs(page.html).filter((h) => h === "#/contents")).toHaveLength(1);
+    // unified branded running head: the cover link, one way back to the study, and the three doors on the front page
+    expect(page.html).not.toContain("wb-top");
+    expect(page.html).not.toContain("wb-mobile-doors");
+    expect(els.runhead.classes.has("branded-head")).toBe(true);
     expect(els.runhead.innerHTML).toContain('<a class="wm" href="#/">');
     expect(els.runhead.innerHTML).toContain(F.t("wb.toStudy"));
+    expect(hrefs(els.runhead.innerHTML).filter((h) => h === "#/contents")).toHaveLength(1);
+    expect(els.runhead.innerHTML.includes('class="doors"')).toBe(p === "/workbook");
     // nor does it close with the study's ex libris
     expect(els.colophon.innerHTML).toContain("Morphy");
     expect(els.colophon.innerHTML).not.toContain("alice");
@@ -83,9 +86,24 @@ describe("the workbook is a page of its own", () => {
     expect(a).toContain('data-pick-band="1600-1800"');
     expect([...a.matchAll(/data-cat="(\w+)"/g)].map((m) => m[1])).toEqual(["defense", "endgame", "strategy", "mixed", "attack"]);
     expect(b).not.toContain(mine.F.t("wb.toStudy"));
-    // uids of the diagrams aside, only the link back tells them apart
-    const plain = (h: string) => h.replace(/<a class="wb-tostudy".*?<\/a>/, "").replace(/\bd\d+\b/g, "d");
+    expect(mine.els.runhead.innerHTML).toContain(mine.F.t("wb.toStudy"));
+    expect(none.els.runhead.innerHTML).not.toContain(mine.F.t("wb.toStudy"));
+    // uids of the diagrams aside, the workbook body is identical with or without a study
+    const plain = (h: string) => h.replace(/\bd\d+\b/g, "d");
     expect(plain(a)).toBe(plain(b));
+  });
+
+  it("the cover stays focused on the study with the three doors in the running head", async () => {
+    const { open, body, els } = app(null, "es");
+    const page = await open("/");
+    expect([...body.classes].sort()).toEqual(["has-doors", "no-dock", "no-ribbon"]);
+    expect(els.runhead.classes.has("branded-head")).toBe(false);
+    expect(els.runhead.innerHTML).not.toContain('class="wm"');
+    expect(els.runhead.innerHTML).toContain('data-door="top" aria-current="true"');
+    expect(els.runhead.innerHTML).toContain('data-door="single"');
+    expect(els.runhead.innerHTML).toContain('data-door="wb"');
+    expect(page.html).not.toContain("wb-door");
+    expect(page.html).not.toContain("cover-also");
   });
 
   it("the study's menu and dock lead to its exercises, never to the workbook", async () => {

@@ -108,13 +108,14 @@ describe("standalone single-game pages", () => {
       const { page, at, F, dict, location } = openPage(lang);
       F.store.get = () => ({ user: '"><img src=x>', src: "lichess" });
       const p = page("/single");
-      expect(p).toMatchObject({ noDock: true, noRibbon: true, noHead: true, standalone: true });
+      expect(p).toMatchObject({ noDock: true, noRibbon: true, noHead: true, standalone: true, showWm: true });
       expect(p.html).toContain(dict[lang]["sg.title"]);
       expect(p.html).toContain('data-src="lichess" aria-pressed="true"');
       expect(p.html).toContain("&quot;&gt;&lt;img");
       expect(p.html).not.toContain("#/contents");
       F.chrome(p);
       expect(at("runhead").innerHTML).not.toContain("#/contents");
+      expect(at("runhead").innerHTML).toContain('<a class="wm" href="#/">');
       expect(at("runhead").innerHTML.match(/class="doors"/g)).toHaveLength(1);
       expect(p.html).not.toMatch(/sg-head|sg-home|class="doors"|sg-columns|<textarea|data-side|sg-seat/);
       expect(p.html.match(/<form /g)).toHaveLength(1);

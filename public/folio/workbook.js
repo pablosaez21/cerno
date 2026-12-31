@@ -334,14 +334,13 @@
   const nextTodo = (items) => items.find((it) => !first(it)) || items[0];
 
   /* ---------- chrome: the workbook is a place of its own, never a chapter of the study ---------- */
-  const toStudy = () => (M.empty ? "" : `<a class="wb-tostudy" href="#/contents">${t("wb.toStudy")}</a>`);
+  const toStudy = () => (M.empty ? "" : `<a class="wb-tostudy" href="#/contents" aria-label="${t("wb.toStudy")}">${F.icon("book")}<span>${t("wb.toStudy")}</span></a>`);
   function meta(o) {
-    return Object.assign({ noDock: true, noRibbon: true, noHead: true, standalone: true, where: t("wb.name"), back: toStudy(), title: t("wb.name") }, o);
+    return Object.assign({ noDock: true, noRibbon: true, noHead: true, standalone: true, showWm: true, where: t("wb.name"), back: toStudy(), title: t("wb.name") }, o);
   }
-  const topbar = (doors = false) => `<div class="wb-top"><a class="wb-home" href="#/">${F.mark()}Cerno</a>${doors ? F.doors("wb") : ""}<span class="wb-top-r">${toStudy()}${F.accountBtn ? F.accountBtn() : ""}${F.langSwitch()}${F.themeBtn()}</span></div>`;
   /** The exercises the analysis recommends (#/workbook/study/…) are pages of the study: its frame, under Exercises. */
   const studyMeta = (o) => Object.assign({ nav: "exercises", ribbon: "exercises", where: t("nav.exercises"), title: t("nav.exercises") }, o);
-  const frame = (study) => (study ? { meta: studyMeta, top: "" } : { meta, top: topbar() });
+  const frame = (study) => (study ? { meta: studyMeta, top: "" } : { meta, top: "" });
 
   function statePage(st, band, study) {
     const { meta, top } = frame(study);
@@ -520,8 +519,7 @@
     const due = WBData.due(F.store, file, now);
     const review = due.length
       ? `<div class="wb-review"><p>${t("wb.reviewDue", { n: due.length })}</p><button type="button" class="btn sm primary" data-review>${t("wb.reviewGo")}</button></div>` : "";
-    const html = `${topbar(true)}<div class="wb wbh">
-      <div class="wb-mobile-doors">${F.doors("wb")}</div>
+    const html = `<div class="wb wbh">
       <div class="wbh-top"><div class="wbh-l">
         <h1 class="title">${t("wb.title")}</h1>
         ${picker(mine)}
@@ -536,7 +534,7 @@
       const rb = root.querySelector("[data-review]");
       rb && rb.addEventListener("click", () => { F.store.set("wb.revSnap." + band, due.map((x) => x.id)); location.hash = `#/workbook/${band}/review/1`; });
     };
-    return meta({ html, title: t("wb.title"), wire, after(root) { pickerEvents(root); wire(root); } });
+    return meta({ html, doors: F.doors("wb"), title: t("wb.title"), wire, after(root) { pickerEvents(root); wire(root); } });
   }
   /** The front page on another band, in place: the picker, the scene's canvas and the drawings stay; the
    *  words and series that changed are written in, and the pieces drift to the new position. */
@@ -1147,7 +1145,7 @@
     const redo = low ? `<button type="button" class="btn ${again ? "primary" : "ghost"}" data-repeat>${t("wb.repeat")}</button>` : miss ? `<a class="btn ${nextS ? "ghost" : "primary"}" href="${base}again/${s}/1">${t("wb.againGo", { n: miss })}</a>` : "";
     const next = nextS ? `<a class="btn ${again ? "ghost" : "primary"}" href="${base}${(nextS - 1) * SERIES + 1}">${t("wb.doneNext")}</a>` : "";
     const btns = again ? redo + next : next + redo; // the red one first
-    const html = `${topbar()}<div class="page wb wb-res"><p class="kicker"><a class="wb-crumb" href="#/workbook">${t("wb.name")}</a><span class="wb-crumb-b"> · ${rankName(band)} ${range(band)}</span> · ${t("wb.cat." + cat)} · ${t("wb.series", { k: s })}</p>
+    const html = `<div class="page wb wb-res"><p class="kicker"><a class="wb-crumb" href="#/workbook">${t("wb.name")}</a><span class="wb-crumb-b"> · ${rankName(band)} ${range(band)}</span> · ${t("wb.cat." + cat)} · ${t("wb.series", { k: s })}</p>
       <h1 class="wb-score">${t("wb.score", { right, n })}</h1>
       <div class="wb-rank">${squares}</div>
       ${goal}

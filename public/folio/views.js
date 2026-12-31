@@ -32,21 +32,6 @@
   /* =============== Cover / entry =============== */
   F.route(/^\/?$/, () => cover());
   F.route(/^\/cover\/?(error|down)?$/, (e) => cover(e));
-  /* The second door: train without analysing. Choosing a rating opens the workbook. */
-  // Across the whole cover, under the form: analysing still comes first.
-  function wbDoor() {
-    if (!F.wbPicker || F.wbState(null) !== "ready") return `<section class="wb-door" aria-busy="true"></section>`;
-    const examples = ["attack", "mixed", "defense"].map((kind) =>
-      `<figure>${F.vignette(kind)}<figcaption>${t("wb.door." + kind)}</figcaption></figure>`
-    ).join("");
-    return `<section class="wb-door" aria-labelledby="wbdoor">
-      <div class="wb-door-l">
-        <h2 class="wb-door-t" id="wbdoor" tabindex="-1">${t("wb.door.t")}</h2>
-        <div class="wb-door-v">${examples}</div>
-      </div>
-      ${F.wbPicker(F.wbBand(), { compact: true })}
-    </section>`;
-  }
   function cover(err) {
     const last = F.store.get("lastInput", null);
     const cloud = window.CernoApp?.cloud?.state;
@@ -127,14 +112,12 @@
         <p class="defn">${es() ? "<b>cernō</b>: cribar, distinguir." : "<b>cernō</b>: to sift, to discern."}</p>
         <figure class="fig cover-col" role="img" aria-label="${t("cover.column")}"></figure>
       </div>
-      ${wbDoor()}
     </div>`;
     return {
-      html, noDock: true, noRibbon: true, noHead: true, hideWm: true, coverFoot: true, doors: F.doors(), title: "Cerno", where: "",
+      html, noDock: true, noRibbon: true, noHead: true, hideWm: true, coverFoot: true, doors: F.doors("top"), title: "Cerno", where: "",
       after(root) {
         const form = root.querySelector("#coverForm");
         F.column.mount(root.querySelector(".cover-col"), (box) => { box.className = "fig cover-grid"; box.removeAttribute("role"); box.innerHTML = M.empty ? F.blankGrid(100) : F.gameGrid({ state: () => "q", pips: false }); });
-        F.wbPickerEvents && F.wbPickerEvents(root, () => F.go("#/workbook"));
         // Keep the form mounted: a mode or source change must not erase a pasted game.
         const paste = form.querySelector(".cover-paste");
         const pgn = form.querySelector("#pgn");

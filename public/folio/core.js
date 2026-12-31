@@ -286,13 +286,21 @@
     document.body.classList.toggle("no-dock", !!meta.noDock);
     document.body.classList.toggle("no-ribbon", !!meta.noRibbon);
     document.body.classList.toggle("has-doors", !!meta.doors);
+    document.body.classList.toggle("has-head", !!meta.showWm);
     document.title = (meta.title ? meta.title.replace(/<[^>]+>/g, "") + " · " : "") + "Cerno";
-    // running head (mobile). A standalone page (the workbook) is not part of the study: it leads to the cover,
-    // exports nothing and, in place of a chapter, may carry a way back to the study (meta.back)
+    // running head. Standalone pages with showWm (single-game review and the workbook) keep the Cerno mark
+    // on the left, centre the three doors on desktop, and carry a way back to the study (meta.back).
     const rh = document.getElementById("runhead");
     rh.classList.toggle("settings-head", !!meta.hasAccount);
+    rh.classList.toggle("branded-head", !!meta.showWm);
     const account = F.accountBtn && !meta.hasAccount ? F.accountBtn() : "";
-    rh.innerHTML = `${meta.doors ? meta.doors : meta.hideWm ? "<span></span>" : `<a class="wm" href="${M.empty || meta.standalone ? "#/" : "#/contents"}">${F.mark()}Cerno</a>`}<div class="where">${meta.back || (meta.where ? `<span class="sep">/</span>${meta.where}` : "")}</div>${account}${F.exportBtn && !meta.standalone ? F.exportBtn("xbtn") : ""}${F.langSwitch()}${F.themeBtn()}`;
+    const wm = `<a class="wm" href="${M.empty || meta.standalone ? "#/" : "#/contents"}">${F.mark()}Cerno</a>`;
+    const exp = F.exportBtn && !meta.standalone ? F.exportBtn("xbtn") : "";
+    if (meta.showWm) {
+      rh.innerHTML = `${wm}${meta.doors || ""}<div class="rh-r">${meta.back || ""}${account}${exp}${F.langSwitch()}${F.themeBtn()}</div>`;
+    } else {
+      rh.innerHTML = `${meta.doors ? meta.doors : meta.hideWm ? "<span></span>" : wm}<div class="where">${meta.back || (meta.where ? `<span class="sep">/</span>${meta.where}` : "")}</div>${account}${exp}${F.langSwitch()}${F.themeBtn()}`;
+    }
     // dock
     const dock = document.getElementById("dock");
     const di = DOCK.findIndex(([k]) => k === meta.nav), dFrom = F._dockIdx != null && F._dockIdx >= 0 ? F._dockIdx : di;
@@ -340,29 +348,22 @@
     const b = e.target.closest("[data-lang]");
     if (b) F.crossfade(() => { F.set("lang", b.dataset.lang); F._keepScroll = true; F.render(); });
   });
-  /* The cover keeps its in-page workbook picker. From a standalone page
-     the same three doors lead straight to the respective front pages. */
-  const atWb = () => { const d = document.querySelector(".cover .wb-door"); return !!d && d.getBoundingClientRect().top < innerHeight * 0.4; };
-  F.doors = (active = atWb() ? "wb" : "top") => {
+  /* Three doors, three direct routes: Study (#/), Review (#/single) and Exercises (#/workbook). */
+  const DOOR_HASH = { top: "#/", single: "#/single", wb: "#/workbook" };
+  F.doors = (active = "top") => {
     const door = (id, label) => `<button type="button" data-door="${id}" aria-current="${active === id}">${F.t(label)}</button>`;
     return `<nav class="doors" aria-label="Cerno">${door("top", "cover.door.a")}${door("single", "cover.door.single")}${door("wb", "cover.door.b")}</nav>`;
   };
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-door]");
     if (!b) return;
-    const id = b.dataset.door, wb = id === "wb", d = document.querySelector(".cover .wb-door");
-    if (id === "single") return F.go("#/single");
-    if (!d) return F.go(wb ? "#/workbook" : "#/");
-    const behavior = F.reduced() ? "auto" : "smooth";
-    if (wb) d.scrollIntoView({ behavior, block: "start" }); else scrollTo({ top: 0, behavior });
-    const to = wb && d.querySelector("#wbdoor");
-    if (to) to.focus({ preventScroll: true });
+    const id = b.dataset.door, target = DOOR_HASH[id];
+    if (!target) return;
+    const hash = location.hash || "#/";
+    const already = hash === target || (id === "top" && (hash === "#" || hash === "#/"));
+    if (already) scrollTo({ top: 0, behavior: F.reduced() ? "auto" : "smooth" });
+    else F.go(target);
   });
-  window.addEventListener("scroll", () => {
-    if (!document.querySelector(".cover .wb-door")) return;
-    const active = atWb() ? "wb" : "top";
-    document.querySelectorAll("[data-door]").forEach((b) => b.setAttribute("aria-current", b.dataset.door === active));
-  }, { passive: true });
   window.addEventListener("scroll", () => { const rh = document.getElementById("runhead"); rh && rh.classList.toggle("scrolled", scrollY > 4); }, { passive: true });
 
   /* ---------- the captioned diagram ---------- */

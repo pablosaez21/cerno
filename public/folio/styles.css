@@ -134,14 +134,21 @@ em, i { font-style: italic; }
 }
 .runhead.scrolled { border-bottom-color: var(--rule); }
 .runhead .wm { font: italic 500 22px/1 var(--serif); text-decoration: none; letter-spacing: -.01em; padding: 10px 0; }
-/* the cover's two doors; the red stroke says which one you are at */
+.rh-r { display: flex; align-items: center; gap: 2px; margin-left: auto; min-width: 0; }
+/* the three doors; the red stroke says which one you are at */
 .doors { display: flex; margin-left: -10px; }
 .doors button { appearance: none; border: 0; background: none; min-height: 44px; padding: 0 10px; font: 400 18px/1 var(--serif); color: var(--ink-2); cursor: pointer; position: relative; }
 .doors button[aria-current="true"] { color: var(--ink); }
 .doors button::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 7px; height: 2px; background: var(--red); border-radius: 2px; transform: rotate(-1deg) scaleX(0); transform-origin: 0 50%; }
 .doors button[aria-current="true"]::after { transform: rotate(-1deg) scaleX(1); }
 .has-doors .runhead .xbtn { display: none; }
-@media (max-width: 380px) { .has-doors .runhead { gap: 2px; } .doors { margin-left: -7px; } .doors button { padding: 0 7px; font-size: 16.5px; } .doors button::after { left: 7px; right: 7px; } .has-doors .lang button { min-width: 32px; padding: 0 4px; } }
+.runhead.branded-head { flex-wrap: wrap; height: auto; min-height: var(--head-h); gap: 0 8px; }
+.runhead.branded-head:has(.doors) { position: static; }
+.runhead.branded-head .doors { order: 2; flex-basis: 100%; margin: 0 calc(10px - var(--gutter)) 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); border-top: 1px solid var(--rule-2); border-bottom: 1px solid var(--rule-2); }
+.runhead.branded-head .doors button:first-child { margin-left: -10px; }
+.runhead.branded-head .wb-tostudy { margin-right: 10px; white-space: nowrap; }
+.runhead.branded-head .acct-btn { margin-right: 4px; }
+@media (max-width: 380px) { .has-doors .runhead:not(.branded-head) { gap: 2px; } .has-doors .runhead:not(.branded-head) .doors { margin-left: -7px; } .has-doors .runhead:not(.branded-head) .doors button { padding: 0 7px; font-size: 16.5px; } .has-doors .runhead:not(.branded-head) .doors button::after { left: 7px; right: 7px; } .has-doors .runhead:not(.branded-head) .lang button { min-width: 32px; padding: 0 4px; } }
 html.mo .doors button::after { transition: transform var(--dur-slow) var(--ease-out); }
 @media (hover: hover) { .doors button:hover { color: var(--ink); } }
 .runhead .where { flex: 1; min-width: 0; font-size: 15px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -775,9 +782,18 @@ html.rm .ring.draw > svg path, html.rm .paren > button.draw > svg path { animati
 @media (min-width: 1000px) {
   :root { --gutter: 48px; }
   body { padding-bottom: 0; font-size: 18px; }
-  .dock, body:not(.has-doors) .runhead { display: none; }
-  .has-doors .runhead, .no-ribbon .runhead.settings-head { display: flex; padding-inline: max(var(--gutter), calc((100% - 1180px) / 2 + var(--gutter))); --head-h: 60px; }
-  .has-doors .runhead .themebtn, .runhead.settings-head .themebtn { margin-right: -13px; }
+  .dock, body:not(.has-doors):not(.has-head) .runhead { display: none; }
+  .has-doors .runhead, .has-head .runhead, .no-ribbon .runhead.settings-head { display: flex; padding-inline: max(var(--gutter), calc((100% - 1180px) / 2 + var(--gutter))); --head-h: 60px; }
+  .has-doors .runhead .themebtn, .has-head .runhead .themebtn, .runhead.settings-head .themebtn { margin-right: -13px; }
+  .runhead.branded-head { position: sticky; flex-wrap: nowrap; height: var(--head-h); justify-content: space-between; gap: 16px; }
+  .runhead.branded-head:has(.doors) { position: sticky; display: grid; grid-template-columns: minmax(auto, 1fr) auto minmax(auto, 1fr); align-items: center; }
+  .runhead.branded-head .wm { justify-self: start; display: inline-flex; align-items: center; gap: .3em; font: italic 400 30px/1 var(--serif); letter-spacing: -.02em; padding: 0; }
+  .runhead.branded-head .wm .mark { width: 26px; height: 26px; margin: 0; vertical-align: 0; }
+  .runhead.branded-head .doors { order: 0; flex-basis: auto; justify-self: center; margin: 0; padding: 0; border: 0; }
+  .runhead.branded-head .doors button:first-child { margin-left: 0; }
+  .runhead.branded-head .rh-r { justify-self: end; margin-left: 0; }
+  .runhead.branded-head .wb-tostudy { margin-right: 14px; }
+  .runhead.branded-head .acct-btn { margin-right: 10px; }
   .has-doors .cover { padding-top: 12px; }
   .doors { gap: 6px; }
   .doors button { font-size: 20px; }
@@ -1298,13 +1314,6 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 }
 
 /* =================== Workbook: exercises by rating band, no analysis needed =================== */
-.wb-top { display: none; }
-@media (min-width: 1000px) {
-  .wb-top { display: flex; align-items: center; justify-content: space-between; max-width: 1180px; margin: 0 auto; padding: 18px var(--gutter) 0; }
-  .wb-top .wb-home { display: inline-flex; align-items: center; gap: .3em; font: italic 400 30px/1 var(--serif); text-decoration: none; letter-spacing: -.02em; color: var(--ink); }
-  .wb-top .wb-home .mark { width: 26px; height: 26px; }
-  .wb-top-r { display: flex; align-items: center; gap: 2px; }
-}
 .dots a.missed { border-color: var(--red); color: var(--red); background: color-mix(in oklch, var(--red) 9%, transparent); }
 .dots a.missed::after { content: ""; position: absolute; left: 3px; right: 3px; top: 50%; height: 1.5px; background: var(--red); transform: rotate(-38deg); }
 .wb .more { margin-top: 26px; display: inline-block; }
@@ -1384,10 +1393,10 @@ html.mo .wbp-tcs::after, html.mo .wbp-rank:not(.still)::before { transition: tra
 .wbp-rank button:last-child .wbp-sq { box-shadow: inset 0 1px 0 var(--ink), inset 0 -1px 0 var(--ink), inset -1px 0 0 var(--ink); }
 .wbp-sq.l, .vg i.l { background-color: var(--vg-l); }
 .wbp-sq.d, .vg i.d { background: var(--vg-d); }
-.wb, .wb-door, .wb-study { --vg-l: var(--sq-light); --vg-d: var(--sq-light) repeating-linear-gradient(-45deg, var(--hatch) 0 1px, transparent 1px 5px); }
-:root[data-theme="dark"] :is(.wb, .wb-door, .wb-study) { --vg-l: oklch(0.74 0.012 250); --vg-d: oklch(0.55 0.02 252); }
+.wb, .wb-study { --vg-l: var(--sq-light); --vg-d: var(--sq-light) repeating-linear-gradient(-45deg, var(--hatch) 0 1px, transparent 1px 5px); }
+:root[data-theme="dark"] :is(.wb, .wb-study) { --vg-l: oklch(0.74 0.012 250); --vg-d: oklch(0.55 0.02 252); }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) :is(.wb, .wb-door, .wb-study) { --vg-l: oklch(0.74 0.012 250); --vg-d: oklch(0.55 0.02 252); }
+  :root:not([data-theme="light"]) :is(.wb, .wb-study) { --vg-l: oklch(0.74 0.012 250); --vg-d: oklch(0.55 0.02 252); }
 }
 .rkp { position: absolute; z-index: 2; inset: 5%; width: 90%; height: 90%; transition: transform 320ms var(--ease-out); }
 .wbp-sq .pp { position: absolute; z-index: 2; right: 7%; top: 9%; width: 20%; height: 32%; }
@@ -1491,8 +1500,8 @@ html.mo .wbh.wait :is(.wb-cats, .wbh-cap) { transition-delay: 220ms; }
 .wb-recs .more { margin-top: 10px; }
 .wb-recs .wb-study-n { margin-bottom: 4px; }
 .wb-recs .wb-s { margin-top: 10px; }
-.wb-tostudy { font: 500 14px var(--sans); color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 4px; }
-.wb-top .wb-tostudy { margin-right: 14px; }
+.wb-tostudy { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; font: 500 14px var(--sans); color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 4px; }
+.wb-tostudy .ico { width: 17px; height: 17px; flex: none; }
 @media (min-width: 700px) { .wb-study { grid-template-columns: 132px minmax(0, 1fr) auto; } }
 
 /* vignettes: a corner of a board, one red pencil stroke */
@@ -1512,20 +1521,6 @@ html.mo .wbh.wait :is(.wb-cats, .wbh-cap) { transition-delay: 220ms; }
   html.mo .wb-cat-v:hover .vg path[pathLength] { stroke-dasharray: 1; animation: vgDraw 620ms var(--ease-draw) both; }
 }
 @keyframes vgDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-
-/* the door on the cover */
-.wb-door { scroll-margin-top: 0; margin-top: 38px; padding-top: 26px; border-top: 3px double var(--ink); }
-.wb-door-v { display: none; }
-.wb-door[aria-busy] { min-height: 340px; }
-.wb-door-t:focus { outline: none; }
-.wb-door-t { margin: 0; font: 400 32px/1.1 var(--serif); letter-spacing: -.015em; }
-.wbp.compact { margin-top: 14px; padding: 12px 14px 10px; }
-.wbp.compact .wbp-t { min-height: 64px; padding: 8px !important; }
-.wbp.compact .wbp-t .tcico { width: 36px; height: 36px; }
-.wbp.compact .wbp-t b { font-size: 21px; }
-.wbp.compact .wbp-tcs { margin: 6px 0 12px; }
-.wbp.compact .wbp-end { align-items: center; }
-.wbp.compact .wbp-ref { margin-top: 12px; }
 
 /* =================== Workbook: scoresheet and result =================== */
 .wb-sheet { display: none; }
@@ -1583,21 +1578,6 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
   .wbp-t b { font-size: 25px; }
   .wbp-t small { font-size: 15px; }
   .wbp-n { font-size: 18px; }
-  /* The first three rows hold the source, pace and Elo label. The boards start together on row four. */
-  .wb-door {
-    grid-column: 1 / -1; margin-top: 64px; padding-top: 44px; display: grid;
-    grid-template-columns: minmax(0, 1fr) 560px; grid-template-rows: repeat(5, auto);
-    column-gap: clamp(36px, 20vw - 164px, 72px);
-  }
-  .wb-door-l, .wb-door .wbp.compact { grid-row: 1 / -1; display: grid; grid-template-rows: subgrid; }
-  .wb-door-l { padding: 17px 0 10px; }
-  .wb-door-t { grid-row: 1 / 4; align-self: start; max-width: 380px; font-size: clamp(44px, 4.5vw, 52px); }
-  .wb-door .wbp.compact { margin-top: 5px; }
-  .wb-door .wbp-rank { align-self: start; }
-  .wb-door .wbp-go { width: calc(50% - 5px); min-height: 50px; margin-top: 22px; font-size: 17px; }
-  .wb-door-v { grid-row: 4 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 8px; }
-  .wb-door-v figure { margin: 0; display: grid; align-content: start; gap: 12px; }
-  .wb-door-v figcaption { text-align: center; font: italic 400 clamp(16px, 1.65vw, 19px)/1.26 var(--serif); color: var(--ink-2); }
   .wb-cats { margin-top: 64px; }
   .wb-cat { grid-template-columns: 200px minmax(0, 1fr) 330px; gap: 0 40px; padding: 30px 0; align-items: center; }
   .wb-cat.up { grid-template-columns: 300px minmax(0, 1fr) 330px; padding: 38px 0; }
@@ -1627,7 +1607,6 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
   .cover { max-width: 920px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 0 44px; }
   .cover > .cover-r { margin-top: 30px; }
   .cover-col canvas { aspect-ratio: auto; height: 560px; }
-  .cover > .wb-door { grid-column: 1 / -1; }
 }
 @media (max-width: 420px) { .wbp-t { gap: 9px; } .wbp-t .tcico { width: 36px; height: 36px; } .wbp-t b { font-size: 21px; } .wbp-t small { font-size: 13.5px; } .wbp-n { font-size: 15px; padding: 4px 3px; } }
 @media (min-width: 421px) and (max-width: 999px) { .wbh-up .dia { max-width: 560px; } }
@@ -1692,29 +1671,19 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
 }
 
 /* One scoresheet. The same three doors on the cover and both front pages. */
-@media (min-width: 1000px) { .wb-mobile-doors { display: none; } }
 @media (max-width: 500px) {
-  .has-doors .runhead { gap: 0; padding-inline: 12px 4px; }
-  .has-doors .lang button { min-width: 29px; padding: 0 4px; }
-  .has-doors .themebtn { width: 35px; min-width: 35px; }
-  .has-doors .doors { margin-left: -5px; }
-  .has-doors .doors button { padding: 0 5px; font-size: clamp(13px, 3.9vw, 17px); white-space: nowrap; }
-  .has-doors .doors button::after { left: 5px; right: 5px; }
+  .has-doors .runhead:not(.branded-head) { gap: 0; padding-inline: 12px 4px; }
+  .has-doors .runhead:not(.branded-head) .lang button { min-width: 29px; padding: 0 4px; }
+  .has-doors .runhead:not(.branded-head) .themebtn { width: 35px; min-width: 35px; }
+  .has-doors .runhead:not(.branded-head) .doors { margin-left: -5px; }
+  .has-doors .runhead:not(.branded-head) .doors button { padding: 0 5px; font-size: clamp(13px, 3.9vw, 17px); white-space: nowrap; }
+  .has-doors .runhead:not(.branded-head) .doors button::after { left: 5px; right: 5px; }
 }
 .sg { max-width: 1180px; margin: auto; padding: 12px var(--gutter) 54px; }
 .sg [hidden] { display: none; }
-.has-doors .where:has(.sg-study) { text-align: right; overflow: visible; }
-.sg-study { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; margin-right: 12px; }
 @media (max-width: 640px) {
-  .runhead:has(.sg-study) .doors button { padding-inline: 5px; white-space: nowrap; }
-  .runhead:has(.sg-study) .doors button::after { inset-inline: 5px; }
-  .sg-study { margin: 0; min-width: 30px; }
-  .sg-study span { display: none; }
-  .has-doors .where:has(.sg-study) { min-width: 30px; }
-}
-@media (max-width: 359px) {
-  .runhead:has(.sg-study) .doors button { padding-inline: 3px; font-size: 12px; }
-  .runhead:has(.sg-study) .lang button { min-width: 26px; padding-inline: 2px; }
+  .runhead.branded-head .wb-tostudy { margin-right: 4px; min-width: 34px; }
+  .runhead.branded-head .wb-tostudy span { display: none; }
 }
 .sg-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; }
 .sg-line { margin-top: 20px; }
@@ -2022,7 +1991,6 @@ html.mo .sg-tabs button::after { transition: transform var(--dur-slow) var(--eas
 .acct-dot.synced { background: light-dark(#27744e, #7dca9d); }
 .acct-dot.error, .acct-dot.needs_choice { background: var(--red); }
 .ribbon > .acct-btn { align-self: flex-start; margin-top: 16px; }
-.wb-top-r .acct-btn { margin-right: 10px; }
 .desk-head:has(.acct-btn) > div { display: flex; align-items: center; overflow-wrap: anywhere; }
 .desk-head:has(.acct-btn) > div:last-child { justify-content: flex-end; gap: 18px; }
 @media (max-width: 500px) {
@@ -2031,28 +1999,28 @@ html.mo .sg-tabs button::after { transition: transform var(--dur-slow) var(--eas
   .runhead:has(.acct-btn) .where:not(:has(a)) { visibility: hidden; }
   .runhead .acct-btn { width: 38px; padding: 0; }
   .runhead .acct-join span { display: none; }
-  .runhead:has(.acct-btn) .doors button { padding-inline: 7px; font-size: 16.5px; }
-  .runhead:has(.acct-btn) .wb-tostudy { margin-left: 6px; }
-  .runhead:has(.acct-btn):has(.wb-tostudy) .wm { font-size: 0; }
-  .runhead:has(.acct-btn):has(.wb-tostudy) .mark { width: 23px; height: 23px; vertical-align: middle; }
+  .runhead:not(.branded-head):has(.acct-btn) .doors button { padding-inline: 7px; font-size: 16.5px; }
+  .runhead:not(.branded-head):has(.acct-btn) .wb-tostudy { margin-left: 6px; }
+  .runhead:not(.branded-head):has(.acct-btn):has(.wb-tostudy) .wm { font-size: 0; }
+  .runhead:not(.branded-head):has(.acct-btn):has(.wb-tostudy) .mark { width: 23px; height: 23px; vertical-align: middle; }
 }
 @media (max-width: 425px) {
-  /* Keep the destination language and both cover doors within reach. */
+  /* Keep the destination language and cover doors within reach. */
   .runhead:has(.acct-btn) .lang :is(.bar, [aria-pressed="true"]) { display: none; }
   .runhead:has(.acct-btn) .lang button { color: var(--ink); }
   .runhead:has(.acct-btn) .themebtn { width: 36px; }
 }
 @media (max-width: 380px) {
   .settings-head .where { visibility: hidden; }
-  .runhead:has(.acct-btn) { gap: 2px; padding-inline: 12px 2px; }
-  .runhead:has(.acct-btn) .doors button { font-size: 15px; padding-inline: 5px; }
-  .runhead:has(.acct-btn) .doors button::after { left: 5px; right: 5px; }
-  .runhead:has(.acct-btn) .doors { margin-left: -5px; }
+  .runhead:not(.branded-head):has(.acct-btn) { gap: 2px; padding-inline: 12px 2px; }
+  .runhead:not(.branded-head):has(.acct-btn) .doors button { font-size: 15px; padding-inline: 5px; }
+  .runhead:not(.branded-head):has(.acct-btn) .doors button::after { left: 5px; right: 5px; }
+  .runhead:not(.branded-head):has(.acct-btn) .doors { margin-left: -5px; }
 }
 @media (max-width: 355px) {
-  .runhead:has(.acct-btn) { gap: 0; padding-inline: 10px 0; }
-  .runhead:has(.acct-btn) .doors button { font-size: 14px; padding-inline: 4px; }
-  .runhead:has(.acct-btn) .lang button, .runhead:has(.acct-btn) .themebtn { width: 32px; min-width: 32px; }
+  .runhead:not(.branded-head):has(.acct-btn) { gap: 0; padding-inline: 10px 0; }
+  .runhead:not(.branded-head):has(.acct-btn) .doors button { font-size: 14px; padding-inline: 4px; }
+  .runhead:not(.branded-head):has(.acct-btn) .lang button, .runhead:not(.branded-head):has(.acct-btn) .themebtn { width: 32px; min-width: 32px; }
 }
 
 /* The sign-in sheet shares the export dialog's paper, backdrop, border and close control. */

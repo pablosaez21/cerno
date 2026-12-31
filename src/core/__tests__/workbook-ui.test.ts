@@ -477,23 +477,23 @@ describe("core.js page changes", () => {
     expect(main.innerHTML).toBe("workbook");
     expect(scrolls).toEqual([0]); // a new page still starts at the top
   });
-  it("the cover's head takes you to the exercises and back, and says where you are", () => {
-    const { F, scrolls, on, found } = page();
+  it("the three doors navigate directly to study, review and exercises, and scroll to top on the active root", () => {
+    const { F, scrolls, on } = page();
     F.t = (k: string) => k;
-    const doors = F.doors as () => string;
-    const current = () => /aria-current="true">([^<]*)/.exec(doors())![1];
-    let top = 800, focused = 0;
-    const went: unknown[] = [], press = (door: string) => on.click.forEach((f) => f({ target: { closest: (q: string) => (q === "[data-door]" ? { dataset: { door } } : null) } }));
-    expect(current()).toBe("cover.door.a"); // no exercises on the page yet
-    press("wb"); // and nothing to go to: nothing breaks
-    found[".cover .wb-door"] = { getBoundingClientRect: () => ({ top }), scrollIntoView: (o: unknown) => went.push(o), querySelector: () => ({ focus: () => focused++ }) };
+    const doors = F.doors as (active?: string) => string;
+    const current = (a?: string) => /aria-current="true">([^<]*)/.exec(doors(a))![1];
+    const went: string[] = [];
+    F.go = (h: string) => went.push(h);
+    const press = (door: string) => on.click.forEach((f) => f({ target: { closest: (q: string) => (q === "[data-door]" ? { dataset: { door } } : null) } }));
     expect(current()).toBe("cover.door.a");
-    press("wb");
-    expect([went.length, focused]).toEqual([1, 1]);
-    top = 60;
-    expect(current()).toBe("cover.door.b");
-    press("top");
+    expect(current("single")).toBe("cover.door.single");
+    expect(current("wb")).toBe("cover.door.b");
+    press("top"); // already at #/: scrolls to top without reloading
     expect(scrolls).toEqual([0]);
+    expect(went).toEqual([]);
+    press("single");
+    press("wb");
+    expect(went).toEqual(["#/single", "#/workbook"]);
   });
 });
 
