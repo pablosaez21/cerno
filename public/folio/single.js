@@ -163,7 +163,6 @@
     return frame(`<div class="sg-picker">
       <div class="sg-line"><h1 class="title">${sg("title")}</h1>
         ${game ? `<button class="linkbtn" data-back>${sg("back")}</button>` : ""}</div>
-      <p class="lede muted">${sg("subtitle")}</p>
       <form class="cover-form" ${paste ? "data-paste" : "data-recent"} autocomplete="off">
         <div class="cover-sites" role="group" aria-label="${t("cover.source")}">${site("chesscom")}${site("lichess")}</div>
         <button type="button" class="cover-paste" aria-controls="sg-field" aria-expanded="${paste}">

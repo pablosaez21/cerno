@@ -8,7 +8,7 @@ import type { FolioData } from "../folio-data";
 import { sampleStudy } from "./fixtures/study";
 
 const UI = path.join(__dirname, "../../../public/folio");
-const SCRIPTS = ["vendor/chess.min.js", "labels.js", "board-folio.js", "i18n.js", "model.js", "core.js", "icons.js", "views.js", "train.js", "wb-judge.js", "wb-data.js", "wb-art.js", "workbook.js", "sieve.js", "cerno.js"];
+const SCRIPTS = ["vendor/chess.min.js", "labels.js", "board-folio.js", "i18n.js", "model.js", "core.js", "icons.js", "views.js", "train.js", "wb-judge.js", "wb-data.js", "wb-art.js", "workbook.js", "sieve.js", "cerno.js", "account.js"];
 type Page = { html: string; noDock?: boolean; noRibbon?: boolean; noHead?: boolean; standalone?: boolean; nav?: string; ribbon?: string };
 type Folio = { render: () => void; state: { lang: string }; store: { set: (k: string, v: unknown) => void }; routes: [RegExp, (...a: string[]) => Page][]; chrome: (m: Page) => void; footer: (m: Page) => void; t: (k: string, p?: object) => string; solution: { blank: string } };
 
@@ -27,7 +27,11 @@ function app(study: FolioData | null, lang = "en", offline = false) {
   const ctx: Record<string, unknown> = {
     CERNO_DATA: study && JSON.parse(JSON.stringify(study)), CERNO_ELO: null, console, URLSearchParams, setTimeout, clearTimeout, setInterval, clearInterval,
     location: { hash: "#/", search: "?lang=" + lang, replace: (h: string) => replaced.push(h) }, navigator: { language: "en" }, localStorage: { getItem: () => null, setItem() {} },
-    CernoApp: { live: { status: "running", startedAt: 1, stages: {}, byId: {} }, loads: () => ({ initial: "soft", soft: { workers: 1, text: "" }, full: { workers: 1, text: "" } }) },
+    CernoApp: {
+      live: { status: "running", startedAt: 1, stages: {}, byId: {} },
+      loads: () => ({ initial: "soft", soft: { workers: 1, text: "" }, full: { workers: 1, text: "" } }),
+      cloud: { state: { enabled: true, status: "synced", user: { id: "u1", email: "alice@example.com" }, handles: {}, history: [] }, onChange() {} },
+    },
     matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, scrollY: 0, innerHeight: 900,
     document: { documentElement: el(), body, addEventListener() {}, createElement: el, getElementById: (id: string) => (els[id] ||= el()), querySelector: () => null, querySelectorAll: () => [] },
     fetch: async (url: string) => (offline ? { ok: false, status: 503 } : { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(UI, url.replace(/^folio\//, "")), "utf8")) }),
@@ -104,6 +108,18 @@ describe("the workbook is a page of its own", () => {
     expect(els.runhead.innerHTML).toContain('data-door="wb"');
     expect(page.html).not.toContain("wb-door");
     expect(page.html).not.toContain("cover-also");
+  });
+
+  for (const p of ["/account", "/profile"]) it(`${p} stays standalone without the study ribbon even when a study exists`, async () => {
+    const { open, body, els } = app(study, "es");
+    const page = await open(p);
+    expect(page).toMatchObject({ noRibbon: true, noDock: true, noHead: true, standalone: true, showWm: true, hasAccount: true });
+    expect([...body.classes].sort()).toEqual(["has-doors", "has-head", "no-dock", "no-ribbon"]);
+    expect(els.deskhead.style.display).toBe("none");
+    expect(els.runhead.classes.has("branded-head")).toBe(true);
+    expect(els.runhead.innerHTML).toContain('<a class="wm" href="#/">');
+    expect(els.runhead.innerHTML).toContain('class="doors"');
+    expect(els.runhead.innerHTML).toContain('href="#/contents"');
   });
 
   it("the study's menu and dock lead to its exercises, never to the workbook", async () => {

@@ -747,7 +747,6 @@
   // One game. Keep the two editions side by side, including failure states.
   const single = {
     title: ["Game review", "Revisión de partida"],
-    subtitle: ["Stockfish 19 and Maia-3 on both sides, in a few seconds.", "Stockfish 19 y Maia-3 en ambos bandos, en unos segundos."],
     toStudy: ["Back to study", "Volver al estudio"],
     games: ["Games", "Partidas"],
     back: ["Back to the game", "Volver a la partida"],

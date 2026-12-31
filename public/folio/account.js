@@ -486,12 +486,11 @@
     if (e.target.closest("button[data-acct-link]") && !st.user) openSheet();
   });
 
-  F.route(/^\/(?:account|profile)$/, () => {
-    const empty = F.M.empty;
-    return {
-      html: `<div class="page acct-page">${F.accountSection("page")}</div>`,
-      nav: "settings", hasAccount: true, noRibbon: empty, noDock: empty, noHead: empty, standalone: empty,
-      where: copy("nav"), title: t("acct.nav"), after: F.wireAccount,
-    };
-  });
+  F.route(/^\/(?:account|profile)$/, () => ({
+    html: `<div class="page acct-page">${F.accountSection("page")}</div>`,
+    hasAccount: true, noRibbon: true, noDock: true, noHead: true, standalone: true, showWm: true,
+    doors: F.doors(""),
+    back: F.M.empty ? "" : `<a class="wb-tostudy" href="#/contents" aria-label="${copy("open")}">${F.icon("book")}<span>${copy("open")}</span></a>`,
+    where: copy("nav"), title: t("acct.nav"), after: F.wireAccount,
+  }));
 })();

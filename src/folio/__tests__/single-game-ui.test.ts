@@ -125,7 +125,7 @@ describe("standalone single-game pages", () => {
       expect(p.html).toContain('aria-expanded="false"');
       expect(p.html).toContain(lang === "es" ? "Pegar PGN o enlace" : "Paste PGN or link");
       expect(p.html).toContain(`class="btn primary">${lang === "es" ? "Buscar partidas" : "Find games"}`);
-      expect(p.html).toContain(lang === "es" ? "Stockfish 19 y Maia-3 en ambos bandos" : "Stockfish 19 and Maia-3 on both sides");
+      expect(p.html).not.toContain('class="lede');
       expect(p.doors).toContain('data-door="single" aria-current="true"');
       expect(p.doors.match(/data-door=/g)).toHaveLength(3);
       expect(p.doors).toContain(lang === "es" ? ">Revisión<" : ">Review<");
