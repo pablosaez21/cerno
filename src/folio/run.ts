@@ -1,13 +1,13 @@
 // Runs the full pipeline in the browser: games, Stockfish, Maia-3, peer comparison, Elo ladder.
-// The stages overlap instead of waiting for each other: each game goes from pass 1 to pass 2 and to
+// On desktop the stages overlap: each game goes from pass 1 to pass 2 and to
 // its candidate searches as soon as its own data is there. Stockfish runs on the CPU workers and,
 // with WebGPU, Maia on the GPU (full mode: every move of both sides). Without WebGPU Maia runs on
 // one more CPU worker and only the player's judged moves are compared (reduced mode: no profile).
 import { abortError, deferred, untilAbort, type Deferred } from "@/core/async";
 import { analyzeGames, DEFAULT_SETTINGS, gameKey, type AnalyzedGame, type GameDone, type Progress } from "@/core/analyze";
-import { IdbCache, workerTransport } from "@/core/browser";
+import { IdbCache } from "@/core/browser";
 import { classifyGame } from "@/core/classify";
-import { defaultPoolSize, EnginePool } from "@/core/engine";
+import { defaultPoolSize, type EnginePool } from "@/core/engine";
 import { CacheWrites, EvalBoard } from "@/core/eval-cache";
 import { eloLadder, type FolioElo } from "@/core/folio-data";
 import { parseGameMoves, type ParsedGame } from "@/core/game";
@@ -17,6 +17,8 @@ import type { Decision } from "@/core/peers";
 import type { PeerInput } from "@/core/report";
 import { fetchChesscomGames, fetchLichessGames, readPgnFile } from "@/core/sources";
 import type { GameRecord, TimeClass } from "@/core/types";
+import { browserPool } from "./engines";
+import { devicePlan, type RunStage } from "./mobile";
 
 /** Maia queries per GPU or WASM call. Part of the result, not only of the speed: the same queries in
  *  batches of 64 or 32 give other probabilities (all 3,000 of a sample differed, by up to 0.005, on
@@ -45,13 +47,15 @@ export interface RunInput {
   /** Load Maia-3 only once the Stockfish passes end, instead of alongside them (phones: both at once
    *  do not fit in memory, see mobile.ts). Same queries and batches, so the same report. */
   maiaAfterStockfish?: boolean;
+  recovering?: boolean;
+  onStage?: (stage: RunStage) => void;
   /** The games to analyse, once downloaded (for live views). */
   onGames?: (games: GameRecord[], workers: number) => void;
   /** Each game after pass 1 and when complete (for live views; see GameDone). */
   onGame?: (e: GameDone) => void;
   /** Called when the Stockfish passes end, before the peer profile is complete. */
   onBase?: (analyzed: AnalyzedGame[], elapsedMs: number) => void;
-  /** Positions that get Maia's Elo ladder, chosen from the finished analysis (Maia is still loaded then). */
+  /** Positions that get Maia's Elo ladder, chosen from the finished analysis. */
   ladder?: (analyzed: AnalyzedGame[], peers: PeerInput | undefined) => { gameId: string; ply: number; why: "exercise" | "evidence" }[];
 }
 
@@ -74,6 +78,8 @@ export interface RunTimings {
   searchMs: number;
   games: number;
   cachedGames: number;
+  engineRecovered: boolean;
+  engineRecoveryReason?: EnginePool["recoveryReason"];
   maia?: { backend: string; model: string; bytes: number; mode: "full" | "reduced" } | { error: string };
 }
 
@@ -115,29 +121,40 @@ export async function runAnalysis(input: RunInput, onProgress: (p: RunProgress) 
   if (signal?.aborted) throw abortError();
   signal?.addEventListener("abort", onAbort, { once: true });
 
-  const workers = input.workers ?? defaultPoolSize(navigator.hardwareConcurrency);
-  const pool = new EnginePool(() => workerTransport(), workers);
+  const plan = devicePlan(navigator, input.recovering);
+  const serial = plan.small || !!input.maiaAfterStockfish;
+  const pool = browserPool(input.workers ?? defaultPoolSize(navigator.hardwareConcurrency), plan);
+  const workers = pool.size;
+  // The serial candidate pool allocates no workers until Maia has exited.
+  const candidates = serial ? browserPool(workers, plan).startOnDemand() : pool;
   let client: MaiaClient | undefined;
   let cache: IdbCache | undefined;
   try {
     input.onPool?.(pool);
-    // Engines and model start while the games download. If no engine starts, every task fails with the reason.
-    pool.start().catch(() => {});
-    const loadMaia = () => {
-      const loading = MaiaClient.load(MODEL, { signal: ctl.signal, onProgress: (loaded, total) => onProgress({ phase: "maia-download", done: loaded, total: total ?? MODEL.bytes }) });
+    // On phones avoid any engine heap during fetch or a fully cached rerun.
+    if (serial) pool.startOnDemand();
+    else void pool.start().catch(() => {});
+    const loadMaia = (ladder = false) => {
+      if (serial) input.onStage?.(ladder ? "ladder" : "maia");
+      const loading = MaiaClient.load(MODEL, {
+        signal: ctl.signal, singleThread: serial,
+        onProgress: ladder ? undefined : (loaded, total) => onProgress({ phase: "maia-download", done: loaded, total: total ?? MODEL.bytes }),
+      });
       loading.catch(() => {}); // Whoever awaits it handles it, later.
       return loading;
     };
-    const withMaia = input.level !== false;
-    const maiaEarly = withMaia && !input.maiaAfterStockfish ? loadMaia() : undefined;
+    const withMaia = plan.maia !== "off" && input.level !== false;
+    const maiaEarly = withMaia && !serial ? loadMaia() : undefined;
 
     onProgress({ phase: "fetch", done: 0, total: input.max });
     const games = await fetchGames(input, ctl.signal);
+    ctl.signal.throwIfAborted();
+    input.onStage?.("stockfish");
     input.onGames?.(games, workers);
     onProgress({ phase: "fetch", done: games.length, total: games.length });
     const t1 = performance.now();
     const fetchMs = Math.round(t1 - t0);
-    cache = await IdbCache.open();
+    cache = await IdbCache.open(plan.small);
 
     const parsed = new Map<string, ParsedGame>();
     for (const g of games) {
@@ -167,7 +184,7 @@ export async function runAnalysis(input: RunInput, onProgress: (p: RunProgress) 
     ctl.signal.addEventListener("abort", () => peersCtl.abort(), { once: true });
     let full = false;
     const stage = new PeerStage([...moves.keys()], {
-      pool,
+      pool: candidates,
       cache,
       board,
       settings: DEFAULT_SETTINGS,
@@ -190,7 +207,7 @@ export async function runAnalysis(input: RunInput, onProgress: (p: RunProgress) 
       parsed,
       settings: DEFAULT_SETTINGS,
       signal: ctl.signal,
-      onEvals: (g) => stage.addEvals(g.game.id, g.evals),
+      onEvals: serial ? undefined : (g) => stage.addEvals(g.game.id, g.evals),
       onGame: (e) => {
         if (e.pass === 2) complete.get(e.game.game.id)?.resolve(e.game);
         input.onGame?.(e);
@@ -199,8 +216,13 @@ export async function runAnalysis(input: RunInput, onProgress: (p: RunProgress) 
         cachedGames = p.cachedGames;
         onProgress(p);
       },
-    }).then((analyzed) => {
+    }).then(async (analyzed) => {
       analysisMs = since(t1);
+      if (serial) {
+        pool.stop();
+        await cache?.flush();
+        ctl.signal.throwIfAborted();
+      }
       input.onBase?.(analyzed, since(t0));
       return analyzed;
     });
@@ -208,8 +230,9 @@ export async function runAnalysis(input: RunInput, onProgress: (p: RunProgress) 
     let maiaMs: number | undefined;
     const comparePeers = async () => {
       if (!withMaia) return;
-      // On a phone both do not fit in memory. Stockfish's results are in the cache by then: if Maia does not fit, they are not lost.
-      if (input.maiaAfterStockfish) await analysis;
+      const base = serial ? await analysis : undefined;
+      if (base && (pool.recovered || (!moves.size && !decisions.size))) return;
+      ctl.signal.throwIfAborted();
       const maia = (client = await (maiaEarly ?? loadMaia()));
       full = maia.backend === "webgpu";
       onProgress({ phase: "maia-download", done: MODEL.bytes, total: MODEL.bytes, backend: maia.backend });
@@ -226,9 +249,19 @@ export async function runAnalysis(input: RunInput, onProgress: (p: RunProgress) 
           stage.addSkeletons(id, await predictMoves(ms.filter((m) => judged.has(m.ply)), deps));
           onProgress({ phase: "peers-maia", done: ++done, total: moves.size });
         };
-        await Promise.all([...moves].map(compare));
+        if (serial) {
+          // Avoid queueing a cloned request for every game in the worker at once.
+          for (const entry of moves) await compare(entry);
+        } else await Promise.all([...moves].map(compare));
       }
       maiaMs = since(tm);
+      if (base && moves.size) {
+        await maia.release();
+        ctl.signal.throwIfAborted();
+        input.onStage?.("candidates");
+        input.onPool?.(candidates);
+        for (const g of base) stage.addEvals(g.game.id, g.evals);
+      }
       await stage.decisions();
     };
     // Maia is an addition: without it, or if it breaks half way, the report is made from Stockfish alone.
@@ -241,6 +274,9 @@ export async function runAnalysis(input: RunInput, onProgress: (p: RunProgress) 
       client?.terminate();
     });
     const [analyzed] = await Promise.all([analysis, comparison]);
+    ctl.signal.throwIfAborted();
+    candidates.stop();
+    input.onStage?.("report");
     const maia = maiaError ? undefined : client;
 
     const candidatesMs = maia && Math.max(0, since(t1) - analysisMs);
@@ -250,20 +286,28 @@ export async function runAnalysis(input: RunInput, onProgress: (p: RunProgress) 
     if (maia && input.ladder) {
       const tl = performance.now();
       const targets = input.ladder(analyzed, peers);
-      ladder = await eloLadder(targets, analyzed, peers!.decisions, {
-        predict: (q) => maia.predict(q),
-        model: MODEL.id,
-        signal: ctl.signal,
-        onProgress: (done, total) => onProgress({ phase: "ladder", done, total }),
-      }).catch(() => {
+      try {
+        if (targets.length && !candidates.recovered) {
+          if (serial && !moves.size) input.onStage?.("ladder");
+          const predictor = serial && moves.size ? (client = await loadMaia(true)) : maia;
+          ladder = await eloLadder(targets, analyzed, peers!.decisions, {
+            predict: (q) => predictor.predict(q),
+            model: MODEL.id,
+            signal: ctl.signal,
+            onProgress: (done, total) => onProgress({ phase: "ladder", done, total }),
+          });
+        }
+      } catch {
         // The study is complete without the ladder: a Maia that dies here must not cost all of it.
         if (ctl.signal.aborted) throw abortError();
-        return undefined;
-      });
+      }
       ladderMs = since(tl);
     }
+    await client?.release();
+    if (serial && ladderMs !== undefined) input.onStage?.("report");
     await writes.settled();
     await cache?.flush();
+    ctl.signal.throwIfAborted();
     return {
       games,
       analyzed,
@@ -278,8 +322,10 @@ export async function runAnalysis(input: RunInput, onProgress: (p: RunProgress) 
         totalMs: since(t0),
         baseReadyMs: fetchMs + analysisMs,
         workers,
-        nodes: pool.nodes,
-        searchMs: Math.round(pool.activeMs),
+        nodes: pool.nodes + (serial ? candidates.nodes : 0),
+        searchMs: Math.round(pool.activeMs + (serial ? candidates.activeMs : 0)),
+        engineRecovered: pool.recovered || candidates.recovered,
+        engineRecoveryReason: pool.recoveryReason ?? candidates.recoveryReason,
         games: games.length,
         cachedGames,
         maia: maia ? { backend: maia.backend, model: MODEL.id, bytes: MODEL.bytes, mode: full ? "full" : "reduced" } : maiaError && { error: maiaError.message },
@@ -289,6 +335,7 @@ export async function runAnalysis(input: RunInput, onProgress: (p: RunProgress) 
     signal?.removeEventListener("abort", onAbort);
     ctl.abort();
     pool.stop();
+    if (serial) candidates.stop();
     client?.terminate();
     // Not awaited: the page goes on while the last writes of a cancelled run end.
     void cache?.close();

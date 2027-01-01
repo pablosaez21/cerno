@@ -172,6 +172,14 @@ function fakeTransport(script: (cmd: string) => string[]): UciTransport & { sent
 }
 
 describe("EngineRunner", () => {
+  it("rejects a best move without a score and a synchronous transport error", async () => {
+    const incomplete = fakeTransport(cmd => cmd.startsWith("go") ? ["bestmove e2e4"] : []);
+    const req = { fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", nodes: 100, multiPv: 1 };
+    await expect(new EngineRunner(incomplete).analyse(req)).rejects.toMatchObject({ reason: "engine_output" });
+    const broken = { ...incomplete, send() { throw new Error("post failed"); } };
+    await expect(new EngineRunner(broken).init()).rejects.toThrow("post failed");
+  });
+
   it("runs MultiPV with a node budget and orders lines", async () => {
     const t = fakeTransport((cmd) => {
       if (cmd === "uci") return ["id name Stockfish", "uciok"];

@@ -1,22 +1,61 @@
 // Browser adapters: Stockfish in a Web Worker and an IndexedDB cache.
 import type { AnalyzedGame } from "./analyze";
-import type { UciTransport } from "./engine";
+import { EngineError, type UciTransport } from "./engine";
 import { engineBuild } from "./engine-build";
 import type { EvalCache } from "./eval-cache";
 import type { Decision } from "./peers";
 import type { PositionEval } from "./types";
 
+/** Silence after a worker vanishes must not stall the queue. A suspended page gets a fresh
+ * deadline on return, since the browser may have stopped both the worker and its timers. */
+export function workerDeadline(expired: () => void, ms = 90_000) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const reset = () => {
+    clearTimeout(timer);
+    if (typeof document === "undefined" || !document.hidden) timer = setTimeout(expired, ms);
+  };
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", reset);
+  reset();
+  return {
+    reset,
+    stop() {
+      clearTimeout(timer);
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", reset);
+    },
+  };
+}
+
 export function workerTransport(url = `/engine/stockfish-19-${engineBuild()}.js`): UciTransport {
   const worker = new Worker(url);
+  let deadline: ReturnType<typeof workerDeadline> | undefined;
+  let fail: (error: Error) => void = () => {};
   return {
-    send: (cmd) => worker.postMessage(cmd),
+    send(cmd) {
+      if (cmd === "uci" || cmd === "isready" || cmd.startsWith("go ")) {
+        deadline?.stop();
+        deadline = workerDeadline(() => fail(new EngineError("engine_timeout", "Stockfish stopped answering")));
+      }
+      worker.postMessage(cmd);
+    },
     onLine: (cb) => {
-      worker.onmessage = (e: MessageEvent) => cb(String(e.data));
+      worker.onmessage = (e: MessageEvent) => {
+        const line = String(e.data);
+        if (/^(uciok|readyok|bestmove)/.test(line)) deadline?.stop();
+        cb(line);
+      };
     },
     onError: (cb) => {
-      worker.onerror = (e) => cb(new Error(e.message || "Stockfish no ha podido arrancar"));
+      fail = cb;
+      worker.onerror = (e) => {
+        e.preventDefault();
+        cb(new EngineError("engine_worker", e.message || "Stockfish no ha podido arrancar"));
+      };
+      worker.onmessageerror = () => cb(new EngineError("engine_worker", "Stockfish worker message failed"));
     },
-    terminate: () => worker.terminate(),
+    terminate() {
+      deadline?.stop();
+      worker.terminate();
+    },
   };
 }
 
@@ -66,11 +105,17 @@ export class IdbCache implements EvalCache {
   /** Writes started and not finished: closing waits for them. */
   private readonly writing = new Set<Promise<void>>();
 
-  private constructor(private readonly db: IDBDatabase) {}
+  private constructor(private readonly db: IDBDatabase, private readonly bounded: boolean) {
+    if (bounded && typeof document !== "undefined") document.addEventListener("visibilitychange", this.checkpoint);
+  }
 
-  static async open(): Promise<IdbCache | undefined> {
+  private checkpoint = () => {
+    if (document.hidden) void this.flush();
+  };
+
+  static async open(bounded = false): Promise<IdbCache | undefined> {
     try {
-      return new IdbCache(await openDb());
+      return new IdbCache(await openDb(), bounded);
     } catch {
       return undefined; // Private mode or blocked storage: run without cache.
     }
@@ -83,8 +128,16 @@ export class IdbCache implements EvalCache {
   /** Sees every evaluation set before the call. */
   async getEvals(keys: string[]): Promise<(PositionEval | undefined)[]> {
     await this.flush();
-    const store = this.db.transaction("evals").objectStore("evals");
-    return Promise.all(keys.map((k) => request<PositionEval | undefined>(store.get(k))));
+    // A large study can issue tens of thousands of requests before pass 1. Bound the
+    // outstanding requests on phones, still reading every key before submitting work.
+    const results: (PositionEval | undefined)[] = [];
+    const batch = this.bounded ? 512 : keys.length;
+    for (let i = 0; i < keys.length; i += batch) {
+      const store = this.db.transaction("evals").objectStore("evals");
+      const values = await Promise.all(keys.slice(i, i + batch).map((k) => request<PositionEval | undefined>(store.get(k))));
+      for (const value of values) results.push(value);
+    }
+    return results;
   }
 
   /** Keeps the evaluation for the next batch: the search that made it does not wait for the disk. */
@@ -113,6 +166,7 @@ export class IdbCache implements EvalCache {
 
   /** Ends the writes under way, saves what is pending and lets go of the database. */
   async close(): Promise<void> {
+    if (this.bounded && typeof document !== "undefined") document.removeEventListener("visibilitychange", this.checkpoint);
     // At least once: a batch can be waiting its turn, neither pending nor being written.
     do {
       await this.flush();

@@ -38,7 +38,7 @@
     const ch = (cloud?.enabled && cloud.handles) || {};
     const defSrc = last && ch[last.src] ? last.src : ch.chesscom ? "chesscom" : ch.lichess ? "lichess" : last?.src || "chesscom";
     const defUser = ch[defSrc] || last?.user || M.user;
-    const st = F.coverState || (F.coverState = { src: defSrc, user: defUser, n: (last && last.n) || 100, tc: (last && last.tc) || { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" });
+    const st = F.coverState || (F.coverState = { src: defSrc, user: defUser, n: (last && last.n) || window.CernoApp.defaultGames || 100, tc: (last && last.tc) || { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" });
     if (st.useSavedHandles) {
       st.src = defSrc;
       st.user = defUser;
@@ -101,6 +101,7 @@
             ${loadHtml}
           </div>
         </form>
+        ${window.CernoApp.stockfishOnly ? `<p class="small muted" style="margin-top:12px">${t("cover.stockfishOnly")}</p>` : ""}
         <div class="formerr" role="alert" ${errHtml ? "" : "hidden"}>${errHtml}</div>
         ${M.empty ? "" : `<a class="cover-last" href="#/contents">
           <span>${F.icon("book")}${t("cover.open")}</span>

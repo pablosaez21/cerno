@@ -2,6 +2,7 @@
 // no session recording, no-op when NEXT_PUBLIC_POSTHOG_KEY is unset.
 // Never send usernames, PGNs, game URLs or raw untrusted error text.
 import posthog from "posthog-js";
+import { EngineError } from "@/core/engine";
 
 export const DEFAULT_POSTHOG_HOST = "https://eu.i.posthog.com";
 
@@ -59,10 +60,12 @@ export function normalizeRoute(pathname: string, hash: string): string {
   return "/#/other";
 }
 
-export type ErrorBucket = "cancelled" | "no_games" | "not_found" | "rate_limit" | "network" | "other";
+export type ErrorBucket = "cancelled" | "no_games" | "not_found" | "rate_limit" | "network" | "storage" | EngineError["reason"] | "other";
 
 /** Coarse error category so raw error messages (which might mention a username) are never sent. */
 export function classifyError(err: unknown): ErrorBucket {
+  if (err instanceof EngineError) return err.reason;
+  if (err instanceof DOMException && err.name === "QuotaExceededError") return "storage";
   if (err instanceof DOMException && err.name === "AbortError") return "cancelled";
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
   if (msg.includes("abort") || msg.includes("cancel")) return "cancelled";

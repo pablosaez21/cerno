@@ -1,6 +1,6 @@
 // A fixed set of single-threaded engines fed from one priority queue.
 import { abortError } from "./async";
-import { EngineRunner, type AnalyseRequest, type UciTransport } from "./uci";
+import { EngineError, EngineRunner, type AnalyseRequest, type UciTransport } from "./uci";
 import type { PositionEval } from "./types";
 
 /**
@@ -70,21 +70,45 @@ export class EnginePool {
   started = 0;
   private busyMs = 0;
   private busySince: number | undefined;
+  private fallbackSlot?: number;
+  private recoveryError?: EngineError["reason"];
+  private lazy = false;
 
   constructor(
     private readonly createTransport: () => UciTransport,
     readonly size: number,
     private readonly hashMb = 16,
     private readonly recycleAfter = RECYCLE_AFTER,
+    /** After a worker fails, drain the other slots and replay on one conservative engine. */
+    private readonly fallback?: () => UciTransport,
   ) {
     this.cap = size;
   }
 
+  get recovered(): boolean {
+    return this.fallbackSlot !== undefined;
+  }
+
+  get recoveryReason(): EngineError["reason"] | undefined {
+    return this.recoveryError;
+  }
+
+  /** Do not allocate a single engine for a cache hit. The first submitted task starts
+   * the pool and, like all queued tasks, receives any startup error. */
+  startOnDemand(): this {
+    this.lazy = true;
+    return this;
+  }
+
   /** Starts the engines; each one takes work as soon as it is ready. Rejects if none can start. */
   async start(): Promise<void> {
+    this.lazy = false;
     const up = await Promise.allSettled(Array.from({ length: this.size }, (_, slot) => this.open(slot)));
-    if (this.ended) return;
     const failed = up.find((r) => r.status === "rejected");
+    if (this.ended) {
+      if (failed && this.recovered) throw this.ended;
+      return;
+    }
     if (failed && up.every((r) => r.status === "rejected")) {
       const e = failed.reason as Error;
       this.close(e);
@@ -115,6 +139,7 @@ export class EnginePool {
       if (this.ended || task.signal?.aborted) return item.settle(this.ended ?? abortError());
       task.signal?.addEventListener("abort", onAbort, { once: true });
       this.queue.push(item);
+      if (this.lazy) void this.start().catch(() => {});
       this.pump();
     });
   }
@@ -142,7 +167,7 @@ export class EnginePool {
   }
 
   setLimit(n: number): void {
-    this.cap = Math.max(1, Math.min(this.size, Math.round(n)));
+    this.cap = this.recovered ? 1 : Math.max(1, Math.min(this.size, Math.round(n)));
     this.wake();
   }
 
@@ -170,18 +195,50 @@ export class EnginePool {
     });
   }
 
+  private recover(slot: number, reason: EngineError["reason"]): void {
+    if (!this.fallback || this.recovered || this.ended) return;
+    this.fallbackSlot = slot;
+    this.recoveryError = reason;
+    this.setLimit(1);
+    for (const i of this.idle) {
+      this.runners[i]?.terminate();
+      this.runners[i] = undefined;
+    }
+    this.idle.clear();
+    // Busy slots finish their current task, preserving the hash and all delivered results.
+  }
+
+  private retired(slot: number): boolean {
+    return this.recovered && this.fallbackSlot !== slot;
+  }
+
   private async open(slot: number): Promise<void> {
-    const r = new EngineRunner(this.createTransport());
-    this.started++;
-    this.runners[slot] = r;
+    if (this.ended || this.retired(slot)) return;
+    let r: EngineRunner | undefined;
     try {
+      r = new EngineRunner(this.recovered ? this.fallback!() : this.createTransport());
+      this.started++;
+      this.runners[slot] = r;
       await r.init(this.hashMb);
     } catch (e) {
-      r.terminate();
+      // close() already terminated even the slots still waiting for uciok.
+      if (this.ended) return;
+      r?.terminate();
       if (this.runners[slot] === r) this.runners[slot] = undefined;
-      throw e;
+      if (this.retired(slot)) return;
+      if (this.fallback && !this.recovered) {
+        this.recover(slot, e instanceof EngineError && e.reason === "engine_timeout" ? e.reason : "engine_start");
+        return this.open(slot);
+      }
+      const error = e instanceof EngineError ? e : new EngineError("engine_start", e instanceof Error ? e.message : "Stockfish failed to start", e);
+      if (this.recovered) this.close(error);
+      throw error;
     }
-    if (this.ended) return r.terminate();
+    if (this.ended) return;
+    if (this.retired(slot)) {
+      this.runners[slot] = undefined;
+      return r.terminate();
+    }
     this.idle.add(slot);
     this.pump();
   }
@@ -207,20 +264,20 @@ export class EnginePool {
     const runner = this.runners[slot]!;
     // `onResult` threw: the task's problem, not the engine's.
     let thrown: Error | undefined;
-    const engineAlive = await this.execute(runner, item).catch((e: Error) => {
+    const failure = await this.execute(runner, item).catch((e: Error) => {
       thrown = e;
-      return true;
     });
     this.running.delete(item);
-    if (engineAlive) item.settle(thrown);
-    else if (item.tries++ >= RETRIES) item.settle(new Error("Stockfish stopped answering"));
+    if (failure) this.recover(slot, failure.reason);
+    if (!failure) item.settle(thrown);
+    else if (item.tries++ >= RETRIES) item.settle(failure);
     else if (!item.settled) {
       // For whichever engine is free: this one may not come back.
       this.queue.push(item);
       this.pump();
     }
     if (this.ended) return;
-    if (engineAlive && runner.searches < this.recycleAfter) {
+    if (!failure && !this.retired(slot) && runner.searches < this.recycleAfter) {
       this.idle.add(slot);
       this.pump();
       return;
@@ -235,23 +292,24 @@ export class EnginePool {
     }
   }
 
-  /** Runs the task's searches in order. False when the engine died before the end. */
-  private async execute(runner: EngineRunner, item: Queued): Promise<boolean> {
+  /** Engine failures can be retried. Exceptions from the result handler must propagate. */
+  private async execute(runner: EngineRunner, item: Queued): Promise<EngineError | void> {
+    const failure = (e: unknown) => e instanceof EngineError ? e : new EngineError("engine_worker", "Stockfish stopped answering", e);
     try {
       await runner.newGame();
-    } catch {
-      return false;
+    } catch (e) {
+      return failure(e);
     }
     for (let i = 0; i < item.task.requests.length; i++) {
-      if (item.settled) return true;
+      if (item.settled) return;
       const req = item.task.requests[i];
       await this.acquire();
       let ev: PositionEval;
       try {
-        if (item.settled) return true;
+        if (item.settled) return;
         ev = await runner.analyse(req);
-      } catch {
-        return false;
+      } catch (e) {
+        return failure(e);
       } finally {
         this.release();
       }
@@ -260,7 +318,6 @@ export class EnginePool {
       item.delivered = i + 1;
       await item.task.onResult?.(req, ev);
     }
-    return true;
   }
 
   private enter(): void {

@@ -4,38 +4,37 @@ import * as ort from "onnxruntime-web/webgpu";
 import { MaiaRunner, type MaiaQuery } from "./maia-ort";
 
 export type MaiaWorkerIn =
-  | { type: "init"; modelUrl: string; sha256: string; preferWebGpu: boolean; wasmPaths: string }
+  | { type: "init"; modelUrl: string; sha256: string; bytes: number; preferWebGpu: boolean; wasmPaths: string; singleThread: boolean }
+  | { type: "release" }
   | { type: "predict"; id: number; queries: MaiaQuery[] };
 
 export type MaiaWorkerOut =
   | { type: "progress"; loaded: number; total?: number }
   | { type: "ready"; backend: "webgpu" | "wasm"; bytes: number }
+  | { type: "released" }
   | { type: "error"; id?: number; message: string }
   | { type: "result"; id: number; predictions: Awaited<ReturnType<MaiaRunner["predict"]>> };
 
 let runner: MaiaRunner | undefined;
 const post = (m: MaiaWorkerOut) => (self as unknown as Worker).postMessage(m);
 
-async function download(url: string): Promise<Uint8Array> {
+async function download(url: string, total: number): Promise<Uint8Array> {
   const res = await fetch(url);
   if (!res.ok || !res.body) throw new Error(`descarga del modelo: HTTP ${res.status}`);
-  const total = Number(res.headers.get("content-length")) || undefined;
   const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
+  // Content-Length may be compressed or absent. Use the pinned, decoded model size and
+  // fill its final buffer directly, without retaining a second model in stream chunks.
+  const bytes = new Uint8Array(total);
   let loaded = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    chunks.push(value);
+    if (loaded + value.length > total) throw new Error("tamaño del modelo incorrecto");
+    bytes.set(value, loaded);
     loaded += value.length;
     post({ type: "progress", loaded, total });
   }
-  const bytes = new Uint8Array(loaded);
-  let o = 0;
-  for (const c of chunks) {
-    bytes.set(c, o);
-    o += c.length;
-  }
+  if (loaded !== total) throw new Error("descarga del modelo incompleta");
   return bytes;
 }
 
@@ -74,11 +73,17 @@ self.onmessage = async (e: MessageEvent<MaiaWorkerIn>) => {
   try {
     if (msg.type === "init") {
       ort.env.wasm.wasmPaths = msg.wasmPaths;
-      const bytes = await download(msg.modelUrl);
+      ort.env.wasm.proxy = false;
+      if (msg.singleThread || !self.crossOriginIsolated) ort.env.wasm.numThreads = 1;
+      const bytes = await download(msg.modelUrl, msg.bytes);
       const hash = await sha256Hex(bytes);
       if (hash !== msg.sha256) throw new Error(`hash del modelo no coincide: ${hash}`);
       const backend = await start(bytes, msg.preferWebGpu && (await hardwareGpu()));
       post({ type: "ready", backend, bytes: bytes.length });
+    } else if (msg.type === "release") {
+      await runner?.release();
+      runner = undefined;
+      post({ type: "released" });
     } else if (msg.type === "predict") {
       if (!runner) throw new Error("Maia no está cargado");
       post({ type: "result", id: msg.id, predictions: await runner.predict(msg.queries) });

@@ -87,15 +87,19 @@ export function watchPressure(opts: { max?: number; onLimit?: (n: number) => voi
   const Ctor = (globalThis as unknown as { PressureObserver: PressureObserverCtor }).PressureObserver;
   const brake = opts.max ? new Brake(opts.max, performance.now()) : undefined;
   const apply = (n: number | undefined) => n !== undefined && opts.onLimit?.(n);
-  const obs = new Ctor((records) => {
-    for (const r of records) {
-      opts.onState?.(r.state);
-      if (brake) apply(brake.observe(r.state, performance.now()));
-    }
-  });
-  obs.observe("cpu", { sampleInterval: 1000 }).catch(() => {
-    // Not allowed here (a policy, an insecure context): no brake, nothing else changes.
-  });
+  let obs: PressureObserverLike;
+  try {
+    obs = new Ctor((records) => {
+      for (const r of records) {
+        opts.onState?.(r.state);
+        if (brake) apply(brake.observe(r.state, performance.now()));
+      }
+    });
+    void obs.observe("cpu", { sampleInterval: 1000 }).catch(() => {});
+  } catch {
+    // A partial implementation or a denied policy must not prevent starting a run.
+    return () => {};
+  }
   const timer = brake ? setInterval(() => apply(brake.tick(performance.now())), 1000) : undefined;
   return () => {
     obs.disconnect();

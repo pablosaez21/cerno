@@ -60,8 +60,11 @@ export class StageBoard {
 
   /** 0..1, by where the time goes. It never goes back, though the estimated totals can grow. */
   fraction(backend?: "webgpu" | "wasm"): number {
+    // With no model there are no candidates or ladder. Counting skipped stages as
+    // work already done would put a Stockfish-only run at 44% before fetching games.
+    const weights = this.stages.maia.state === "skip" ? { pass1: 0.37, pass2: 0.62, book: 0.01 } : backend === "wasm" ? WEIGHTS_WASM : WEIGHTS;
     const share = ({ state, done, total }: Stage) => (state === "done" || state === "skip" ? 1 : total ? Math.min(1, done / total) : 0);
-    const now = Object.entries(backend === "wasm" ? WEIGHTS_WASM : WEIGHTS).reduce((a, [k, w]) => a + w * share(this.stages[k as StageKey]), 0);
+    const now = Object.entries(weights).reduce((a, [k, w]) => a + w * share(this.stages[k as StageKey]), 0);
     return (this.reached = Math.max(this.reached, now));
   }
 }

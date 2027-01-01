@@ -67,11 +67,11 @@ export function npsFor(pace: Pace, workers: number): number | undefined {
   return c * (ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : CALIB_EFFICIENCY);
 }
 
-export function estimates(pace: Pace | undefined, cores: number | undefined, games: number, maiaOnCpu = false): Record<LoadMode, ModeEstimate> {
+export function estimates(pace: Pace | undefined, cores: number | undefined, games: number, maiaOnCpu = false, cap = 12): Record<LoadMode, ModeEstimate> {
   const out = {} as Record<LoadMode, ModeEstimate>;
   for (const mode of ["soft", "full"] as LoadMode[]) {
     const mine = current(pace, cores);
-    const workers = poolSizeFor(mode, cores, mine?.ramp ? mine.calib : undefined);
+    const workers = poolSizeFor(mode, cores, mine?.ramp ? mine.calib : undefined, cap);
     const nps = mine ? npsFor(mine, workers) : undefined;
     out[mode] = { workers, secs: nps ? estimateSecs(games, nps, mine?.nodesPerGame, maiaOnCpu, workers) : undefined };
   }
@@ -90,9 +90,9 @@ export function calibrated(pace: Pace | undefined, cores: number, nps: Record<nu
 }
 
 /** Worker count for a load mode on this device, from its calibration when there is one. */
-export function workersFor(mode: LoadMode, pace: Pace | undefined, cores: number): number {
+export function workersFor(mode: LoadMode, pace: Pace | undefined, cores: number, cap = 12): number {
   const mine = current(pace, cores);
-  return poolSizeFor(mode, cores, mine?.ramp ? mine.calib : undefined);
+  return poolSizeFor(mode, cores, mine?.ramp ? mine.calib : undefined, cap);
 }
 
 /** What an analysis teaches: its real speed, if enough new games were searched to trust it. */

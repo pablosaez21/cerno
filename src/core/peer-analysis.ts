@@ -265,6 +265,9 @@ export class PeerStage {
     const evals = await Promise.all(fens.map((fen) => this.candidates.get(fen)?.promise ?? board.wait(evalKey(s, s.pass1Nodes, 1, fen))));
     const evalOf = new Map(fens.map((fen, i) => [fen, evals[i]]));
     g.decisions = plans.map((p) => decide(p, (fen) => winPercentFor(evalOf.get(fen)!.score, p.sk.color)));
+    // The compact decision has everything the report needs. Drop five full move policies
+    // per position before the next game or the ladder allocates another model.
+    g.skeletons = [];
     this.deps.onDecisions?.(g.id, g.decisions);
     if (--this.open > 0) return;
     await this.writes.settled();

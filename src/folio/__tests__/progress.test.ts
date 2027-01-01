@@ -2,6 +2,16 @@ import { describe, expect, it } from "vitest";
 import { StageBoard } from "../progress";
 
 describe("stages of a run", () => {
+  it("does not count omitted Maia work toward progress before a Stockfish-only run", () => {
+    const board = new StageBoard();
+    board.skipWaiting("model", "maia", "cand", "ladder");
+    expect(board.fraction()).toBe(0);
+    board.set("pass1", "done");
+    expect(board.fraction()).toBeCloseTo(0.37);
+    board.set("pass2", "done");
+    board.set("book", "done");
+    expect(board.fraction()).toBe(1);
+  });
   it("ends an overlapping stage only when it says so: its total is an estimate", () => {
     const b = new StageBoard();
     b.apply({ phase: "pass2", done: 10, total: 10, complete: false, cachedGames: 0 });

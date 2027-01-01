@@ -2,8 +2,8 @@
 // It picks the default worker count (softPoolSize) and gives the cover's time estimate. Same engine,
 // node budget and one-thread-per-worker setup as pass 1, about half a second per count. Nothing
 // from it reaches the analysis: the report is the same with any worker count.
-import { workerTransport } from "@/core/browser";
-import { EnginePool, fastWorkers } from "@/core/engine";
+import { fastWorkers } from "@/core/engine";
+import { browserPool } from "./engines";
 
 const FENS = [
   "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
@@ -24,7 +24,7 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i);
  * further than needed to find that point. About 4 s on an Apple M5. Undefined if aborted.
  */
 export async function calibrateRamp(max: number, signal?: AbortSignal): Promise<Record<number, number> | undefined> {
-  const pool = new EnginePool(() => workerTransport(), Math.max(1, max));
+  const pool = browserPool(max);
   const stop = () => pool.stop();
   try {
     if (signal?.aborted) return undefined;

@@ -293,6 +293,31 @@ function mountWaitScreen(live: LiveState, lang: "es" | "en" = "es") {
 }
 
 describe("analysing wait screen (#/analysing)", () => {
+  it("explains an interruption without diagnosing an OOM and offers the right recovery", () => {
+    const live: LiveState = {
+      status: "crashed", startedAt: 1, progress: 0, stages: {}, byId: {},
+      crash: { stage: "ladder", resumable: true },
+    };
+    const ladder = mountWaitScreen(live, "en");
+    expect(ladder.html).toContain("Carry on without Maia");
+    expect(ladder.html).not.toContain("out of memory");
+    live.crash = { stage: "candidates", resumable: false };
+    const pgn = mountWaitScreen(live, "es");
+    expect(pgn.html).toContain("posiciones");
+    expect(pgn.html).not.toContain("data-resume");
+    expect(pgn.html).not.toContain("sin memoria");
+  });
+
+  it("shows a foreground reminder and skips the model stage from the start on restricted phones", () => {
+    const live: LiveState = {
+      status: "running", startedAt: 1, progress: 0, small: true, byId: {},
+      stages: Object.fromEntries(["model", "maia", "cand", "ladder"].map(k => [k, { state: "skip", done: 0, total: 0 }])),
+    };
+    const ui = mountWaitScreen(live, "es");
+    expect(ui.html).toContain("pantalla desbloqueada");
+    expect(ui.stages.maia.lb.textContent).toContain("no disponible");
+    ui.cleanup();
+  });
   it("keeps copy diagnostics hidden while running and aligns right-side counters with pass 1", () => {
     const grid = Array.from({ length: 100 }, (_, i) => `g${i}`);
     const byId: LiveState["byId"] = {};

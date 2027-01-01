@@ -43,6 +43,73 @@ function transport(s: Script): UciTransport {
 const script = (s: Partial<Script> = {}): Script => ({ log: [], engines: 0, ...s });
 
 describe("engine pool", () => {
+  it("allocates a lazy pool once for simultaneous submissions, never for a cache hit", async () => {
+    const s = script();
+    const pool = new EnginePool(() => transport(s), 2).startOnDemand();
+    expect(s.engines).toBe(0);
+    await Promise.all([1, 2, 3].map(n => pool.submit({ requests: [req(n)] })));
+    expect(s.engines).toBe(2);
+    expect(s.log.sort()).toEqual([1, 2, 3]);
+    pool.stop();
+  });
+
+  it("terminates exactly once when stopped while the UCI handshake is pending", async () => {
+    let terminated = 0;
+    const pool = new EnginePool(() => ({ send() {}, onLine() {}, terminate() { terminated++; } }), 1);
+    const starting = pool.start();
+    pool.stop();
+    await starting;
+    expect(terminated).toBe(1);
+  });
+
+  it("falls back to one engine on allocation failure, even with work queued before startup", async () => {
+    const base = script();
+    const pool = new EnginePool(() => { throw new RangeError("allocation"); }, 2, 16, 100, () => transport(base));
+    const task = pool.submit({ requests: [req(1)] });
+    await pool.start();
+    await task;
+    pool.setLimit(2);
+    expect(pool.limit).toBe(1);
+    expect(base.engines).toBe(1);
+    expect(pool.recoveryReason).toBe("engine_start");
+    expect(base.log).toEqual([1]);
+    pool.stop();
+  });
+
+  it("replays an interrupted task on the conservative build and retires other slots", async () => {
+    const fast = script({ dies: (_engine, n) => n === 2 });
+    const base = script();
+    const pool = new EnginePool(() => transport(fast), 2, 16, 100, () => transport(base));
+    await pool.start();
+    const delivered: string[] = [];
+    await pool.submit({ requests: [req(1), req(2), req(3)], onResult: (r) => void delivered.push(r.fen) });
+    await pool.submit({ requests: [req(4)] });
+    expect(pool.recovered).toBe(true);
+    expect(pool.recoveryReason).toBe("engine_worker");
+    expect(fast.log).toEqual([1, 2]);
+    expect(base.log).toEqual([1, 2, 3, 4]);
+    expect(delivered).toEqual([1, 2, 3].map(n => START + n));
+    pool.stop();
+  });
+
+  it("rejects all work after a failed fallback instead of retrying indefinitely", async () => {
+    const s = script({ failStart: true });
+    const pool = new EnginePool(() => transport(s), 2, 16, 100, () => transport(s));
+    const task = pool.submit({ requests: [req(1)] });
+    await Promise.all([expect(pool.start()).rejects.toMatchObject({ reason: "engine_start" }), expect(task).rejects.toThrow("no engine")]);
+    expect(s.engines).toBe(3);
+    await expect(pool.submit({ requests: [req(2)] })).rejects.toMatchObject({ reason: "engine_start" });
+  });
+
+  it("does not mistake a result callback error for an engine failure", async () => {
+    const s = script();
+    const pool = new EnginePool(() => transport(s), 1, 16, 100, () => transport(s));
+    await pool.start();
+    await expect(pool.submit({ requests: [req(1)], onResult() { throw new Error("consumer"); } })).rejects.toThrow("consumer");
+    expect(pool.recovered).toBe(false);
+    pool.stop();
+  });
+
   it("takes the highest priority first, then the heaviest, then the first submitted", async () => {
     const s = script();
     const pool = new EnginePool(() => transport(s), 1);

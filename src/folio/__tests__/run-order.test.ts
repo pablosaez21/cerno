@@ -3,11 +3,12 @@
 // that the order changes and the result does not. Only the browser adapters are replaced: the
 // engine transport (Node instead of a Web Worker), the IndexedDB cache (none) and the Maia worker
 // (a fixed policy, so only the order can differ).
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nodeTransport } from "../../../scripts/node-engine";
 import { maiaLegalMoves, type MaiaPrediction } from "@/core/maia";
 
 const events: string[] = [];
+afterEach(() => vi.unstubAllGlobals());
 /** What the fake browser is like in each test. */
 const fake: { backend: "webgpu" | "wasm"; failAt?: number; peers?: Map<string, unknown> } = { backend: "webgpu" };
 beforeEach(() => {
@@ -16,7 +17,14 @@ beforeEach(() => {
 });
 
 vi.mock("@/core/browser", () => ({
-  workerTransport: () => nodeTransport(),
+  workerTransport: (url: string) => {
+    events.push("engine-load");
+    const worker = nodeTransport(url.includes("lite-single") ? "lite-single" : "lite-relaxed");
+    return { ...worker, terminate() {
+      events.push("engine-end");
+      worker.terminate();
+    } };
+  },
   // Only the peer decisions are kept, when a test asks for a cache.
   IdbCache: {
     open: async () =>
@@ -49,7 +57,13 @@ vi.mock("@/core/maia-browser", () => {
         return { policy: Object.fromEntries(legal.map((m, i) => [m.uci, [0.6, 0.3, 0.1][i] ?? 0])), wdl: [0.3, 0.1, 0.6] };
       });
     }
+    async release() {
+      this.terminate();
+    }
+    private ended = false;
     terminate() {
+      if (this.ended) return;
+      this.ended = true;
       events.push("maia-end");
     }
   }
@@ -87,6 +101,8 @@ describe("Maia after Stockfish (phones)", () => {
     expect(along.order.indexOf("maia-load")).toBeLessThan(along.order.lastIndexOf("pass2-done"));
     expect(after.order.indexOf("maia-load")).toBeGreaterThan(after.order.lastIndexOf("pass2-done"));
     expect(after.order).toContain("maia-predict");
+    expect(after.order.filter((e) => e.includes("engine") || e.includes("maia") && !e.includes("predict")))
+      .toEqual(["engine-load", "engine-load", "engine-end", "engine-end", "maia-load", "maia-end", "engine-load", "engine-load", "engine-end", "engine-end"]);
     // Meaningful only if Maia and the peer stage had work.
     expect(along.res.peers?.decisions.length).toBeGreaterThan(0);
     expect(after.res.analyzed).toEqual(along.res.analyzed);
@@ -107,6 +123,32 @@ describe("Maia after Stockfish (phones)", () => {
 const input = (player: string) => ({ source: { kind: "pgn" as const, text: PGN, player }, max: 10, timeClasses: ["blitz" as const], workers: 2 });
 
 describe("peer comparison", () => {
+  it("never allocates Maia on iOS, even if a run requests every engine and the model", async () => {
+    vi.stubGlobal("navigator", { userAgent: "iPhone CriOS/151 Mobile", hardwareConcurrency: 8 });
+    const res = await runAnalysis({ ...input("p"), workers: 12, level: true }, () => {});
+    expect(events).toEqual(["engine-load", "engine-end"]);
+    expect(res.timings.workers).toBe(1);
+    const report = buildReport(res.analyzed, "p");
+    expect(report.sample.games).toBe(2);
+    expect(report.errors.length).toBeGreaterThan(0);
+    expect(report.errors.every(e => !e.peer)).toBe(true);
+    expect(report.level).toBeUndefined();
+    expect(report.profile).toBeUndefined();
+    expect(report.rankings).toBeUndefined();
+  }, 60_000);
+
+  it("stops candidate workers before reopening Maia for the ladder on capable Android devices", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Android", deviceMemory: 8, hardwareConcurrency: 12 });
+    const stages: string[] = [];
+    const result = await runAnalysis({
+      ...input("p"), workers: 11, onStage: (stage) => stages.push(stage),
+      ladder: ([g]) => [{ gameId: g.game.id, ply: 2, why: "exercise" }],
+    }, () => {});
+    expect(result.timings.workers).toBe(2);
+    expect(Object.keys(result.ladder!.positions)).toHaveLength(1);
+    expect(stages).toEqual(["stockfish", "maia", "candidates", "report", "ladder", "report"]);
+    expect(events.slice(-5)).toEqual(["engine-end", "engine-end", "maia-load", "maia-predict", "maia-end"]);
+  }, 60_000);
   it("compares only the player's judged moves without WebGPU", async () => {
     fake.backend = "wasm";
     const res = await runAnalysis(input("p"), () => {});

@@ -3,6 +3,13 @@
 import { positionFromFen } from "./chess";
 import type { EngineLine, PositionEval, Score } from "./types";
 
+/** Safe to count by reason. The underlying error may contain a URL or move. */
+export class EngineError extends Error {
+  constructor(readonly reason: "engine_start" | "engine_worker" | "engine_timeout" | "engine_output", message: string, cause?: unknown) {
+    super(message, { cause });
+  }
+}
+
 export interface UciTransport {
   send(cmd: string): void;
   onLine(cb: (line: string) => void): void;
@@ -102,29 +109,26 @@ export class EngineRunner {
     w?.reject(this.failure);
   }
 
-  private waitFor(prefix: string): Promise<string[]> {
+  private command(prefix: string, ...commands: string[]): Promise<string[]> {
     if (this.failure) return Promise.reject(this.failure);
     return new Promise((resolve, reject) => {
       this.wait = { prefix, lines: [], resolve, reject };
+      // Even postMessage can throw synchronously. Reject the same promise the caller awaits.
+      try {
+        for (const command of commands) this.transport.send(command);
+      } catch (e) {
+        this.fail(e as Error);
+      }
     });
   }
 
   async init(hashMb = 32): Promise<void> {
-    const ok = this.waitFor("uciok");
-    this.transport.send("uci");
-    await ok;
-    this.transport.send(`setoption name Hash value ${hashMb}`);
-    this.transport.send("setoption name UCI_AnalyseMode value true");
-    const ready = this.waitFor("readyok");
-    this.transport.send("isready");
-    await ready;
+    await this.command("uciok", "uci");
+    await this.command("readyok", `setoption name Hash value ${hashMb}`, "setoption name UCI_AnalyseMode value true", "isready");
   }
 
   async newGame(): Promise<void> {
-    this.transport.send("ucinewgame");
-    const ready = this.waitFor("readyok");
-    this.transport.send("isready");
-    await ready;
+    await this.command("readyok", "ucinewgame", "isready");
   }
 
   async analyse(req: AnalyseRequest): Promise<PositionEval> {
@@ -136,10 +140,7 @@ export class EngineRunner {
     }
     const whiteToMove = req.fen.split(" ")[1] === "w";
     this.searches++;
-    const done = this.waitFor("bestmove");
-    this.transport.send(`position fen ${req.fen}`);
-    this.transport.send(`go nodes ${req.nodes}`);
-    const lines = await done;
+    const lines = await this.command("bestmove", `position fen ${req.fen}`, `go nodes ${req.nodes}`);
     const byPv = new Map<number, EngineLine>();
     let nodes = 0;
     for (const line of lines) {
@@ -153,9 +154,8 @@ export class EngineRunner {
     }
     const ordered = [...byPv.entries()].sort((a, b) => a[0] - b[0]).map(([, l]) => l);
     if (!ordered.length) {
-      // Engine returned no info (should not happen for legal, non-terminal positions).
-      const best = lines.find((l) => l.startsWith("bestmove"))?.split(" ")[1];
-      return { lines: best ? [{ score: { cp: 0 }, pv: [best], depth: 0 }] : [], score: { cp: 0 }, nodes };
+      // Retry an incomplete search. A made-up zero would enter the cache as a real evaluation.
+      throw new EngineError("engine_output", "Stockfish returned no evaluation");
     }
     return { lines: ordered, score: ordered[0].score, nodes };
   }

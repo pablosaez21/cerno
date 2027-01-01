@@ -74,9 +74,11 @@
     "lvx.games": (p) => `${p.n} games`, "lvx.elapsed": "elapsed",
     "lvx.noGpu": "No WebGPU: Maia-3 runs on the processor and only checks your judged moves. No profile against your opponents.",
     "lvx.idle": "No analysis running.",
-    "lvx.crash.t": "The browser closed the page",
-    "lvx.crash.sf": "It ran out of memory halfway through. The games already read are saved.",
-    "lvx.crash.maia": "It ran out of memory loading Maia-3. Stockfish’s work is saved. On this device the analysis goes on without Maia: no level labels and no comparison with your opponents.",
+    "cover.stockfishOnly": "This device uses Stockfish alone. You’ll get mistakes and exercises without Maia-3 level labels or comparisons with opponents.",
+    "lvx.mobile": "Keep this tab visible and the screen unlocked. If the analysis stops, Cerno can reuse saved positions.",
+    "lvx.crash.t": "The analysis was interrupted",
+    "lvx.crash.sf": "When you restart, Cerno will reuse any positions saved on this device.",
+    "lvx.crash.maia": "The page closed while Maia-3 was active. Cerno will reuse Stockfish’s saved work and continue without level labels or comparisons with your opponents.",
     "lvx.crash.go": "Carry on", "lvx.crash.goNoMaia": "Carry on without Maia",
   });
   Object.assign(I.es, {
@@ -149,9 +151,11 @@
     "lvx.games": (p) => `${p.n} partidas`, "lvx.elapsed": "transcurrido",
     "lvx.noGpu": "Sin WebGPU: Maia-3 va por el procesador y solo revisa tus jugadas marcadas. Sin perfil frente a rivales.",
     "lvx.idle": "No hay ningún análisis en marcha.",
-    "lvx.crash.t": "El navegador cerró la página",
-    "lvx.crash.sf": "Se quedó sin memoria a mitad del análisis. Las partidas ya leídas están guardadas.",
-    "lvx.crash.maia": "Se quedó sin memoria al cargar Maia-3. Lo de Stockfish está guardado. En este dispositivo el análisis sigue sin Maia: sin etiquetas de nivel ni comparación con tus rivales.",
+    "cover.stockfishOnly": "Este dispositivo usa solo Stockfish. Verás tus errores y ejercicios sin etiquetas de nivel de Maia-3 ni comparaciones con tus rivales.",
+    "lvx.mobile": "Mantén esta pestaña visible y la pantalla desbloqueada. Si el análisis se interrumpe, Cerno puede reutilizar las posiciones guardadas.",
+    "lvx.crash.t": "El análisis se interrumpió",
+    "lvx.crash.sf": "Al volver a empezar, Cerno aprovechará las posiciones que se hayan guardado en este dispositivo.",
+    "lvx.crash.maia": "La página se cerró mientras Maia-3 estaba en uso. Cerno aprovechará lo que Stockfish haya guardado y seguirá sin etiquetas de nivel ni comparaciones con tus rivales.",
     "lvx.crash.go": "Seguir", "lvx.crash.goNoMaia": "Seguir sin Maia",
   });
   I.recTitle.en["phase:opening"] = "Fix your openings"; I.recTitle.es["phase:opening"] = "Arregla tus aperturas";
@@ -303,9 +307,10 @@
     // The browser killed the page mid-run and reloaded it (src/folio/mobile.ts).
     if (L0.status === "crashed") {
       const cr = L0.crash || { stage: "stockfish", resumable: false };
-      const go = cr.resumable ? `<button type="button" class="btn primary" data-resume>${t(cr.stage === "maia" ? "lvx.crash.goNoMaia" : "lvx.crash.go")}</button>` : "";
+      const maia = cr.stage === "maia" || cr.stage === "ladder";
+      const go = cr.resumable ? `<button type="button" class="btn primary" data-resume>${t(maia ? "lvx.crash.goNoMaia" : "lvx.crash.go")}</button>` : "";
       return {
-        html: `<div class="page"><h1 class="title">${t("lvx.crash.t")}</h1><p class="lede">${t(cr.stage === "maia" ? "lvx.crash.maia" : "lvx.crash.sf")}</p><div class="btnrow" style="margin-top:22px">${go}<a class="btn${go ? " ghost" : ""}" href="#/">${t("set.newRun")}</a></div></div>`,
+        html: `<div class="page"><h1 class="title">${t("lvx.crash.t")}</h1><p class="lede">${t(maia ? "lvx.crash.maia" : "lvx.crash.sf")}</p><div class="btnrow" style="margin-top:22px">${go}<a class="btn${go ? " ghost" : ""}" href="#/">${t("set.newRun")}</a></div></div>`,
         noDock: true, noRibbon: true, title: t("lvx.title"),
         after(root) {
           const b = root.querySelector("[data-resume]");
@@ -323,7 +328,7 @@
         <div class="done-cta" hidden><a class="btn primary" href="#/contents" data-open>${t("lvx.open")}</a><a class="btn ghost" href="#/exercises" data-open>${t("lvx.exercises")}</a></div>
       </div>
       <div class="w-d"><ol class="stages">${STG.map((k) => `<li data-st="${k}"><span class="mk">○</span><span data-lb>${t("sv.s." + k)}</span><span class="ct num" data-ct></span></li>`).join("")}</ol>
-        <div class="small faint leave">${t("lvx.leave")} <span data-why></span></div>
+        <div class="small faint leave">${t(L0.small ? "lvx.mobile" : "lvx.leave")} <span data-why></span></div>
         <p class="small muted" data-nogpu hidden style="margin-top:8px">${t("lvx.noGpu")}</p>
         <div data-err></div></div>
       </div><div class="col col-c">
@@ -397,7 +402,7 @@
           const ids = L.grid;
           if (ids && !cells) buildGrid(ids, L.byId);
           const why = $("[data-why]");
-          if (L.workers && !why.firstChild) why.innerHTML = F.why("lvx.whyWait", { w: L.workers });
+          if (!L.small && L.workers && !why.firstChild) why.innerHTML = F.why("lvx.whyWait", { w: L.workers });
           // ---- grid: the next games Stockfish takes are marked; a curve draws itself in red, then settles in ink
           let soonest = Infinity;
           if (cells) {
@@ -483,7 +488,7 @@
             maiaOff ? t("lvx.maiaOff") : L.backend === "wasm" ? t("lvx.maiaCpu") : t("sv.s.maia"));
           stage("pat", bk.state === "done" ? "done" : running && bk.state === "run" ? "run" : "", ready.pat ? String(tot.pat) : "–");
           stage("ex", L.final ? "done" : "", L.final ? String(L.final.exercises) : "–");
-          $("[data-nogpu]").hidden = L.backend !== "wasm";
+          $("[data-nogpu]").hidden = maiaOff || L.backend !== "wasm";
           const leaveEl = $(".leave");
           if (leaveEl) leaveEl.hidden = !running;
           $("[data-diag]").hidden = running || L.status === "cancelled";

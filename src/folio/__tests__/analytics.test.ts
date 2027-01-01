@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { EngineError } from "@/core/engine";
 import {
   classifyError,
   DEFAULT_POSTHOG_HOST,
@@ -68,6 +69,10 @@ describe("classifyError", () => {
     expect(classifyError(new Error("HTTP 429 rate limit"))).toBe("rate_limit");
     expect(classifyError(new Error("TypeError: Failed to fetch"))).toBe("network");
     expect(classifyError(new Error("Unexpected internal failure"))).toBe("other");
+    for (const reason of ["engine_start", "engine_timeout", "engine_worker", "engine_output"] as const) {
+      expect(classifyError(new EngineError(reason, "abort timeout user Alice"))).toBe(reason);
+    }
+    expect(classifyError(new DOMException("full", "QuotaExceededError"))).toBe("storage");
   });
 });
 

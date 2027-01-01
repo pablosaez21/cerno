@@ -2,8 +2,8 @@
 // enters the study's live state, peer cache, recovery marker or storage slot.
 import { analyzeGames, candidateLoss, reviewSettings, type AnalyzedGame } from "@/core/analyze";
 import { untilAbort } from "@/core/async";
-import { IdbCache, workerTransport } from "@/core/browser";
-import { defaultPoolSize, EnginePool } from "@/core/engine";
+import { IdbCache } from "@/core/browser";
+import { defaultPoolSize } from "@/core/engine";
 import { eloLadder } from "@/core/folio-data";
 import { parseGameMoves } from "@/core/game";
 import { MAIA_MODELS, MaiaClient } from "@/core/maia-browser";
@@ -14,6 +14,7 @@ import { buildSingleGame, SINGLE_VERSION, singleLadderTargets, singleScope, type
 import { fetchChesscomGames, fetchLichessGame, fetchLichessGames, SingleInputError, singlePgn, type FetchFn, type SingleRecord } from "@/core/sources";
 import type { Color, GameRecord } from "@/core/types";
 import { classifyError, track } from "./analytics";
+import { browserPlan, browserPool } from "./engines";
 import { MAIA_BATCH } from "./run";
 
 export const SINGLE_KEY = "single_game";
@@ -56,11 +57,13 @@ export async function reviewSingle(
       ? await fetchLichessGame(input.text, { username: input.user, side: input.side, signal, fetchFn: opts.fetchFn })
       : singlePgn(input.text, input.user, input.side);
     signal.throwIfAborted();
-    const cache = await IdbCache.open();
+    const plan = browserPlan();
+    const small = opts.small || plan.small;
+    const cache = await IdbCache.open(small);
     try {
       signal.throwIfAborted();
-      const workers = opts.workers ?? defaultPoolSize(navigator.hardwareConcurrency, opts.small ? 2 : 12);
-      const review = await runSingle(game, workers, cache, opts.small, opts.blocked, signal, onProgress);
+      const workers = Math.min(opts.workers ?? defaultPoolSize(navigator.hardwareConcurrency), small ? 2 : 12);
+      const review = await runSingle(game, workers, cache, small, opts.blocked || plan.maia === "off", signal, onProgress);
       signal.throwIfAborted();
       // Storage can be full or disabled. Keep the finished page in this tab.
       const saved = !!cache && await cache.setMeta(SINGLE_KEY, review).then(() => true, () => false);
@@ -76,7 +79,8 @@ export async function reviewSingle(
 }
 
 async function runSingle(game: SingleRecord, workers: number, cache: IdbCache | undefined, small: boolean, blocked: boolean, signal: AbortSignal, progress: Progress) {
-  const pool = new EnginePool(() => workerTransport(), workers);
+  const pool = browserPool(workers);
+  const candidates = small ? browserPool(workers).startOnDemand() : pool;
   const settings = reviewSettings();
   const ctl = new AbortController();
   const stop = () => ctl.abort();
@@ -84,7 +88,7 @@ async function runSingle(game: SingleRecord, workers: number, cache: IdbCache | 
   let client: MaiaClient | undefined;
   const load = async () => {
     try {
-      const maia = await MaiaClient.load(model, { signal: ctl.signal });
+      const maia = await MaiaClient.load(model, { signal: ctl.signal, singleThread: small });
       if (ctl.signal.aborted) maia.terminate();
       else client = maia;
       return client;
@@ -101,11 +105,17 @@ async function runSingle(game: SingleRecord, workers: number, cache: IdbCache | 
     const maia = await (loading ?? load());
     if (!maia) return;
     const sk = await predictMoves(moves, { predict: (q) => maia.predict(q), batchSize: MAIA_BATCH, signal });
-    const decisions = await evaluatePeers(sk, [a], { pool, settings, cache, signal });
+    if (small) {
+      await maia.release();
+      client = undefined;
+      signal.throwIfAborted();
+    }
+    const decisions = await evaluatePeers(sk, [a], { pool: candidates, settings, cache, signal });
     return { decisions, model: model.id, mode: "reduced" };
   };
   try {
-    void pool.start().catch(() => {}); // The submitted tasks report startup failure.
+    if (small) pool.startOnDemand();
+    else void pool.start().catch(() => {}); // The submitted tasks report startup failure.
     let comparison: Promise<PeerInput | undefined> | undefined;
     const [a] = await analyzeGames([game], {
       pool, cache, signal, bothSides: true,
@@ -120,11 +130,14 @@ async function runSingle(game: SingleRecord, workers: number, cache: IdbCache | 
       },
     });
     if (!a) throw new SingleInputError("invalid_pgn");
-    if (enabled) progress("population", 0.88);
-    const peers = enabled ? await untilAbort(comparison ?? compare(a).catch(() => undefined), signal) : undefined;
+    if (small) pool.stop();
+    const compareNow = enabled && !pool.recovered;
+    if (compareNow) progress("population", 0.88);
+    const peers = compareNow ? await untilAbort(comparison ?? compare(a).catch(() => undefined), signal) : undefined;
+    if (small) candidates.stop();
     const review = buildSingleGame(a, peers);
     const targets = singleLadderTargets(review);
-    const maia = client;
+    const maia = small && peers && targets.length && !candidates.recovered ? await load() : client;
     if (targets.length && maia && peers) {
       progress("ladder", 0.92);
       review.ladder = await untilAbort(eloLadder(targets, [a], peers.decisions, {
@@ -132,11 +145,13 @@ async function runSingle(game: SingleRecord, workers: number, cache: IdbCache | 
         onProgress: (done, total) => progress("ladder", 0.92 + 0.07 * done / total),
       }).catch(() => undefined), signal);
     }
+    await client?.release();
     return review;
   } finally {
     signal.removeEventListener("abort", stop);
     ctl.abort();
     pool.stop();
+    if (small) candidates.stop();
     client?.terminate();
   }
 }

@@ -32,6 +32,7 @@ export class Diag {
   /** Engine limit changes by the brake: seconds since the start, new limit. */
   readonly limits: [number, number][] = [];
   hiddenMs = 0;
+  private hiddenSince?: number;
   private last = 0;
   private raf = 0;
   private readonly t0 = performance.now();
@@ -48,19 +49,17 @@ export class Diag {
 
   /** Measures every frame until stop(). A hidden tab draws nothing: that time is not a stall. */
   start(): void {
+    if (document.hidden) this.hiddenSince = performance.now();
     const loop = (t: number) => {
       if (this.ended !== undefined) return;
       const d = this.last ? t - this.last : 0;
       this.last = t;
-      if (d > 0) {
-        if (document.hidden) this.hiddenMs += d;
-        else {
-          const s = this.stats(this.phase());
-          s.ms += d;
-          s.frames++;
-          if (d > STALL_MS) s.stalls++;
-          if (d > s.maxMs) s.maxMs = Math.round(d);
-        }
+      if (d > 0 && !document.hidden) {
+        const s = this.stats(this.phase());
+        s.ms += d;
+        s.frames++;
+        if (d > STALL_MS) s.stalls++;
+        if (d > s.maxMs) s.maxMs = Math.round(d);
       }
       this.raf = requestAnimationFrame(loop);
     };
@@ -69,9 +68,16 @@ export class Diag {
   }
 
   private onVisibility = () => {
-    // The first frame after the tab comes back measures the time it was hidden, not a stall.
+    // Hidden tabs generally get no animation frames. Time the interval from the events.
+    if (document.hidden) this.hiddenSince ??= performance.now();
+    else this.endHidden();
     this.last = 0;
   };
+
+  private endHidden() {
+    if (this.hiddenSince !== undefined) this.hiddenMs += performance.now() - this.hiddenSince;
+    this.hiddenSince = undefined;
+  }
 
   pressureState(state: string): void {
     const k = this.phase();
@@ -86,6 +92,7 @@ export class Diag {
   stop(): void {
     if (this.ended !== undefined) return;
     this.ended = performance.now();
+    this.endHidden();
     if (!this.raf) return;
     cancelAnimationFrame(this.raf);
     document.removeEventListener("visibilitychange", this.onVisibility);

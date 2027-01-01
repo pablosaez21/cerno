@@ -10,16 +10,29 @@ import { initAnalytics, resetAnalyticsForTest } from "../analytics";
 import { FOLIO_KEY } from "../host";
 import { readSingle, recentGames, reviewSingle, SINGLE_KEY } from "../single";
 
-vi.mock("@/core/browser", async (original) => ({ ...await original<typeof import("@/core/browser")>(), workerTransport: () => nodeTransport() }));
+const lifecycle: string[] = [];
+vi.mock("@/core/browser", async (original) => ({
+  ...await original<typeof import("@/core/browser")>(),
+  workerTransport() {
+    const worker = nodeTransport();
+    lifecycle.push("engine");
+    return { ...worker, terminate() {
+      lifecycle.push("stop");
+      worker.terminate();
+    } };
+  },
+}));
 const model = { loads: 0, missing: false };
 vi.mock("@/core/maia-browser", async (original) => ({
   ...await original<typeof import("@/core/maia-browser")>(),
   MaiaClient: {
     async load() {
       model.loads++;
+      lifecycle.push("model");
       if (model.missing) throw new Error("offline");
       return {
         terminate() {},
+        async release() { lifecycle.push("release"); },
         async predict(queries: MaiaQuery[]) {
           return queries.map((q) => {
             const [a, b] = maiaLegalMoves(q.fens.at(-1)!);
@@ -31,6 +44,7 @@ vi.mock("@/core/maia-browser", async (original) => ({
   },
 }));
 afterEach(() => {
+  lifecycle.length = 0;
   model.missing = false;
   model.loads = 0;
   resetAnalyticsForTest();
@@ -38,6 +52,27 @@ afterEach(() => {
 });
 
 describe("single-game browser session", () => {
+  it("uses the same device limits for both the review and its ladder", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const review = () => reviewSingle(
+      { text: SCORESHEET, user: "Bob", side: "white" }, () => {}, new AbortController().signal,
+      { small: false, blocked: false, workers: 8 },
+    );
+    vi.stubGlobal("navigator", { userAgent: "Android", deviceMemory: 8, hardwareConcurrency: 8 });
+    expect((await review()).review.ladder).toBeDefined();
+    expect(lifecycle).toEqual(["engine", "engine", "stop", "stop", "model", "release", "engine", "engine", "stop", "stop", "model", "release"]);
+    lifecycle.length = 0;
+    vi.stubGlobal("navigator", { userAgent: "iPhone", hardwareConcurrency: 8 });
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const ios = (await review()).review;
+    expect(ios.ladder).toBeUndefined();
+    expect(ios.plies.every(p => !p.error?.peer)).toBe(true);
+    expect(lifecycle).toEqual(["engine", "stop"]);
+    lifecycle.length = 0;
+    expect((await review()).review).toEqual(ios);
+    expect(lifecycle).toEqual([]);
+  }, 60_000);
+
   it("can review an unfinished rapid game without storage or a model download", async () => {
     vi.stubGlobal("indexedDB", undefined);
     const text = SCORESHEET.replace("180+2", "600+0").replaceAll("0-1", "*");

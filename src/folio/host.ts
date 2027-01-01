@@ -11,11 +11,13 @@ import type { TimeClass } from "@/core/types";
 import { defaultPoolSize, type EnginePool, type LoadMode } from "@/core/engine";
 import { createCloudController, type CloudController } from "@/cloud/sync";
 import { classifyError, initAnalytics, track, trackFolioEvent } from "./analytics";
+import { keepScreenAwake } from "./awake";
 import { calibrateRamp } from "./calibrate";
 import { Diag } from "./diag";
+import { selectedBuild } from "./engines";
 import { liveDone, livePass1, type LiveGame } from "./live";
 import { LiveFindings } from "./live-findings";
-import { blockMaia, clearRun, isSmallDevice, maiaBlocked, markRun, markStage, takeCrash, unblockMaia, type RunStage } from "./mobile";
+import { blockMaia, clearRun, devicePlan, maiaBlocked, markRun, markStage, takeCrash, unblockMaia, type RunStage } from "./mobile";
 import { calibrated, current, DEFAULT_LOAD, estimates, formatSecs, learn, workersFor, type Pace } from "./pace";
 import { hasPressure, watchPressure } from "./pressure";
 import { StageBoard, type Stage } from "./progress";
@@ -33,7 +35,7 @@ export interface SavedStudy {
 }
 
 export interface LiveState {
-  /** "crashed": the page died mid-run (the browser killed it, on a phone for lack of memory) and was reloaded. */
+  /** "crashed": a previous run left a marker. Its cause is unknown. */
   status: "idle" | "running" | "done" | "cancelled" | "error" | "crashed";
   /** After "crashed": where the run was, and whether it can be resumed (not a pasted PGN: its text is not kept). */
   crash?: { stage: RunStage; resumable: boolean };
@@ -41,6 +43,7 @@ export interface LiveState {
   max?: number;
   games?: number;
   backend?: "webgpu" | "wasm";
+  small?: boolean;
   startedAt: number;
   endedAt?: number;
   /** 0..1, weighted by where the time goes (StageBoard). */
@@ -161,14 +164,20 @@ function createApp() {
   let diag: Diag | undefined;
   const cores = () => navigator.hardwareConcurrency || 0;
   const nav = navigator as Navigator & { deviceMemory?: number };
-  const small = isSmallDevice({ userAgent: nav.userAgent, maxTouchPoints: nav.maxTouchPoints, deviceMemory: nav.deviceMemory });
-  const live: LiveState = { status: "idle", startedAt: 0, progress: 0, stages: {}, byId: {} };
-  // A run the browser killed: say so, and on this device leave Maia out from now on if it was Maia.
   const crashed = takeCrash<StartInput>(storage("sessionStorage"));
+  const recovering = !!crashed && crashed.stage !== "fetch";
+  const plan = devicePlan(nav, recovering);
+  const { small, maxWorkers, maia, defaultGames } = plan;
+  const live: LiveState = { status: "idle", startedAt: 0, progress: 0, stages: {}, byId: {}, small };
+  const interruptedMaia = crashed?.stage === "maia" || crashed?.stage === "ladder";
   if (crashed) {
-    if (crashed.stage === "maia") blockMaia(storage("localStorage"));
+    if (interruptedMaia) blockMaia(storage("localStorage"));
     Object.assign(live, { status: "crashed", user: crashed.input.user, max: crashed.input.n, startedAt: crashed.startedAt, crash: { stage: crashed.stage, resumable: crashed.input.src !== "pgn" } });
-    track("analysis_crashed", { stage: crashed.stage, small_device: small });
+    track("analysis_crashed", {
+      stage: crashed.stage, small_device: small,
+      hidden: typeof crashed.hidden === "boolean" ? crashed.hidden : undefined,
+      discarded: (document as Document & { wasDiscarded?: boolean }).wasDiscarded,
+    });
   }
   // A reload or a navigation the person chose is not a crash; a killed page never fires this.
   window.addEventListener("pagehide", () => clearRun(storage("sessionStorage")));
@@ -181,11 +190,7 @@ function createApp() {
 
   const onProgress = (p: RunProgress) => {
     if (p.phase === "fetch" && p.done && p.done === p.total) live.games = p.done;
-    if (p.phase === "maia-download") {
-      // Only when Maia comes after Stockfish is a death here Maia's (alongside, it could be either).
-      if (small) markStage(storage("sessionStorage"), "maia");
-      if (p.backend) live.backend = p.backend;
-    }
+    if (p.phase === "maia-download" && p.backend) live.backend = p.backend;
     board.apply(p);
     refresh();
   };
@@ -198,23 +203,35 @@ function createApp() {
     // A calibration still running would share the processor with the analysis: drop it.
     calibrating?.abort.abort();
     const load = input.load ?? DEFAULT_LOAD;
-    const workers = workersFor(load, readPace(), cores());
-    const level = input.level ?? (maiaBlocked(storage("localStorage")) ? false : undefined);
+    const workers = workersFor(load, readPace(), cores(), maxWorkers);
+    const skipReason = interruptedMaia || maiaBlocked(storage("localStorage")) ? "blocked"
+      : maia === "off" ? "device_limit" : input.level === false ? "disabled" : undefined;
+    const level = !skipReason;
     Object.assign(live, { status: "running", crash: undefined, user: input.user, max: input.n, games: undefined, backend: undefined, startedAt: Date.now(), endedAt: undefined, progress: 0, stages: {}, error: undefined, workers: undefined, limit: undefined, load, grid: undefined, byId: {}, findings: undefined, final: undefined });
     track("analysis_started", {
       source: input.src,
       requested_games: input.n,
       time_classes: input.timeClasses,
       load,
+      workers,
+      engine_build: selectedBuild(plan),
+      maia_policy: skipReason ?? maia,
       small_device: small,
       resumed_from_crash: resumed,
     });
     lastInput = input;
     // The pasted PGN is not kept: it can be large, and a resume asks for it again.
     markRun(storage("sessionStorage"), { ...input, pgn: undefined }, live.startedAt);
+    let activeStage: RunStage = "fetch";
+    const updateMark = () => {
+      if (isShown()) markStage(storage("sessionStorage"), activeStage, document.hidden);
+    };
+    updateMark();
+    document.addEventListener("visibilitychange", updateMark);
+    const releaseWakeLock = small ? keepScreenAwake() : undefined;
     diag?.stop();
     lastTimings = undefined;
-    const runDiag = (diag = new Diag({ userAgent: nav.userAgent, cores: cores(), memoryGb: nav.deviceMemory, load, workers, maiaAfter: small, pressureApi: hasPressure() }, phaseNow));
+    const runDiag = (diag = new Diag({ userAgent: nav.userAgent, cores: cores(), memoryGb: nav.deviceMemory, load, workers, maiaAfter: small && level, pressureApi: hasPressure() }, phaseNow));
     runDiag.start();
     let pool: EnginePool | undefined;
     // The brake only in the default mode: "full" is for a computer left alone.
@@ -235,6 +252,7 @@ function createApp() {
       emit();
     });
     board = new StageBoard();
+    if (!level) board.skipWaiting("model", "maia", "cand", "ladder");
     board.set("fetch", "run");
     refresh();
     const source: SourceInput = input.src === "pgn" ? { kind: "pgn", text: input.pgn ?? "", player: input.user } : { kind: input.src, username: input.user };
@@ -248,8 +266,16 @@ function createApp() {
           timeClasses: input.timeClasses as TimeClass[],
           workers,
           level,
-          maiaAfterStockfish: small,
-          onPool: (p) => (pool = p),
+          recovering,
+          onStage: (stage) => {
+            activeStage = stage;
+            updateMark();
+          },
+          onPool: (p) => {
+            pool = p;
+            if (isShown() && live.limit) p.setLimit(live.limit);
+          },
+          onBase: () => { if (small) findings.stop(); },
           onGames: (games, workers) => {
             if (!isShown()) return;
             live.workers = workers;
@@ -270,7 +296,7 @@ function createApp() {
             }
             emit();
           },
-          // The report is built once, when Maia can still draw the ladder for the positions it shows.
+          // Build the report once to select the positions for the ladder.
           ladder: (analyzed, peers) => {
             report = buildReport(analyzed, input.user, DEFAULT_SETTINGS, peers);
             data = buildFolioData(report, analyzed, peers?.decisions ?? []);
@@ -288,7 +314,7 @@ function createApp() {
       lastTimings = res.timings;
       if (!res.analyzed.length) throw new Error(input.src === "pgn" ? "No hay partidas legibles en ese PGN." : "No hay partidas con esos filtros.");
       // Without Maia its stages did not run, or not to the end.
-      if (!res.peers) for (const k of ["maia", "cand", "ladder"] as const) board.set(k, "skip");
+      if (!res.peers) for (const k of ["model", "maia", "cand", "ladder"] as const) board.set(k, "skip");
       board.skipWaiting("model", "pass1", "pass2", "maia", "cand", "ladder");
       board.set("book", "run");
       refresh();
@@ -315,6 +341,8 @@ function createApp() {
       (window as unknown as { __cernoRun: unknown }).__cernoRun = { timings: res.timings };
       void cloud.notifyStudySaved(study);
       const t = res.timings;
+      const comparison = t.maia && "error" in t.maia ? (live.backend ? "comparison_failed" : "load_failed")
+        : res.peers ? "complete" : t.engineRecovered ? "engine_recovery" : "no_eligible_games";
       track("analysis_completed", {
         source: input.src,
         games: res.analyzed.length,
@@ -323,9 +351,13 @@ function createApp() {
         has_maia: Boolean(data.level),
         has_profile: Boolean(data.profile),
         backend: live.backend ?? "none",
+        engine_recovered: t.engineRecovered,
+        engine_recovery_reason: t.engineRecoveryReason,
+        engine_searched: t.nodes > 0,
+        maia_outcome: skipReason ?? comparison,
         small_device: small,
       });
-      savePace(learn(readPace(), cores(), { workers: t.workers, nodes: t.nodes, stockfishMs: t.searchMs, freshGames: t.games - t.cachedGames }));
+      if (!t.engineRecovered) savePace(learn(readPace(), cores(), { workers: t.workers, nodes: t.nodes, stockfishMs: t.searchMs, freshGames: t.games - t.cachedGames }));
     } catch (e) {
       if (!isShown()) return;
       const stage = phaseNow();
@@ -341,11 +373,13 @@ function createApp() {
         small_device: small,
       });
     } finally {
+      document.removeEventListener("visibilitychange", updateMark);
+      releaseWakeLock?.();
+      if (isShown()) clearRun(storage("sessionStorage"));
       findings.stop();
       unwatch();
       runDiag.stop();
     }
-    clearRun(storage("sessionStorage"));
     refresh();
   }
   let lastTimings: object | undefined;
@@ -407,10 +441,15 @@ function createApp() {
 
   return {
     live,
+    defaultGames,
+    get stockfishOnly() {
+      return maia === "off" || interruptedMaia || maiaBlocked(storage("localStorage"));
+    },
     recentGames,
     reviewSingle(input: Parameters<typeof reviewSingle>[0], progress: Parameters<typeof reviewSingle>[1], signal: AbortSignal) {
       calibrating?.abort.abort();
-      return reviewSingle(input, progress, signal, { small, blocked: maiaBlocked(storage("localStorage")) });
+      const release = small ? keepScreenAwake() : undefined;
+      return reviewSingle(input, progress, signal, { small, blocked: maia === "off" || interruptedMaia || maiaBlocked(storage("localStorage")), workers: defaultPoolSize(cores(), maxWorkers) }).finally(release);
     },
     cloud,
     onChange(fn: () => void) {
@@ -431,7 +470,7 @@ function createApp() {
     /** Workers per load mode for n new games, and the time estimate of the default one (none for
      *  "full": it is not a faster option to pick, it is for a computer left alone). */
     loads(n: number) {
-      const est = estimates(readPace(), cores(), n, !("gpu" in navigator));
+      const est = estimates(readPace(), cores(), n, maia !== "off" && !("gpu" in navigator), maxWorkers);
       return {
         initial: DEFAULT_LOAD,
         soft: { ...est.soft, text: est.soft.secs === undefined ? "" : formatSecs(est.soft.secs) },
@@ -441,12 +480,13 @@ function createApp() {
     /** Measures this device once (a few seconds of Stockfish, 1, 2, 3… workers until they slow down).
      *  Resolves true when new figures were stored. */
     calibrate(): Promise<boolean> {
+      if (maxWorkers === 1) return Promise.resolve(false);
       const pace = readPace();
       if (current(pace, cores())?.ramp) return Promise.resolve(false);
       if (live.status === "running") return Promise.resolve(false);
       if (calibrating) return calibrating.done;
       const ctl = new AbortController();
-      const done = calibrateRamp(defaultPoolSize(cores()), ctl.signal)
+      const done = calibrateRamp(defaultPoolSize(cores(), maxWorkers), ctl.signal)
         .then((nps) => {
           if (!nps) return false;
           savePace(calibrated(readPace(), cores(), nps, true));
