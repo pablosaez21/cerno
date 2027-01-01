@@ -244,7 +244,7 @@ function isFreeCapture(pos: Chess, best: string | undefined): boolean {
 }
 
 /** Material the side to move wins on `to` when both take with their least valuable piece and either may stop. */
-function exchangeOn(pos: Chess, to: Square): number {
+export function exchangeOn(pos: Chess, to: Square): number {
   const victim = pos.board.get(to);
   if (!victim || victim.role === "king") return 0;
   let from: Square | undefined;

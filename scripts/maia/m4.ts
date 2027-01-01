@@ -10,7 +10,7 @@ import * as ort from "onnxruntime-web";
 import { parseGameMoves } from "../../src/core/game";
 import { CHESSCOM_TO_LICHESS_OFFSET, MAIA_MIN_CLOCK } from "../../src/core/level";
 import { MaiaRunner, type MaiaQuery } from "../../src/core/maia-ort";
-import { openingOf, phasesOf, type Phase } from "../../src/core/phase";
+import { phasesOf, type Phase } from "../../src/core/phase";
 import { normalizeChesscomGame, normalizeLichessGame } from "../../src/core/sources";
 import type { GameRecord } from "../../src/core/types";
 
@@ -50,7 +50,7 @@ for (const s of subjects) {
   for (const g of s.games) {
     const { startFen, plies } = parseGameMoves(g);
     const fens = [startFen, ...plies.map((p) => p.fenAfter)];
-    const phases = phasesOf(startFen, plies, openingOf(plies).bookPlies);
+    const phases = phasesOf(startFen, plies);
     const me = g.playerColor;
     const opp = me === "white" ? "black" : "white";
     let clock = g.timeControl?.base;

@@ -82,6 +82,19 @@ describe("style traits", () => {
     expect(pawn.trait).toBe(false);
   });
 
+  it("keeps each side's actual frequency separate from the Maia population and the adjusted difference", () => {
+    const sample = buildSample(0.5, 0.1);
+    const pawn = styleTraits([...sample, { ...sample[1], inScope: false }]).find(t => t.attribute === "pawn_move")!;
+    expect(pawn).toMatchObject({
+      decisions: 400, opponentDecisions: 400, observed: 0.5, opponentObserved: 0.1,
+      expected: 0.5, opponentExpected: 0.5, controlled: 0.4,
+    });
+    const solo = styleTraits(sample.filter(d => d.mover === "player"))[0];
+    expect(solo.opponentDecisions).toBe(0);
+    expect(solo.opponentObserved).toBeUndefined();
+    expect(solo.opponentExpected).toBeUndefined();
+  });
+
   it("keeps a genuine player trait when both sides share a platform offset vs Maia", () => {
     // Opponents already sit below Maia (0.3 vs 0.5 -> |zOpponents| > 3), and the player goes much further (0.0 vs 0.5).
     const pawn = styleTraits(buildSample(0.0, 0.3)).find((t) => t.attribute === "pawn_move")!;

@@ -1,9 +1,5 @@
-// Game phases.
-//  - Endgame: port of scalachess `Divider` (Lichess): the endgame starts at the
-//    first position with at most 6 major and minor pieces in total, provided a
-//    middlegame was detected before it.
-//  - Opening: while the game stays on a known line of the Lichess
-//    chess-openings dataset, plus a margin, with a hard cap.
+// Phase boundaries follow lichess-org/scalachess, Divider.scala.
+// Opening names and repertoire membership are independent of these boundaries.
 import type { Chess } from "chessops/chess";
 import { SquareSet } from "chessops/squareSet";
 import { positionFromFen, positionKey } from "./chess";
@@ -11,17 +7,6 @@ import book from "./data/openings.json";
 import type { PlyRecord } from "./types";
 
 export type Phase = "opening" | "middlegame" | "endgame";
-
-/** Plies after leaving the book that still count as opening. */
-export const OPENING_MARGIN_PLIES = 6;
-/**
- * The opening lasts at least this long (move 10 for both sides). A blind review
- * of 30 real errors put moves 6 to 9 in the opening when the player left the
- * book early.
- */
-export const OPENING_MIN_PLIES = 20;
-/** Opening never extends past this ply (move 15 for both sides). */
-export const OPENING_CAP_PLIES = 30;
 
 const BOOK = book as unknown as { names: [string, string][]; positions: Record<string, number> };
 
@@ -49,9 +34,8 @@ export function openingOf(plies: Pick<PlyRecord, "fenAfter">[]): OpeningInfo {
   return { eco, name, family: name.split(":")[0].trim(), bookPlies };
 }
 
-/** Last ply that belongs to the opening phase. */
-export function openingEndPly(bookPlies: number): number {
-  return Math.min(Math.max(bookPlies + OPENING_MARGIN_PLIES, OPENING_MIN_PLIES), OPENING_CAP_PLIES);
+export function isBookPosition(fen: string): boolean {
+  return BOOK.positions[positionKey(fen)] !== undefined;
 }
 
 function majorsAndMinors(pos: Chess): number {
@@ -119,29 +103,29 @@ export function mixedness(pos: Chess): number {
   return acc;
 }
 
-/**
- * Index (0 = start position, i = after ply i) where the endgame begins, or
- * undefined. Mirrors `Divider.apply`.
- */
-export function endgameStart(fens: string[]): number | undefined {
-  let mid: number | undefined;
+/** Position indices, zero at the start. A direct transition to a final has no middle phase. */
+export function divide(fens: string[]): { middle?: number; end?: number } {
+  let middle: number | undefined;
   for (let i = 0; i < fens.length; i++) {
     const pos = positionFromFen(fens[i]);
-    if (mid === undefined && (majorsAndMinors(pos) <= 10 || backrankSparse(pos) || mixedness(pos) > 150)) mid = i;
-    if (mid !== undefined && majorsAndMinors(pos) <= 6) return i;
+    const pieces = majorsAndMinors(pos);
+    if (pieces <= 6) return { middle, end: i };
+    if (middle === undefined && (pieces <= 10 || backrankSparse(pos) || mixedness(pos) > 150)) middle = i;
   }
-  return undefined;
+  return { middle };
 }
 
-/** Phase of each ply, judged on the position before the move. */
-export function phasesOf(startFen: string, plies: PlyRecord[], bookPlies: number): Phase[] {
-  const fens = [startFen, ...plies.map((p) => p.fenAfter)];
-  const end = endgameStart(fens);
-  const openingEnd = openingEndPly(bookPlies);
-  return plies.map((p) => {
-    if (end !== undefined && p.ply - 1 >= end) return "endgame";
-    if (p.ply <= openingEnd) return "opening";
-    return "middlegame";
+export function endgameStart(fens: string[]): number | undefined {
+  return divide(fens).end;
+}
+
+/** Classify the position before moving. A boundary reached by a move affects the next ply. */
+export function phasesOf(startFen: string, plies: PlyRecord[]): Phase[] {
+  const { middle, end } = divide([startFen, ...plies.map((p) => p.fenAfter)]);
+  return plies.map((_, i) => {
+    if (end !== undefined && i >= end) return "endgame";
+    if (middle !== undefined && i >= middle) return "middlegame";
+    return "opening";
   });
 }
 

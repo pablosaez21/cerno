@@ -112,6 +112,11 @@ export function styleAttr(fen: string, played: string, moveNumber: number, preds
 export interface StyleTrait {
   attribute: StyleAttribute;
   decisions: number;
+  /** Direct observations in the same games. Absent in older studies. */
+  opponentDecisions?: number;
+  opponentObserved?: number;
+  /** Maia-3's Lichess blitz population in the opponents' positions. */
+  opponentExpected?: number;
   /** Share of the player's moves with the attribute, and Maia's expectation at his Elo, -400 and +400. */
   observed: number;
   expected: number;
@@ -176,6 +181,9 @@ export function styleTraits(decisions: (Decision & { attr?: StyleAttr })[]): Sty
     return {
       attribute,
       decisions: P.n,
+      opponentDecisions: R.n,
+      opponentObserved: R.n ? r(R.o / R.n) : undefined,
+      opponentExpected: R.n ? r(R.e / R.n) : undefined,
       observed: r(P.o / Math.max(1, P.n)),
       expected: r(P.e / Math.max(1, P.n)),
       expectedMinus400: r(P.eMinus / Math.max(1, P.n)),

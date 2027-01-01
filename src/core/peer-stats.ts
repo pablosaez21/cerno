@@ -4,6 +4,7 @@
 // must match it within tolerance on the reference data.
 import { DELTA_ZERO, PEER_ELO_DELTAS, type Decision } from "./peers";
 import { rng } from "./review";
+import { THRESHOLDS } from "./winprob";
 
 export const BOOTSTRAP_RESAMPLES = 1000;
 export const BOOTSTRAP_SEED = 20261111;
@@ -102,6 +103,7 @@ export interface ClassStat {
   tau?: number | null;
   /** Style shift gap (within-quality choices), same bootstrap. */
   style?: { gap: number; sd: number; ci95: [number, number] };
+  observed?: ObservedRate;
   cost: { lossPerGame: number; errorsPer100: number; opponentsLossPerGame: number; opponentsErrorsPer100: number };
 }
 
@@ -254,7 +256,7 @@ function classStatBoot(def: ClassDef, decisions: Decision[], gameIds: string[], 
     side.n++;
     side.games.add(g);
     if (d.playedLoss >= 5) side.loss += d.playedLoss;
-    if (d.playedLoss >= 10) side.errors++;
+    if (d.playedLoss >= THRESHOLDS.mistake) side.errors++;
   }
   const r2 = (x: number) => Math.round(x * 100) / 100;
   const base: ClassStat = {
@@ -417,6 +419,64 @@ export function gradeShapes(shapes: ShapeStat[]): void {
   });
 }
 
+/** Observed error rates have their own sampling distribution, unrelated to
+ * the Elo model. Resample whole games, keeping both colours together. */
+export interface ObservedRate {
+  errors: number;
+  opponentErrors: number;
+  delta: number;
+  ci95: [number, number];
+  grade: Grade;
+  detectableGap: number;
+}
+
+function phaseRates(classes: ClassStat[], decisions: Decision[], games: string[], boot: Int32Array[]): void {
+  const tests: { rate: ObservedRate; p: number }[] = [];
+  const round = (x: number) => Math.round(x * 100) / 100;
+  for (const c of classes) {
+    // A flat Elo likelihood can make the adjusted comparison unavailable
+    // even when both observed rates have enough data.
+    if (c.family !== "phase" || c.games < MIN_CLASS_GAMES ||
+      c.decisions < MIN_CLASS_DECISIONS || c.opponentDecisions < MIN_CLASS_DECISIONS) continue;
+    const counts = new Map(games.map(g => [g, [0, 0, 0, 0]]));
+    for (const d of decisions) {
+      if (c.id !== "phase:" + d.phase) continue;
+      const row = counts.get(d.gameId)!;
+      const side = d.mover === "player" ? 0 : 2;
+      row[side]++;
+      if (d.playedLoss >= THRESHOLDS.mistake) row[side + 1]++;
+    }
+    const rows = [...counts.values()];
+    const errors = rows.reduce((a, r) => a + r[1], 0);
+    const opponentErrors = rows.reduce((a, r) => a + r[3], 0);
+    const delta = 100 * (opponentErrors / c.opponentDecisions - errors / c.decisions);
+    const samples: number[] = [];
+    for (const indices of boot) {
+      let n = 0, e = 0, m = 0, f = 0;
+      for (const i of indices) {
+        const r = rows[i];
+        n += r[0]; e += r[1]; m += r[2]; f += r[3];
+      }
+      if (n && m) samples.push(100 * (f / m - e / n));
+    }
+    if (!samples.length || samples.length < 0.95 * boot.length) continue;
+    samples.sort((a, b) => a - b);
+    const sd = samples[0] === samples.at(-1) ? 0 : std(samples);
+    const rate: ObservedRate = {
+      errors, opponentErrors, delta: round(delta),
+      ci95: [round(percentile(samples, 2.5)), round(percentile(samples, 97.5))],
+      grade: sd > 0 && (percentile(samples, 10) > 0 || percentile(samples, 90) < 0) ? "B" : "C",
+      detectableGap: round(POWER_FACTOR * sd),
+    };
+    c.observed = rate;
+    tests.push({ rate, p: sd > 0 ? 2 * (1 - normalCdf(Math.abs(delta / sd))) : 1 });
+  }
+  const qs = benjaminiHochberg(tests.map(t => t.p));
+  tests.forEach(({ rate }, i) => {
+    if (qs[i] <= BH_Q && (rate.ci95[0] > 0 || rate.ci95[1] < 0)) rate.grade = "A";
+  });
+}
+
 export interface ProfileStats {
   games: number;
   overall: ClassStat;
@@ -441,6 +501,7 @@ export function profileStats(decisions: Decision[], opts: { resamples?: number; 
   const primary = PRIMARY_CLASSES.map((c) => classStatBoot(c, inScope, gameIds, boot));
   const classes = primary.map((b, i) => ({ ...b.stat, tau: CLASS_TAU[PRIMARY_CLASSES[i].id] }));
   gradeClasses(overall, classes);
+  phaseRates(classes, inScope, gameIds, boot);
   const combinedBoot = COMBINED_CLASSES.map((c) => classStatBoot(c, inScope, gameIds, boot));
   const combined = combinedBoot.map((b) => b.stat);
   gradeCombined(classes, combined);

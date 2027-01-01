@@ -60,7 +60,7 @@ export function isRecapture(p: PlyRecord, previous?: PlyRecord): boolean {
   return !!previous && previous.san.includes("x") && p.san.includes("x") && previous.uci.slice(2, 4) === to;
 }
 
-function hasChoice(fen: string): boolean {
+export function hasChoice(fen: string): boolean {
   let n = 0;
   for (const dests of positionFromFen(fen).allDests().values()) if ((n += dests.size()) > 1) return true;
   return false;

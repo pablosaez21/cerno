@@ -580,7 +580,7 @@ export function isFreeQuietMove(fen: string, uci: string): boolean {
   const from = parseSquare(uci.slice(0, 2)), to = parseSquare(uci.slice(2, 4));
   if (from === undefined || to === undefined) return false;
   const p = pos.board.get(from);
-  if (!p || pos.board.get(to) || pos.isCheck()) return false;
+  if (!p || pos.board.get(to) || (p.role === "pawn" && pos.epSquare === to) || pos.isCheck()) return false;
   const { positions, moves } = playLine(fen, [uci]);
   if (!moves.length || positions[1].isCheck()) return false;
   const enemy = p.color === "white" ? pos.board.black : pos.board.white;

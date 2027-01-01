@@ -4,6 +4,7 @@
 // Control: the player's opponents in the same games.
 import { ALL_CLASS, BOOTSTRAP_RESAMPLES, BOOTSTRAP_SEED, CLOCK_CLASSES, COMBINED_CLASSES, eloShift, PRIMARY_CLASSES, profileStats, SECONDARY_CLASSES, type ClassStat, type ProfileStats, type ShapeStat } from "./peer-stats";
 import { PEER_COVERAGE, PEER_ELO_DELTAS, PEER_MAX_MOVES, type Decision } from "./peers";
+import type { Skill, SkillEvidence } from "./opportunities";
 import { repertoire, type RepertoireNode } from "./repertoire";
 import { styleTraits, type StyleTrait } from "./style";
 
@@ -38,6 +39,9 @@ export interface ProfileClass extends ClassStat {
 export interface PairedStat {
   id: string;
   games: number;
+  /** Means over the exact same paired games, each game weighted once. */
+  playerMean?: number;
+  opponentMean?: number;
   /** Player minus opponent, per game. */
   mean: number;
   se: number;
@@ -56,6 +60,8 @@ export interface Profile {
   classes: ProfileClass[];
   /** Unions of primary classes for the player card (`demand:quiet`); graded apart, never findings. */
   combined: ProfileClass[];
+  /** Reviewable, ungraded opportunities. Missing in older saved studies. */
+  skills?: Record<Skill, SkillEvidence>;
   secondary: ProfileClass[];
   /** Clock family: graded within its own family; includes moves under 30 s (Maia calibrated there too). */
   clock: { paired: PairedStat[]; classes: ProfileClass[] };
@@ -148,13 +154,15 @@ export function opponentsTotalShift(decisions: Decision[]): number {
 }
 
 function paired(id: string, values: Map<string, { p?: number; o?: number }>): PairedStat {
-  const diffs = [...values.values()].filter((v) => v.p !== undefined && v.o !== undefined).map((v) => v.p! - v.o!);
+  const pairs = [...values.values()].filter((v): v is { p: number; o: number } => v.p !== undefined && v.o !== undefined);
+  const diffs = pairs.map(v => v.p - v.o);
   const n = diffs.length;
   const mean = n ? diffs.reduce((a, b) => a + b, 0) / n : 0;
   const sd = n > 1 ? Math.sqrt(diffs.reduce((a, x) => a + (x - mean) ** 2, 0) / (n - 1)) : 0;
   const se = n ? sd / Math.sqrt(n) : 0;
   const r = (x: number) => Math.round(x * 100) / 100;
-  return { id, games: n, mean: r(mean), se: r(se), z: se > 0 ? r(mean / se) : 0 };
+  const sideMean = (side: "p" | "o") => n ? Math.round(10000 * pairs.reduce((sum, v) => sum + v[side], 0) / n) / 10000 : undefined;
+  return { id, games: n, playerMean: sideMean("p"), opponentMean: sideMean("o"), mean: r(mean), se: r(se), z: se > 0 ? r(mean / se) : 0 };
 }
 
 /** Clock, descriptive: player minus opponent in the same game. A clock finding needs |z| >= 3. */

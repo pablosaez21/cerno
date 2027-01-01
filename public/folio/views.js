@@ -815,7 +815,7 @@
     return `<figure class="fig" style="margin-top:16px"><div class="ft"><span class="fno">${t("figure")} B.1</span>${t("m.phaseFig")}</div>
       <svg viewBox="0 0 ${W} ${H}" class="forest" role="img" aria-label="${esc(t("m.phaseFig"))}">
       <line x1="${x(0)}" x2="${x(0)}" y1="14" y2="${H - 26}" style="stroke:var(--red);stroke-width:1.2;stroke-dasharray:4 3"/>
-      ${ticks.map((v) => `<text x="${x(v)}" y="${H - 8}" text-anchor="middle" ${v === 0 ? 'style="fill:var(--red);font-style:italic"' : ""}>${v === 0 ? (es() ? "0 = como tus rivales" : "0 = like your opponents") : sg(v)}</text>`).join("")}
+      ${ticks.map((v) => `<text x="${x(v)}" y="${H - 8}" text-anchor="middle" ${v === 0 ? 'style="fill:var(--red);font-style:italic"' : ""}>${v === 0 ? (es() ? "0 = mismo ajuste" : "0 = same adjustment") : sg(v)}</text>`).join("")}
       ${rows}</svg><figcaption>${t("m.phaseCap", { k: crossing, n: ph.length })}</figcaption></figure>`;
   }
 

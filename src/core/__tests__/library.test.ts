@@ -269,6 +269,7 @@ describe("strategy theme rules", () => {
     expect(isFreeQuietMove(fen, "f3e2")).toBe(false);
     expect(isFreeQuietMove(fen, "a1d1")).toBe(true);
     expect(isFreeQuietMove(fen, "b4d6")).toBe(false); // capture
+    expect(isFreeQuietMove("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2", "e5d6")).toBe(false);
     // attacked by a more valuable piece but defended: free
     expect(isFreeQuietMove("4k3/8/8/3q4/8/4N3/3P4/4K3 w - - 0 1", "e3c4")).toBe(true);
     // attacked by a more valuable piece and undefended: forced

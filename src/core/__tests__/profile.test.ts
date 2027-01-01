@@ -52,6 +52,19 @@ describe("peer profile", () => {
     const at10 = pairedClock(ds).find((c) => c.id === "clock_at_move_10")!;
     expect(at10.games).toBe(40);
     expect(at10.mean).toBeCloseTo(1, 6);
+    expect(at10.playerMean).toBe(100);
+    expect(at10.opponentMean).toBe(99);
+  });
+
+  it("uses only complete pairs for the quick move percentages, weighting games equally", () => {
+    const sample = [
+      { ...ds[0], timeSpent: 1 }, { ...ds[1], timeSpent: 2 }, { ...ds[2], timeSpent: 2 },
+      { ...ds[20], timeSpent: 1 }, { ...ds[21], timeSpent: 1 },
+      { ...ds[40], timeSpent: 1 }, { ...ds[41], timeSpent: undefined },
+    ];
+    const fast = pairedClock(sample).find(c => c.id === "share_moves_under_1_5s")!;
+    expect(fast).toMatchObject({ games: 2, playerMean: 0.75, opponentMean: 0.5, mean: 0.25 });
+    expect(pairedClock([])[0].playerMean).toBeUndefined();
   });
 
   it("checks the Elo scale with the opponents' full move likelihood", () => {

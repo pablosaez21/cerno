@@ -3,6 +3,7 @@
 // Contract: REPORT.md at the repository root. The parts are in ./reporting/.
 import { DEFAULT_SETTINGS, type AnalysisSettings, type AnalyzedGame } from "./analyze";
 import { CHESSCOM_TO_LICHESS_OFFSET, type OutOfScope } from "./level";
+import { skillEvidence } from "./opportunities";
 import { buildProfile, OFFSET_WARNING, opponentsTotalShift } from "./profile";
 import { MIN_SAMPLE, REPORT_VERSION } from "./reporting/constants";
 import { ReportContext } from "./reporting/context";
@@ -29,6 +30,7 @@ export function buildReport(analyzed: AnalyzedGame[], playerName: string, settin
   const points = new Map(games.map((g) => [g.game.id, g.game.result === "win" ? 1 : g.game.result === "draw" ? 0.5 : 0]));
   const judgedLoss = new Map(judged.map((m) => [keyOf(m), m.loss]));
   const profile = peers?.mode === "full" ? buildProfile(peers.decisions, new Set(judgedLoss.keys()), { points, judgedLoss }) : undefined;
+  if (profile && peers) profile.skills = skillEvidence(analyzed, peers.decisions);
   const findings = buildFindings(ctx, openings, clock, profile);
   const training = recommendations(ctx, findings, profile);
   const { byAvoidableLoss } = training;

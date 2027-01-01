@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseGameMoves } from "../game";
-import { endgameStart, endgameType, openingEndPly, openingOf, phasesOf, OPENING_CAP_PLIES } from "../phase";
+import { divide, endgameStart, endgameType, openingOf, phasesOf } from "../phase";
 
 const pgn = (moves: string) => `[Event "t"]\n[Result "*"]\n\n${moves} *`;
 
@@ -12,12 +12,6 @@ describe("opening detection", () => {
     expect(o.family).toBe("Ruy Lopez");
     expect(o.eco).toMatch(/^C/);
     expect(o.bookPlies).toBe(6);
-  });
-
-  it("lasts at least 10 moves, book + 6 plies after that, and is capped", () => {
-    expect(openingEndPly(4)).toBe(20);
-    expect(openingEndPly(18)).toBe(24);
-    expect(openingEndPly(40)).toBe(OPENING_CAP_PLIES);
   });
 
   it("returns no name when the first move is unknown", () => {
@@ -47,10 +41,29 @@ describe("endgame detection (Lichess Divider)", () => {
     expect(endgameType("8/5k2/8/3p4/3P4/8/q4K2/Q7 w - - 0 1")).toBe("queen");
   });
 
-  it("assigns opening, middlegame and endgame per ply", () => {
+  it("uses the mixedness trigger immediately after 5...a5 (141 to 151)", () => {
     const { startFen, plies } = parseGameMoves({ pgn: pgn("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. h4 h5 5. a4 a5 6. b3 b6 7. c3 Rb8 8. d3 Ra8 9. g3 g6 10. Ke2 Ke7 11. Ke1 Ke8") });
-    const phases = phasesOf(startFen, plies, openingOf(plies).bookPlies);
-    expect(phases.slice(0, 20).every((p) => p === "opening")).toBe(true);
-    expect(phases[20]).toBe("middlegame");
+    const phases = phasesOf(startFen, plies);
+    expect(phases).toEqual([...Array(10).fill("opening"), ...Array(12).fill("middlegame")]);
+  });
+});
+
+describe("position-based boundaries", () => {
+  it("starts the middle phase after development, before move ten, even on a known line", () => {
+    const { startFen, plies } = parseGameMoves({ pgn: pgn("1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. Nc3 Nf6 5. d3 d6 6. Bg5 Be6 7. Qd2 Qd7") });
+    expect(phasesOf(startFen, plies)).toEqual([...Array(13).fill("opening"), "middlegame"]);
+  });
+
+  it("does not expire an undeveloped opening at a fixed ply", () => {
+    const { startFen, plies } = parseGameMoves({ pgn: pgn("1. h3 h6 2. a3 a6 3. Nf3 Nf6 4. Ng1 Ng8 5. b3 b6 6. g3 g6 7. Nc3 Nc6 8. Nb1 Nb8 9. e3 e6 10. Ne2 Ne7 11. Ng1 Ng8") });
+    expect(phasesOf(startFen, plies)).toEqual(Array(22).fill("opening"));
+  });
+
+  it("keeps transitions permanent, including a direct start in a final", () => {
+    const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    const middle = "r3k2r/ppp2ppp/2n1bn2/8/8/2N1BN2/PPP2PPP/R3K2R w KQkq - 0 12";
+    const end = "r3k2r/ppp2ppp/4b3/8/8/4B3/PPP2PPP/R3K2R w KQkq - 0 13";
+    expect(divide([start, middle, start, end, middle])).toEqual({ middle: 1, end: 3 });
+    expect(divide([end, middle])).toEqual({ middle: undefined, end: 0 });
   });
 });

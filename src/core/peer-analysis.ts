@@ -10,7 +10,7 @@ import { CacheWrites, EvalBoard, readEvals, type EvalCache } from "./eval-cache"
 import { eloForMaia, MAIA_MIN_CLOCK } from "./level";
 import type { MaiaPrediction } from "./maia";
 import type { MaiaQuery } from "./maia-ort";
-import { openingOf, phasesOf, type Phase } from "./phase";
+import { phasesOf, type Phase } from "./phase";
 import { candidateSet, finishDecision, PEER_ELO_DELTAS, type Decision } from "./peers";
 import { styleAttr } from "./style";
 import type { Color, PositionEval } from "./types";
@@ -56,7 +56,7 @@ export function peerMoves(games: Pick<AnalyzedGame, "game" | "parsed">[]): PeerM
     const eloB = eloForMaia(game.black.rating, game.source);
     if (eloW === undefined || eloB === undefined || parsed.plies.length < 2) continue;
     const fens = [parsed.startFen, ...parsed.plies.map((p) => p.fenAfter)];
-    const phases = phasesOf(parsed.startFen, parsed.plies, openingOf(parsed.plies).bookPlies);
+    const phases = phasesOf(parsed.startFen, parsed.plies);
     const last: Record<Color, number | undefined> = { white: game.timeControl?.base, black: game.timeControl?.base };
     for (const p of parsed.plies) {
       const before = last[p.color];

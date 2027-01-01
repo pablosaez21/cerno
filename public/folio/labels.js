@@ -5,7 +5,7 @@
 (function () {
   const L = {
     en: {
-      "cat.tactics": "Tactics", "cat.openings": "Openings", "cat.endgames": "Endgames", "cat.strategy": "Strategy", "cat.clock": "Clock",
+      "cat.tactics": "Tactics", "cat.openings": "Openings", "cat.endgames": "Endgames", "cat.strategy": "Middlegame", "cat.clock": "Clock",
       "judg.inaccuracy": "Inaccuracy", "judg.mistake": "Mistake", "judg.blunder": "Blunder",
       "phase.opening": "Opening", "phase.middlegame": "Middlegame", "phase.endgame": "Endgame",
       "level.below_level": "Below your level", "level.hard": "Hard at your level",
@@ -40,7 +40,7 @@
       "unit.winpct": "win %", "unit.perGame": "per game",
     },
     es: {
-      "cat.tactics": "Táctica", "cat.openings": "Aperturas", "cat.endgames": "Finales", "cat.strategy": "Estrategia", "cat.clock": "Reloj",
+      "cat.tactics": "Táctica", "cat.openings": "Aperturas", "cat.endgames": "Finales", "cat.strategy": "Medio juego", "cat.clock": "Reloj",
       "judg.inaccuracy": "Imprecisión", "judg.mistake": "Error", "judg.blunder": "Error grave",
       "phase.opening": "Apertura", "phase.middlegame": "Medio juego", "phase.endgame": "Final",
       "level.below_level": "Por debajo de tu nivel", "level.hard": "Difícil para tu nivel",
@@ -52,7 +52,7 @@
       "finding.missed_capture.title": "No ves capturas gratis", "finding.missed_capture.desc": "Había una pieza sin defensa, o de más valor, para capturar.",
       "finding.allowed_mate.title": "Permites mates", "finding.allowed_mate.desc": "Tras tu jugada, el rival tiene mate en 5 o menos.",
       "finding.missed_mate.title": "No ves mates", "finding.missed_mate.desc": "Tenías mate en 5 o menos y lo dejaste pasar.",
-      "finding.middlegame_no_tactic.title": "Errores sin táctica en el medio juego", "finding.middlegame_no_tactic.desc": "Jugadas del medio juego que pierden terreno sin refutación táctica a corto plazo. El motor enseña el plan mejor, no el porqué.",
+      "finding.middlegame_no_tactic.title": "Errores sin táctica en el medio juego", "finding.middlegame_no_tactic.desc": "Jugadas del medio juego que pierden terreno sin refutación táctica a corto plazo. El motor propone otra jugada.",
       "finding.lost_with_time_left.title": "Pierdes con tiempo de sobra", "finding.lost_with_time_left.desc": "Partidas perdidas (no por tiempo) con la mitad o más de tu tiempo base en el reloj.",
       "finding.fast_critical.title": "Demasiado rápido en momentos críticos", "finding.fast_critical.desc": "Errores en posiciones con una sola buena jugada, hechos en menos de la mitad de tu tiempo habitual.",
       "finding.time_trouble.title": "Apuros de tiempo", "finding.time_trouble.desc": "Fallas más cuando se te acaba el reloj.",

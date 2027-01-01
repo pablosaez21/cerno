@@ -125,6 +125,13 @@ describe("player card", () => {
     expect(restrained).toMatchObject({ state: "suggestive", direction: "low", position: -0.417 });
   });
 
+  it("omits aggression with no opponent observations instead of using a population estimate", () => {
+    const style = [{ ...trait("check", 0.03, 3.6), opponentDecisions: 0 }];
+    const axis = playerCard(report({ style }), games).profile!.axes.find(a => a.id === "aggression")!;
+    expect(axis).toMatchObject({ state: "missing", drivers: [] });
+    expect(axis.z).toBeUndefined();
+  });
+
   it("names the type from the area that stands out from the player's own level, crossed with aggression", () => {
     const p = playerCard(report({
       style: allNeutralStyle([trait("check", 0.03, 3.6)]),
@@ -225,6 +232,8 @@ describe("player card", () => {
       clock: { paired: [paired("share_moves_under_1_5s", 0.04, 3.2)], classes: [] },
     }), games).profile!;
     expect(fast.pace).toBe("faster");
+    expect(fast.paceAxis).toMatchObject({ id: "pace", state: "confirmed", direction: "high", position: 0.533 });
+    expect(fast.paceAxis.drivers[0].id).toBe("share_moves_under_1_5s");
 
     // Slower middlegame time per move (positive time_per_move_middlegame -> slower -> low / inwards).
     const slow = playerCard(report({
@@ -232,6 +241,7 @@ describe("player card", () => {
       clock: { paired: [paired("time_per_move_middlegame", 2.4, 3.5)], classes: [] },
     }), games).profile!;
     expect(slow.pace).toBe("slower");
+    expect(slow.paceAxis.position).toBeLessThan(0);
 
     // Mild pace (|z| = 2.4): not confirmed.
     const mild = playerCard(report({
@@ -239,6 +249,8 @@ describe("player card", () => {
       clock: { paired: [paired("time_per_move_middlegame", -1.5, -2.4)], classes: [] },
     }), games).profile!;
     expect(mild.pace).toBeUndefined();
+    expect(mild.paceAxis.state).toBe("suggestive");
+    expect(playerCard(report({}), games).profile!.paceAxis.state).toBe("insufficient");
   });
 
   it("surfaces only A and B performance classes in profile.performance, dropping C and insufficient", () => {

@@ -171,3 +171,55 @@ describe("profile statistics on synthetic players", () => {
     expect(profileStats(base.filter((d) => d.gameId < "g020"))).toBeUndefined();
   });
 });
+
+describe("observed phase comparison", () => {
+  function opening(ds: Decision[]) {
+    return profileStats(ds, { resamples: 300 })!.classes.find(c => c.id === "phase:opening")!;
+  }
+
+  it("uses unrounded side rates and a paired game bootstrap, independent of Elo", () => {
+    const ds = fixture(58, 20, 20);
+    const remaining = { player: 34, opponent: 36 };
+    for (const d of ds) d.playedLoss = remaining[d.mover]-- > 0 ? 10 : 9.99;
+    const c = opening(ds);
+    expect(c.cost).toMatchObject({ errorsPer100: 5.86, opponentsErrorsPer100: 6.21 });
+    expect(c.observed).toMatchObject({ errors: 34, opponentErrors: 36, delta: 0.34, grade: "C" });
+    expect(c.observed!.ci95[0]).toBe(0);
+    expect(c.observed!.ci95[1]).toBeGreaterThan(0);
+    expect(c.observed!.detectableGap).toBeGreaterThan(0);
+    const swapped = opening(ds.map(d => ({ ...d, mover: d.mover === "player" ? "opponent" : "player" })));
+    expect(swapped.observed!.delta).toBe(-0.34);
+    expect(swapped.observed!.ci95[0]).toBe(-c.observed!.ci95[1]);
+    expect(swapped.observed!.detectableGap).toBe(c.observed!.detectableGap);
+  });
+
+  it("preserves shared variation, omits insufficient phases and ignores out-of-scope moves", () => {
+    const ds = fixture(40, 20, 18);
+    for (const d of ds) d.playedLoss = Number(d.gameId.slice(1)) % 2 ? 10 : 0;
+    ds.push({ ...ds[0], inScope: false, playedLoss: 99 });
+    const stats = profileStats(ds, { resamples: 200 })!;
+    expect(stats.classes.find(c => c.id === "phase:opening")!.observed).toEqual({
+      errors: 180, opponentErrors: 180, delta: 0, ci95: [0, 0], grade: "C", detectableGap: 0,
+    });
+    expect(stats.classes.filter(c => c.observed).map(c => c.id)).toEqual(["phase:opening"]);
+  });
+
+  it("keeps the observations when the Elo model cannot fit a phase", () => {
+    const ds = fixture(40, 20, 20);
+    const original = opening(ds).observed;
+    const uninformative = opening(ds.map(d => ({ ...d, lq: d.lq.map(() => 0) })));
+    expect(uninformative.insufficient).toBe(true);
+    expect(uninformative.observed).toEqual(original);
+    expect(uninformative.observed!.errors).toBe(0);
+  });
+
+  it("can resolve a consistent difference in error rates with no Elo gap", () => {
+    const ds = fixture(50, 20, 20);
+    for (const d of ds) d.playedLoss = d.mover === "opponent" && d.ply <= 2 + Number(d.gameId.slice(1)) % 4 ? 10 : 0;
+    const c = opening(ds);
+    expect(c.gap).toBe(0);
+    expect(c.observed!.grade).toBe("A");
+    expect(c.observed!.ci95[0]).toBeGreaterThan(0);
+    expect(c.observed!.ci95[1]).toBeGreaterThan(c.observed!.ci95[0]);
+  });
+});

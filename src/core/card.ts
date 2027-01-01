@@ -1,6 +1,6 @@
-// Player card: the page before the preface. A pentagon against the opponents of the same
-// games: four performance axes (opening, tactics, endgame, strategy: the estimated gap with its
-// 95% interval) and one style axis (aggression); a player type from the same pentagon (the area
+// Player card: the page before the preface. The default chart uses phase
+// rates, skill evidence and aggression. The optional Elo-adjusted view uses
+// four performance axes and one style axis (aggression), a player type (the area
 // that stands out from the player's own level, crossed with aggression), style traits,
 // performance highlights (A/B only) and where the points go. Every value comes from the report's profile.
 // The interface writes the words (public/folio/card.js); here are only data and rules.
@@ -13,9 +13,9 @@ import { STYLE_TRAIT_Z, type StyleAttribute, type StyleTrait } from "./style";
 import type { Color, GameResult, Source, TimeClass } from "./types";
 
 /** Bump when the card's shape changes so saved studies can refresh it on load. */
-export const CARD_VERSION = 4;
+export const CARD_VERSION = 5;
 
-/** The five axes of the pentagon, in drawing order (clockwise from the top). Táctica = forcing demand; Estrategia = quiet demand. */
+/** Adjusted view only. Demand describes Stockfish's first move, never a chess skill. */
 export const CARD_AXES = ["phase:opening", "demand:forcing", "phase:endgame", "aggression", "demand:quiet"] as const;
 export type CardAxisId = (typeof CARD_AXES)[number];
 export type CardPerformanceAxisId = Exclude<CardAxisId, "aggression">;
@@ -63,7 +63,7 @@ export interface CardAxis {
   id: CardAxisId;
   kind: "performance" | "style";
   state: CardAxisState;
-  /** Only when confirmed or suggestive. Outwards ("high") = better than the opponents (performance) or more aggressive (style). */
+  /** Only when confirmed or suggestive. Outwards ("high") = better than the opponents (performance) or more aggressive or faster (style). */
   direction?: "high" | "low";
   /** Where the vertex sits: 0 on the opponents' line, +1 at the rim, -1 at the centre (gap / CARD_ELO_RIM or z / CARD_Z_RIM, clipped). */
   position: number;
@@ -75,7 +75,7 @@ export interface CardAxis {
   grade?: "A" | "B" | "C";
   detectableGap?: number;
   decisions?: number;
-  /** Style: signed composite z (>0 = more aggressive) and its top supporting metrics. */
+  /** Style: signed composite z (>0 = more aggressive or faster) and its top supporting metrics. */
   z?: number;
   drivers: CardAxisDriver[];
 }
@@ -136,7 +136,7 @@ export const AGGRESSION_COMPONENTS: readonly [StyleAttribute, 1 | -1][] = [
   ["king_side_pawn_move", 1],
 ];
 
-/** Clock metrics for pace (sentence and type only). Sign +1 = faster than opponents. */
+/** Clock metrics for pace. Sign +1 = faster than opponents. */
 export const PACE_AXIS_COMPONENTS: readonly [string, 1 | -1][] = [
   ["share_moves_under_1_5s", 1],
   ["time_per_move_opening", -1],
@@ -154,6 +154,8 @@ export interface PlayerCard {
   /** Absent without a profile (no WebGPU, or under 30 blitz games). */
   profile?: {
     axes: CardAxis[];
+    /** Pace is available in its own disclosure below the main comparison. */
+    paceAxis: Omit<CardAxis, "id"> & { id: "pace" };
     /** Absent when no area could be compared with the player's own level. */
     type?: PlayerType;
     /** The four performance areas against the player's own overall gap, in CARD_AXES order. */
@@ -227,7 +229,7 @@ function aggressionAxis(byAttr: Map<StyleAttribute, StyleTrait>): CardAxis {
   const entries: { signedZ: number; driver: CardAxisDriver }[] = [];
   for (const [attr, sign] of AGGRESSION_COMPONENTS) {
     const t = byAttr.get(attr);
-    if (!t) continue;
+    if (!t || !t.decisions || t.opponentDecisions === 0) continue;
     const rawZ = isOpponentOnly(t) ? 0 : t.zControlled;
     entries.push({
       signedZ: sign * rawZ,
@@ -240,8 +242,11 @@ function aggressionAxis(byAttr: Map<StyleAttribute, StyleTrait>): CardAxis {
       },
     });
   }
-  const s = resolveAxisScore(entries);
-  const axis: CardAxis = { id: "aggression", kind: "style", state: s.state, position: 0, drivers: s.drivers };
+  return styleAxis("aggression", resolveAxisScore(entries));
+}
+
+function styleAxis<T extends "aggression" | "pace">(id: T, s: AxisScore) {
+  const axis: Omit<CardAxis, "id"> & { id: T } = { id, kind: "style", state: s.state, position: 0, drivers: s.drivers };
   if (s.z === undefined) return axis;
   axis.z = s.z;
   if (s.direction) axis.direction = s.direction;
@@ -388,6 +393,7 @@ function buildCardProfile(P: Profile): NonNullable<PlayerCard["profile"]> {
   const shape = cardShapes(P);
   return {
     axes,
+    paceAxis: styleAxis("pace", pace),
     type: classifyPlayerType(shape, axes.find((a) => a.id === "aggression")),
     shape,
     traits: sentenceTraits(traits),

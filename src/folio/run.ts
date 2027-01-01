@@ -25,8 +25,8 @@ import { devicePlan, type RunStage } from "./mobile";
  *  WebGPU, Apple M5), so changing it changes the report. */
 export const MAIA_BATCH = 256;
 
-/** Bump when the decision record changes. */
-export const PEER_VERSION = 1;
+/** v2 stores phases from the board divider. Keep the underlying engine evaluations. */
+export const PEER_VERSION = 2;
 
 const MODEL = MAIA_MODELS["maia3-5m"];
 

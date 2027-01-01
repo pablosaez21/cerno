@@ -410,6 +410,12 @@ table.bk td { padding: 9px 8px 9px 0; border-bottom: 1px solid var(--rule-2); ve
 table.bk td.r, table.bk th.r { text-align: right; padding-right: 0; }
 table.bk tr.hot td { background: var(--red-wash); }
 table.bk a { text-decoration: none; }
+table.lv-table .r { padding-left: 6px; }
+@media (max-width: 390px) {
+  table.lv-table { font-size: 13px; }
+  table.lv-table th { font-size: 12px; letter-spacing: 0; }
+  table.lv-table td:first-child { overflow-wrap: anywhere; }
+}
 
 /* Crosstable */
 .hitgrid { max-width: 340px; }
@@ -1309,12 +1315,93 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .pc-key .pc-sw { width: 14px; height: 14px; flex: none; border: 1px dashed var(--ink-2); background: repeating-linear-gradient(-45deg, var(--hatch) 0 1px, transparent 1px 4px); }
 .pc-key svg { width: 16px; height: 16px; flex: none; overflow: visible; }
 .pc-key svg[preserveAspectRatio] { width: 22px; }
+/* Results and Stockfish rates use the same columns across the card and chapter N. */
+.vs-table { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; }
+.vs-table caption { text-align: left; font: 600 21px/1.2 var(--serif); margin-bottom: 10px; }
+.vs-table thead th { font: 500 13px/1.3 var(--sans); color: var(--ink-2); padding: 0 0 6px 6px; border-bottom: 1px solid var(--ink); }
+.vs-table th, .vs-table td { text-align: right; }
+.vs-table tbody th { text-align: left; font-weight: 400; }
+.vs-table tbody :is(th,td) { font-size: 16px; padding: 7px 0; border-bottom: 1px solid var(--rule-2); }
+.vs-score tbody :is(th,td) { border: 0; }
+.vs-score tbody td { font-size: 18px; font-weight: 600; }
+.vs-score tbody [colspan] { padding: 0 0 7px; }
+.vs-strip { display: flex; height: 10px; outline: 1px solid var(--ink-detail); outline-offset: -1px; }
+.vs-strip i:first-child { background: var(--ink); }
+.vs-strip i:last-child { background: repeating-linear-gradient(-45deg,var(--hatch) 0 1px,transparent 1px 4px); }
+.vs-score + .vs-errors { margin-top: 21px; }
+.vs-errors tbody tr:first-child :is(th,td) { font-weight: 600; }
+.vs-errors p { font: 400 14px/1.45 var(--serif); color: var(--ink-2); margin: 8px 0 0; }
+.pc-profile .vs-score { margin-top: 26px; }
+.pc-direct, .pc-pace { --player: var(--g-best); }
+.pc-direct .pc-guide { text-align: center; }
+.pc-direct .pc-guide strong { display: block; color: var(--ink); font: 600 21px/1.25 var(--serif); margin-bottom: 4px; }
+.pc-direct .pc-key { justify-content: center; margin: 0 0 12px; gap: 6px 16px; }
+.pc-line { width: 20px; height: 3px; background: var(--player); position: relative; }
+.pc-line::after { content: ""; position: absolute; width: 9px; height: 9px; border-radius: 50%; top: -3px; left: 6px; background: var(--player); }
+.pc-ci { width: 20px; height: 8px; background: var(--ink); opacity: .16; }
+.pc-old { display: block; margin-top: 6px; }
+.pc-examples { display: grid; justify-items: start; gap: 6px; margin-top: 10px; }
+.pc-examples a { margin: 0; font-size: 15px; }
+.pc-adjusted [data-axis^="demand:"] .pc-lb { font-size: 24px; }
+.pc-direct .pc-outer { stroke: var(--rule); }
+.pc-direct .pc-riv { stroke-width: 2.4; stroke-dasharray: 6 5; fill-opacity: .38; }
+.pc-direct .pc-edge, .pc-direct .pc-gap { stroke: var(--player); stroke-width: 4; pointer-events: none; }
+.pc-direct .pc-peer { fill: var(--paper); stroke: var(--ink-2); stroke-width: 3; }
+.pc-direct .pc-halo { fill: var(--player); fill-opacity: .16; }
+.pc-direct .pc-dot { fill: var(--player); stroke: var(--paper); stroke-width: 2; }
+.pc-direct .pc-lb { font-size: 30px; }
+.pc-direct .pc-status { font-size: 24px; font-variant-numeric: lining-nums; }
+.pc-direct .pc-ax:not(.pc-none) .pc-status { fill: var(--player); font-weight: 600; }
+.pc-direct .pc-tap { min-height: 0; border-top: 1px solid var(--rule); padding-top: 12px; text-wrap: pretty; }
+.pc-direct .pc-sel .pc-hit { fill: transparent; }
+.pc-direct .pc-sel .pc-lb { fill: var(--player); }
+.pc-direct .pc-meta { color: var(--ink-2); font: 400 14px/1.5 var(--sans); }
+.pc-direct .pc-def { display: block; margin-top: 6px; }
+.pc-direct .pc-nums { color: var(--ink-2); }
+.pc-direct .pc-nums summary { display: list-item; min-height: 0; padding: 8px 0; }
+.pc-pair { font: 400 15px/1.4 var(--sans); margin: 10px 0; color: var(--ink); }
+.pc-pair p { margin: 0 0 8px; font-weight: 500; }
+.pc-pair-row { display: grid; align-items: center; grid-template-columns: 4.6em 1fr 5.1em; gap: 10px; color: var(--ink-2); }
+.pc-pair-row + .pc-pair-row { margin-top: 5px; }
+.pc-pair-row:first-of-type { color: var(--player); }
+.pc-pair-row i { display: block; height: 9px; background: var(--rule-2); }
+.pc-pair-row i i { background: currentColor; }
+.pc-pair-row + .pc-pair-row i i { background: repeating-linear-gradient(-45deg,currentColor 0 1px,transparent 1px 4px); outline: 1px solid currentColor; outline-offset: -1px; }
+.pc-pair-row b { font-variant-numeric: tabular-nums; text-align: right; }
+.pc-middle { margin-top: 16px; }
+.pc-pace .pc-tap { margin-top: 0; min-height: 0; }
+.pc-pace .pc-nums summary { display: list-item; }
+.vs-model, .vs-data { margin-top: 20px; border-top: 1px solid var(--rule); }
+.pc-pace + .vs-data { margin-top: 0; }
+.vs-data + .vs-model { margin-top: 0; }
+.vs-data[open] { margin-bottom: 18px; }
+:is(.vs-model,.vs-data) > summary { cursor: pointer; font: 500 15px/1.4 var(--sans); padding: 12px 0; }
+:is(.vs-model,.vs-data) > summary::marker { color: var(--ink-3); font-size: 12px; }
+.pc-type > .more { margin-top: 18px; }
+@media (max-width: 999px) {
+  .row.pc-profile { display: flex; flex-direction: column; }
+  .pc-profile > .v, .pc-profile > .r { display: contents; }
+  .pc-profile .pc-head { order: -2; }
+  .pc-profile .pc-direct { order: -1; margin-top: 22px; }
+}
+@media (max-width: 390px) {
+  .vs-score thead th { font-size: 12px; }
+  .vs-score tbody :is(th,td) { font-size: 14px; }
+}
 @media (max-width: 560px) {
   .pc-elo { font-size: 64px; }
+  .pc-who { display: contents; }
+  .pc-who b { align-self: center; min-width: 0; }
+  .pc-who span { grid-column: 1 / -1; }
   .pc-type h1 { font-size: 40px; }
   .pc-row p:not(.k), .pc-type .pc-why { font-size: 18px; }
   .pc-pent .pc-lb { font-size: 31px; }
   .pc-pent .pc-status { font-size: 26px; }
+  .pc-direct .pc-pent { width: calc(100% + 24px); margin-inline: -12px; }
+  .pc-direct .pc-lb { font-size: 35px; }
+  .pc-direct .pc-key { font-size: 12px; column-gap: 12px; }
+  .pc-direct .pc-status { font-size: 30px; transform: translateY(6px); }
+  .pc-direct .pc-guide strong { font-size: clamp(18px, 5vw, 21px); }
 }
 
 /* =================== Workbook: exercises by rating band, no analysis needed =================== */

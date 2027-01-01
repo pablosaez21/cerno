@@ -11,10 +11,28 @@
   Object.assign(I.en, {
     "lv.title": "Against your opponents",
     
-    "lv.lede": "Compared with your opponents in the same games, on Maia-3’s scale (Lichess blitz players at your level).",
-    "lv.overall": (p) => `Overall: ${p.gap} Elo against your opponents (95 %: ${p.lo} to ${p.hi}).`,
+    "lv.results": "Game results",
+    "lv.all": "All games", "lv.won": "Your wins", "lv.draw": "Draws", "lv.lost": "Opponent wins",
+    "lv.errors": "Errors per 100 moves",
+    "lv.both": "Overall", "lv.them": "Opponents",
+    "lv.moves": (p) => `${p.games} blitz games · ${p.you} moves by you and ${p.them} by your opponents with at least 30 seconds left.`,
+    "lv.counted": "Lower is better. An error costs at least 10 percentage points in win probability according to Stockfish.",
+    "lv.adjusted": "Rating-adjusted comparison",
+    "lv.lede": "Maia-3 models Lichess blitz players. It estimates how far each side’s moves depart from what is typical for their rating and positions. The table compares those two estimates.",
+    "lv.scope": (p) => `The estimate covers ${p.games} blitz games${p.of}. It excludes game results and moves played with under 30 seconds left.`,
+    "lv.of": (p) => ` out of ${p.total} games in the study`,
+    "lv.overall": "Overall estimate",
+    "lv.confirmed": (p) => p.you ? "Your adjustment is higher than your opponents’." : "Your opponents’ adjustment is higher than yours.",
+    "lv.tentative": (p) => p.you ? "Your adjustment may be higher. More games are needed to confirm it." : "Your opponents’ adjustment may be higher. More games are needed to confirm it.",
+    "lv.uncertain": "The difference between the two adjustments is inconclusive.",
+    "lv.insufficient": "There aren’t enough moves or games for a comparison.",
+    "lv.estimate": (p) => `The estimated gap is ${p.gap} Elo (95% interval from ${p.lo} to ${p.hi}${p.grade ? `, grade ${p.grade}` : ""}).`,
+    "lv.detectable": (p) => `The smallest detectable gap is ${p.det} Elo.`,
+    "lv.limits": "Smallest detectable gap by row",
     "lv.col.class": "Decisions", "lv.col.gap": "Elo", "lv.col.ci": "95 %", "lv.col.grade": "Grade", "lv.col.n": "Moves",
-    "lv.grade": "A: confirmed. B: suggestive. C: no evidence.",
+    "lv.grade": "The gap is your adjustment minus your opponents’ adjustment. A means confirmed, B tentative and C inconclusive. A dash means there’s no estimate.",
+    "lv.overlap": "Each move has a phase. The check and capture rows describe Stockfish’s first choice, which can occur in any phase.",
+    "lv.clockScope": "This breakdown also includes moves played with under 30 seconds left.",
     "lv.clock": "By clock", "lv.style": "Style", "lv.styleLede": "After discounting what your opponents do.",
     "lv.noStyle": "No style trait passes the threshold.",
     "lv.repertoire": "Repertoire", "lv.repLede": "Positions you reach in three or more games before move 12.",
@@ -38,14 +56,13 @@
     "lv.trait.less": (p) => `Fewer ${p.what} than players at your level: ${p.obs} vs ${p.exp}.`,
     "cls.phase:opening": "Opening", "cls.phase:middlegame": "Middlegame", "cls.phase:endgame": "Endgame",
     "cls.standing:ahead": "When ahead", "cls.standing:level": "When level", "cls.standing:behind": "When behind",
-    "cls.demand:forcing": "Forcing positions", "cls.demand:pawn": "Pawn decisions", "cls.demand:piece": "Piece decisions",
+    "cls.demand:forcing": "Check or capture", "cls.demand:quiet": "No check or capture", "cls.demand:pawn": "Pawn decisions", "cls.demand:piece": "Piece decisions",
     "cls.choice:one_good": "Only one good move", "cls.choice:several_good": "Several good moves",
     "cls.clock:>=60": "60 s or more on the clock", "cls.clock:30-60": "30–60 s", "cls.clock:<30": "Under 30 s", "cls.all": "All decisions",
     "st.capture": "captures", "st.check": "checks", "st.pawn_move": "pawn moves", "st.equal_trade": "equal trades", "st.queen_trade": "queen trades",
     "st.castling": "castling", "st.king_move": "king moves", "st.knight_move": "knight moves", "st.bishop_move": "bishop moves", "st.rook_move": "rook moves",
     "st.queen_move": "queen moves", "st.retreat": "retreats", "st.advance": "advances", "st.to_attacked_square": "moves to attacked squares", "st.king_side_pawn_move": "king-side pawn moves",
-    "pg.weaker": (p) => `${p.gap} Elo against your opponents in the same games (95 %: ${p.lo} to ${p.hi}; grade ${p.grade}).`,
-    "pg.stronger": (p) => `+${p.gap} Elo against your opponents in the same games (95 %: ${p.lo} to ${p.hi}; grade ${p.grade}).`,
+    "pg.quality": "Maia-3 estimates how each side compares with Lichess blitz players at their rating in the same positions.",
     "rl.claim": (p) => `${p.played} here in ${p.games} games. Players 400 above your rating play ${p.fav}; the engine prefers ${p.best}.`,
     "err.run.t": "The analysis stopped",
     "err.noPgn": "Paste the PGN first.",
@@ -58,7 +75,7 @@
     "set.dataNote": "The study and the engine cache live only in this browser.",
     "m.noProfile": "No per-phase comparison: the peer profile did not run.",
     "m.phases": "By phase, against your opponents",
-    "m.phasesBody": "Gap in Elo between you and your opponents in the same games, on Maia-3's scale. 0 = like them.",
+    "m.phasesBody": "Each point shows your adjustment minus your opponents’ adjustment in the same blitz games. Maia-3 uses Lichess blitz players as the reference. The bars show 95% intervals.",
     "m.phaseFig": "Each phase, against your opponents",
     "m.phaseCap": (p) => `${p.k} of ${p.n} intervals cross 0.`,
     "demoTag": "Replay",
@@ -84,10 +101,28 @@
   Object.assign(I.es, {
     "lv.title": "Frente a tus rivales",
     
-    "lv.lede": "Comparado con tus rivales de las mismas partidas, en la escala de Maia-3 (jugadores de blitz de Lichess de tu nivel).",
-    "lv.overall": (p) => `En conjunto: ${p.gap} de Elo frente a tus rivales (95 %: de ${p.lo} a ${p.hi}).`,
+    "lv.results": "Resultados",
+    "lv.all": "Todas", "lv.won": "Ganas tú", "lv.draw": "Tablas", "lv.lost": "Gana tu rival",
+    "lv.errors": "Errores por cada 100 jugadas",
+    "lv.both": "En conjunto", "lv.them": "Rivales",
+    "lv.moves": (p) => `${p.games} partidas de blitz · ${p.you} jugadas tuyas y ${p.them} de tus rivales con al menos 30 segundos en el reloj.`,
+    "lv.counted": "Cuanto menos, mejor. Un error reduce la probabilidad de ganar en al menos 10 puntos porcentuales según Stockfish.",
+    "lv.adjusted": "Comparación ajustada por Elo",
+    "lv.lede": "Maia-3 toma como referencia a jugadores de blitz de Lichess. Estima cuánto se aparta cada lado de lo habitual para su Elo y sus posiciones. La tabla compara esos dos ajustes.",
+    "lv.scope": (p) => `La estimación incluye ${p.games} partidas de blitz${p.of}. Quedan fuera los resultados y las jugadas con menos de 30 segundos en el reloj.`,
+    "lv.of": (p) => ` de un total de ${p.total}`,
+    "lv.overall": "Estimación conjunta",
+    "lv.confirmed": (p) => p.you ? "Tu ajuste es mayor que el de tus rivales." : "El ajuste de tus rivales es mayor que el tuyo.",
+    "lv.tentative": (p) => p.you ? "Tu ajuste podría ser mayor. Faltan partidas para confirmarlo." : "El ajuste de tus rivales podría ser mayor. Faltan partidas para confirmarlo.",
+    "lv.uncertain": "La diferencia entre los dos ajustes no es concluyente.",
+    "lv.insufficient": "Faltan partidas o jugadas para comparar.",
+    "lv.estimate": (p) => `La diferencia estimada es de ${p.gap} Elo (intervalo del 95 % de ${p.lo} a ${p.hi}${p.grade ? `, grado ${p.grade}` : ""}).`,
+    "lv.detectable": (p) => `La diferencia mínima detectable es de ${p.det} Elo.`,
+    "lv.limits": "Diferencia mínima detectable por fila",
     "lv.col.class": "Decisiones", "lv.col.gap": "Elo", "lv.col.ci": "95 %", "lv.col.grade": "Grado", "lv.col.n": "Jugadas",
-    "lv.grade": "A: confirmado. B: indicio. C: sin pruebas.",
+    "lv.grade": "La diferencia es tu ajuste menos el de tus rivales. A indica una diferencia confirmada, B un indicio y C que faltan pruebas. El guion indica que falta una estimación.",
+    "lv.overlap": "Cada jugada pertenece a una fase. Las filas de jaques y capturas describen la primera opción de Stockfish, que puede aparecer en cualquier fase.",
+    "lv.clockScope": "Este desglose también incluye las jugadas con menos de 30 segundos en el reloj.",
     "lv.clock": "Según el reloj", "lv.style": "Estilo", "lv.styleLede": "Descontando lo que hacen tus rivales.",
     "lv.noStyle": "Ningún rasgo de estilo pasa el umbral.",
     "lv.repertoire": "Repertorio", "lv.repLede": "Posiciones a las que llegas en tres partidas o más antes de la jugada 12.",
@@ -115,14 +150,13 @@
     "lv.trait.less": (p) => `Menos ${p.what} que los jugadores de tu nivel: ${p.obs} frente a ${p.exp}.`,
     "cls.phase:opening": "Apertura", "cls.phase:middlegame": "Medio juego", "cls.phase:endgame": "Final",
     "cls.standing:ahead": "Yendo por delante", "cls.standing:level": "Con la partida igualada", "cls.standing:behind": "Yendo por detrás",
-    "cls.demand:forcing": "Posiciones forzantes", "cls.demand:pawn": "Decisiones de peones", "cls.demand:piece": "Decisiones de piezas",
+    "cls.demand:forcing": "Jaque o captura", "cls.demand:quiet": "Sin jaque ni captura", "cls.demand:pawn": "Decisiones de peones", "cls.demand:piece": "Decisiones de piezas",
     "cls.choice:one_good": "Una sola buena jugada", "cls.choice:several_good": "Varias buenas jugadas",
     "cls.clock:>=60": "60 s o más en el reloj", "cls.clock:30-60": "Entre 30 y 60 s", "cls.clock:<30": "Menos de 30 s", "cls.all": "Todas las decisiones",
     "st.capture": "capturas", "st.check": "jaques", "st.pawn_move": "jugadas de peón", "st.equal_trade": "cambios iguales", "st.queen_trade": "cambios de damas",
     "st.castling": "enroques", "st.king_move": "jugadas de rey", "st.knight_move": "jugadas de caballo", "st.bishop_move": "jugadas de alfil", "st.rook_move": "jugadas de torre",
     "st.queen_move": "jugadas de dama", "st.retreat": "retiradas", "st.advance": "avances", "st.to_attacked_square": "jugadas a casillas atacadas", "st.king_side_pawn_move": "jugadas de peón del flanco de rey",
-    "pg.weaker": (p) => `${p.gap} de Elo frente a tus rivales de las mismas partidas (95 %: de ${p.lo} a ${p.hi}; grado ${p.grade}).`,
-    "pg.stronger": (p) => `+${p.gap} de Elo frente a tus rivales de las mismas partidas (95 %: de ${p.lo} a ${p.hi}; grado ${p.grade}).`,
+    "pg.quality": "Maia-3 compara a cada lado con jugadores de blitz de Lichess de su Elo en esas posiciones.",
     "rl.claim": (p) => `${p.played} aquí en ${p.games} partidas. Los jugadores 400 por encima de tu Elo juegan ${p.fav}; el motor prefiere ${p.best}.`,
     "err.run.t": "El análisis se ha parado",
     "err.noPgn": "Pega primero el PGN.",
@@ -135,7 +169,7 @@
     "set.dataNote": "El estudio y la caché del motor solo están en este navegador.",
     "m.noProfile": "Sin comparación por fases: el perfil frente a rivales no se calculó.",
     "m.phases": "Por fases, frente a tus rivales",
-    "m.phasesBody": "Diferencia en Elo entre tú y tus rivales de las mismas partidas, en la escala de Maia-3. 0 = como ellos.",
+    "m.phasesBody": "Cada punto muestra tu ajuste menos el de tus rivales en las mismas partidas. Maia-3 toma como referencia a jugadores de blitz de Lichess. Las barras indican intervalos del 95 %.",
     "m.phaseFig": "Cada fase, frente a tus rivales",
     "m.phaseCap": (p) => `${p.k} de ${p.n} intervalos cruzan el 0.`,
     "demoTag": "Repetición",
@@ -161,7 +195,7 @@
   I.recTitle.en["phase:opening"] = "Fix your openings"; I.recTitle.es["phase:opening"] = "Arregla tus aperturas";
   I.recTitle.en["phase:middlegame"] = "Play the middlegame like your opponents"; I.recTitle.es["phase:middlegame"] = "Juega el medio juego como tus rivales";
   I.recTitle.en["phase:endgame"] = "Play endgames like your opponents"; I.recTitle.es["phase:endgame"] = "Juega los finales como tus rivales";
-  I.recTitle.en["demand:forcing"] = "Handle forcing positions better"; I.recTitle.es["demand:forcing"] = "Resuelve mejor las posiciones forzantes";
+  I.recTitle.en["demand:forcing"] = "Practise checks and captures"; I.recTitle.es["demand:forcing"] = "Practica jaques y capturas";
   I.recTitle.en["demand:pawn"] = "Decide better with pawns"; I.recTitle.es["demand:pawn"] = "Decide mejor con los peones";
   I.recTitle.en["demand:piece"] = "Decide better with pieces"; I.recTitle.es["demand:piece"] = "Decide mejor con las piezas";
   I.recTitle.en["standing:ahead"] = "Keep your edge when ahead"; I.recTitle.es["standing:ahead"] = "Conserva la ventaja yendo por delante";
@@ -176,6 +210,60 @@
   /* ---------- labels for the v3 kinds ---------- */
   const sign = (v) => (v > 0 ? "+" : "") + n(v);
   const clsName = (id) => t("cls." + id);
+  // Wins and losses are opposite views of the same games. Keep draws in the denominator.
+  function results() {
+    const sample = D.sample, rec = D.card?.record;
+    const row = (label, games, record) => {
+      if (!record || !(games > 0)) return "";
+      const counts = [record.win, record.draw, record.loss];
+      if (!counts.every(x => Number.isInteger(x) && x >= 0) || counts.reduce((x, y) => x + y) !== games) return "";
+      const cells = counts.map(x => `<td>${F.pct(x / games, (100 * x) % games ? 1 : 0)}</td>`).join("");
+      const bands = counts.map(x => `<i style="flex:${x}"></i>`).join("");
+      return `<tr><th scope="row">${label} · ${n(games)}</th>${cells}</tr>
+        <tr aria-hidden="true"><td colspan="4"><div class="vs-strip">${bands}</div></td></tr>`;
+    };
+    const mixed = rec?.timeClass === "blitz" && rec.games < sample?.games;
+    const all = !rec || mixed ? row(t("lv.all"), sample?.games, sample?.results) : "";
+    const games = rec ? row(rec.timeClass === "blitz" ? "Blitz" : t("lv.all"), rec.games, rec) : "";
+    if (!all && !games) return "";
+    return `<table class="vs-table vs-score"><caption>${t("lv.results")}</caption>
+      <thead><tr><th></th><th scope="col">${t("lv.won")}</th><th scope="col">${t("lv.draw")}</th><th scope="col">${t("lv.lost")}</th></tr></thead>
+      <tbody>${all}${games}</tbody></table>`;
+  }
+
+  // Use the two observed rates from the report. The model's grade and interval
+  // belong to a different statistic and cannot establish a winner here.
+  F.hasErrorRates = c => c?.decisions > 0 && c.opponentDecisions > 0 &&
+    [c.cost?.errorsPer100, c.cost?.opponentsErrorsPer100].every(v => Number.isFinite(v) && v >= 0 && v <= 100);
+  function errorRates(P) {
+    const overall = P?.overall;
+    if (!F.hasErrorRates(overall) || !P.games) return "";
+    const ids = ["phase:opening", "phase:middlegame", "phase:endgame"];
+    const classes = P.classes || [];
+    const rows = [overall, ...ids.map(id => classes.find(c => c.id === id))].filter(F.hasErrorRates);
+    const scope = t("lv.moves", { games: n(P.games), you: n(overall.decisions), them: n(overall.opponentDecisions) });
+    const tooSmall = c => c.insufficient && !c.observed;
+    const cells = rows.map(c => {
+      const label = c === overall ? t("lv.both") : clsName(c.id);
+      return `<tr><th scope="row">${esc(label)}${tooSmall(c) ? " *" : ""}</th><td>${n(c.cost.errorsPer100, 2)}</td><td>${n(c.cost.opponentsErrorsPer100, 2)}</td></tr>`;
+    }).join("");
+    const note = rows.some(tooSmall) ? `<p>* ${t("lv.insufficient")}</p>` : "";
+    return `<div class="vs-errors"><table class="vs-table"><caption>${t("lv.errors")}</caption>
+      <thead><tr><th></th><th scope="col">${t("lv.col.you")}</th><th scope="col">${t("lv.them")}</th></tr></thead>
+      <tbody>${cells}</tbody></table><p>${esc(scope)}</p>${note}<p>${t("lv.counted")}</p></div>`;
+  }
+
+  F.gameResults = results;
+  F.errorRates = errorRates;
+
+  // Both the overall result and individual findings use the report's grade, never the sign alone.
+  function comparison(gap, interval, grade, detectableGap) {
+    if (!Number.isFinite(gap) || !Array.isArray(interval) || interval.length !== 2 || !interval.every(Number.isFinite)) return t("lv.insufficient");
+    const verdict = t(grade === "A" ? "lv.confirmed" : grade === "B" ? "lv.tentative" : "lv.uncertain", { you: gap > 0 });
+    const estimate = t("lv.estimate", { gap: sign(gap), lo: sign(interval[0]), hi: sign(interval[1]), grade });
+    const limit = Number.isFinite(detectableGap) ? t("lv.detectable", { det: n(detectableGap) }) : "";
+    return [verdict, estimate, limit].filter(Boolean).join(" ");
+  }
   const baseTitle = LBL.findingTitle, baseDesc = LBL.findingDesc;
   LBL.findingTitle = (lang, f) => {
     const T = (k, p) => I.fill(I[lang][k] ?? I.en[k] ?? k, p);
@@ -192,7 +280,7 @@
   F.claim = (f) => {
     if (f.kind === "profile_gap") {
       const p = f.params;
-      return t(p.gap < 0 ? "pg.weaker" : "pg.stronger", { cls: clsName(f.key), gap: n(p.gap), lo: sign(p.ciLow), hi: sign(p.ciHigh), grade: p.grade });
+      return esc(t("pg.quality") + " " + comparison(p.gap, [p.ciLow, p.ciHigh], p.grade, p.detectableGap));
     }
     if (f.kind === "style_trait") {
       const p = f.params;
@@ -218,11 +306,22 @@
       const hot = c.grade === "A" || c.grade === "B";
       return `<tr class="${hot && c.gap < 0 ? "hot" : ""}"><td>${name}</td><td class="r num">${c.insufficient ? "–" : sign(c.gap)}</td><td class="r num faint">${c.ci95 ? `${sign(c.ci95[0])} ${es() ? "a" : "to"} ${sign(c.ci95[1])}` : ""}</td><td class="r">${c.grade || "–"}</td><td class="r num faint">${n(c.decisions || 0)}</td></tr>`;
     };
-    const table = (list) => `<table class="bk"><thead><tr><th>${t("lv.col.class")}</th><th class="r">${t("lv.col.gap")}</th><th class="r">${t("lv.col.ci")}</th><th class="r">${t("lv.col.grade")}</th><th class="r">${t("lv.col.n")}</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table>`;
+    const table = (list) => {
+      const limits = list.filter(c => !c.insufficient && Number.isFinite(c.detectableGap))
+        .map(c => `${clsName(c.id)} ${n(c.detectableGap)} Elo`);
+      return `<table class="bk lv-table"><thead><tr><th>${t("lv.col.class")}</th><th class="r">${t("lv.col.gap")}</th><th class="r">${t("lv.col.ci")}</th><th class="r">${t("lv.col.grade")}</th><th class="r">${t("lv.col.n")}</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table>
+        ${limits.length ? `<details class="pc-nums"><summary>${t("lv.limits")}</summary><p class="num">${esc(limits.join(" · "))}</p></details>` : ""}`;
+    };
     if (!P) {
       return { html: `<div class="page"><h1 class="title">${t("lv.title")}</h1><p class="lede">${t("lv.none", { reduced: D.level && D.level.mode === "reduced", min: 30, blitz: (D.sample.byTimeClass && D.sample.byTimeClass.blitz) || 0 })}</p></div>`, nav: "contents", ribbon: "level", where: t("lv.title"), title: t("lv.title") };
     }
     const o = P.overall;
+    const total = D.sample?.games ?? D.card?.record?.totalGames;
+    const of = total > P.games ? t("lv.of", { total: n(total) }) : "";
+    const scope = P.games ? t("lv.scope", { games: n(P.games), of }) : "";
+    // Older studies may lack the combined non-checking, non-capturing class.
+    const quiet = P.combined?.find(c => c.id === "demand:quiet");
+    const rows = quiet ? P.classes.flatMap(c => c.id === "demand:forcing" ? [c, quiet] : [c]) : P.classes;
     const traits = (P.style || []).filter((s) => s.trait);
     const rep = (D.repertoireFixes || []);
     const L = D.level || {};
@@ -231,12 +330,18 @@
     const html = `<div class="spread"><div class="row"><div class="v">
       <p class="chno" aria-hidden="true">N${F.icon("level", "chico")}</p>
       <h1 class="title">${t("lv.title")}</h1>
-      <p class="lede">${t("lv.lede")}</p>
-      ${o && o.ci95 ? `<p class="claim" style="margin-top:14px">${t("lv.overall", { gap: sign(o.gap), lo: sign(o.ci95[0]), hi: sign(o.ci95[1]) })}</p>` : ""}${offsetNote}
-      <div style="margin-top:20px">${table(P.classes)}</div>
+      ${results()}${errorRates(P)}
+      <details class="vs-model"><summary>${t("lv.adjusted")}</summary>
+      <p class="prose">${t("lv.lede")}</p>
+      ${scope ? `<p class="small muted" style="margin-top:8px">${esc(scope)}</p>` : ""}
+      ${o ? `<h2 class="h3" style="margin-top:20px">${t("lv.overall")}</h2><p class="prose" style="margin-top:6px">${esc(comparison(o.gap, o.ci95, o.grade, o.detectableGap))}</p>` : ""}${offsetNote}
+      <div style="margin-top:20px">${table(rows)}</div>
       <p class="small muted" style="margin-top:8px">${t("lv.grade")}</p>
+      ${quiet ? `<p class="small muted" style="margin-top:8px">${t("lv.overlap")}</p>` : ""}
       <h2 class="h2" style="margin-top:30px">${t("lv.clock")}</h2>
+      <p class="small muted" style="margin-top:8px">${t("lv.clockScope")}</p>
       <div style="margin-top:10px">${table(P.clock.classes)}</div>
+      </details>
     </div><div class="r nostick">
       <h2 class="h2">${t("lv.style")}</h2><p class="small muted" style="margin:6px 0 10px">${t("lv.styleLede")}</p>
       ${traits.length ? `<ul class="toc">${traits.map((s) => { const f = M.findingById["style:" + s.attribute]; const txt = esc(t(s.observed > s.expected ? "lv.trait.more" : "lv.trait.less", { what: t("st." + s.attribute), obs: F.pct(s.observed, 1), exp: F.pct(s.expected, 1) })); return `<li class="sub"><div class="tl" style="padding-left:0"><span class="t">${f ? `<a class="link" href="${F.findingUrl(f)}">${txt}</a>` : txt}</span></div></li>`; }).join("")}</ul>` : `<p class="small faint">${t("lv.noStyle")}</p>`}

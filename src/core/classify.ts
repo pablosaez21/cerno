@@ -90,7 +90,7 @@ export function classifyGame(a: AnalyzedGame): GameAnalysis {
   const { game, parsed } = a;
   const me = game.playerColor;
   const opening = openingOf(parsed.plies);
-  const phases = phasesOf(parsed.startFen, parsed.plies, opening.bookPlies);
+  const phases = phasesOf(parsed.startFen, parsed.plies);
   const firstNonOpening = phases.findIndex((p) => p !== "opening");
   const openingEnd = firstNonOpening < 0 ? parsed.plies.length : firstNonOpening;
 
