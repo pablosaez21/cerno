@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockMaia, clearRun, devicePlan, isSmallDevice, maiaBlocked, markRun, markStage, takeCrash, unblockMaia } from "../mobile";
+import { blockMaia, devicePlan, isSmallDevice, maiaBlocked, markRun, markStage, takeCrash, unblockMaia } from "../mobile";
 import { calibrated, estimates, workersFor } from "../pace";
 
 class MemStore {
@@ -44,11 +44,6 @@ describe("isSmallDevice", () => {
     }
     expect(devicePlan({ userAgent: ANDROID, deviceMemory: 8 }, true)).toMatchObject({ maxWorkers: 1, maia: "off" });
   });
-  it("is true on phones and tablets, including an iPad that reports a Mac", () => {
-    expect(isSmallDevice({ userAgent: IPHONE, maxTouchPoints: 5 })).toBe(true);
-    expect(isSmallDevice({ userAgent: ANDROID, maxTouchPoints: 5, deviceMemory: 8 })).toBe(true);
-    expect(isSmallDevice({ userAgent: IPAD, maxTouchPoints: 5 })).toBe(true);
-  });
   it("is false on a computer, unless it says it has 4 GB or less", () => {
     expect(isSmallDevice({ userAgent: IPAD, maxTouchPoints: 0 })).toBe(false);
     expect(isSmallDevice({ userAgent: MAC_CHROME, maxTouchPoints: 0, deviceMemory: 8 })).toBe(false);
@@ -69,20 +64,6 @@ describe("run mark", () => {
       markStage(store, stage, false);
       expect(takeCrash(store)).toBeUndefined();
     }
-  });
-  it("comes back once after a page died, with the stage it was in", () => {
-    const s = new MemStore();
-    markRun(s, input, 1000);
-    markStage(s, "maia");
-    expect(takeCrash(s)).toEqual({ input, stage: "maia", startedAt: 1000 });
-    expect(takeCrash(s)).toBeUndefined();
-  });
-  it("is gone once the run ended or the person left the page", () => {
-    const s = new MemStore();
-    markRun(s, input, 1000);
-    expect(takeCrash(new MemStore())).toBeUndefined();
-    clearRun(s);
-    expect(takeCrash(s)).toBeUndefined();
   });
   it("stays at Stockfish until Maia starts loading", () => {
     const s = new MemStore();

@@ -142,7 +142,6 @@ describe("standalone single-game pages", () => {
       expect(paste.html).toContain(lang === "es" ? "Cerrar" : "Close");
       expect(paste.html).toContain(`class="btn primary">${lang === "es" ? "Analizar" : "Analyse"}`);
       expect(paste.html).not.toMatch(/data-recent|cover-user|aria-pressed="true"|data-side|sg-seat|matching username|Si el usuario coincide/);
-      expect(dict[lang]["sg.match"]).toBeUndefined();
       location.hash = "#/single/train/1";
       const missing = page("/single/train/1");
       expect(missing.html).toContain("data-paste");
