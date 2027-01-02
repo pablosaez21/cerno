@@ -301,7 +301,7 @@
     const main = secs.filter((f) => f.kind !== "repeated_mistake");
     const repeated = secs.filter((f) => f.kind === "repeated_mistake");
     const total = c.counts.inaccuracy + c.counts.mistake + c.counts.blunder;
-    const lede = t("ch.lede", { share: F.pct(c.winLossShare, 1), total, b: c.counts.blunder, m: c.counts.mistake, i: c.counts.inaccuracy, per100: n(c.errorsPer100, 1) }) + (c.decidedGames ? t("ch.decided", { cat: t("cat." + area + ".lc"), d: c.decidedGames }) : "");
+    const lede = t("ch.lede", { share: F.pct(c.winLossShare, 1), total, b: c.counts.blunder, m: c.counts.mistake, i: c.counts.inaccuracy, per100: n(c.errorsPer100, 1) }) + (c.decidedGames ? t("ch.decided", { d: c.decidedGames }) : "");
     const s = c.level ? M.split(c.level, total) : null;
     const first = main[0] ? M.evidence(main[0])[0] : null;
     const notes = area === "strategy" ? `<aside class="note" style="margin-top:20px">${t("ch.strategyNote")}</aside>`
