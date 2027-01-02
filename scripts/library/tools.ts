@@ -4,13 +4,15 @@
 // search; verify.ts re-checks every final answer with the repo's own WASM engine.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
-import path from "node:path";
 import * as ort from "onnxruntime-web";
 import { MaiaRunner } from "../../src/core/maia-ort";
 import { positionFromFen } from "../../src/core/chess";
 import type { MaiaPrediction } from "../../src/core/maia";
 import { winPercentFor } from "../../src/core/winprob";
 import type { Score } from "../../src/core/types";
+import { engineCache, maiaCache, tablebaseCache } from "./cache-files";
+import { JsonlCache } from "./jsonl-cache";
+import { nativeStockfish } from "./native-stockfish";
 
 export interface Line {
   /** First move, standard UCI. */
@@ -21,34 +23,6 @@ export interface Line {
   win: number;
   pv: string[];
   depth: number;
-}
-
-/** Append-only JSON-lines cache: survives crashes, loads fast. */
-export class JsonlCache<T> {
-  private map = new Map<string, T>();
-  private fd: number;
-  /** `also`: other cache files to read from (never written). */
-  constructor(file: string, also: string[] = []) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    for (const f of [...also, file])
-      if (fs.existsSync(f)) for (const line of fs.readFileSync(f, "utf8").split("\n")) {
-        if (!line) continue;
-        try {
-          const [k, v] = JSON.parse(line);
-          this.map.set(k, v);
-        } catch {
-          /* torn last line */
-        }
-      }
-    this.fd = fs.openSync(file, "a");
-  }
-  get(k: string) {
-    return this.map.get(k);
-  }
-  set(k: string, v: T) {
-    this.map.set(k, v);
-    fs.writeSync(this.fd, JSON.stringify([k, v]) + "\n");
-  }
 }
 
 class Native {
@@ -110,9 +84,10 @@ export class EnginePoolNative {
   private idle: Native[] = [];
   private queue: ((e: Native) => void)[] = [];
   private cache: JsonlCache<Line[]>;
-  constructor(cacheFile: string, size = Number(process.env.WORKERS ?? 9), bin = process.env.STOCKFISH ?? "stockfish") {
+  /** `workCache`: the cache of a work folder from before the shared one; read, never written. */
+  constructor(workCache: string, size = Number(process.env.WORKERS ?? 9), bin = nativeStockfish()) {
     // ENGINE_CACHE_ALSO: caches of the other bands (a puzzle may have been searched for a neighbour)
-    this.cache = new JsonlCache(cacheFile, (process.env.ENGINE_CACHE_ALSO ?? "").split(",").filter(Boolean));
+    this.cache = new JsonlCache(engineCache(bin), [workCache, ...(process.env.ENGINE_CACHE_ALSO ?? "").split(",").filter(Boolean)]);
     for (let i = 0; i < size; i++) this.idle.push(new Native(bin, 64));
   }
   private take(): Promise<Native> {
@@ -185,8 +160,8 @@ export class Tablebase {
   private cache: JsonlCache<TbResult>;
   private last = 0;
   private gate: Promise<void> = Promise.resolve();
-  constructor(cacheFile: string, private readonly minGapMs = 700) {
-    this.cache = new JsonlCache(cacheFile);
+  constructor(workCache: string, private readonly minGapMs = 700) {
+    this.cache = new JsonlCache(tablebaseCache(), [workCache]);
   }
   async probe(fen: string): Promise<TbResult> {
     const hit = this.cache.get(fen);
@@ -240,9 +215,9 @@ export function flip(v: "win" | "draw" | "loss" | "unknown") {
 /* ---------- Maia-3 in Node ---------- */
 export class Maia {
   private constructor(private readonly runner: MaiaRunner, private cache: JsonlCache<Record<string, number>>) {}
-  static async create(model: string, cacheFile: string) {
+  static async create(model: string, workCache: string) {
     const runner = await MaiaRunner.create(ort, fs.readFileSync(model));
-    return new Maia(runner, new JsonlCache(cacheFile));
+    return new Maia(runner, new JsonlCache(maiaCache(model), [workCache]));
   }
   /** Policy (top moves to 99.5% mass) for Lichess blitz players at `elo` (both sides). */
   async policy(history: string[], elo: number): Promise<Record<string, number>> {

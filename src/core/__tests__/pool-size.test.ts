@@ -51,9 +51,14 @@ async function run(workers: number, opts: { flip?: boolean; recycleAfter?: numbe
   }
 }
 
+// The reference every case is compared with: one worker, no swaps, no brake. It is the slowest run
+// and always the same search (fixed nodes), so the three cases share it.
+let reference: ReturnType<typeof run> | undefined;
+const oneWorker = () => (reference ??= run(1));
+
 describe("worker count", () => {
   it("gives the same analysis, peer decisions and report with 1 worker and with 3", async () => {
-    const one = await run(1);
+    const one = await oneWorker();
     const three = await run(3);
     // The test is only meaningful if every stage had engine work.
     expect(Object.keys(one.analyzed[0].deep).length).toBeGreaterThan(0);
@@ -64,7 +69,7 @@ describe("worker count", () => {
   }, 180_000);
 
   it("gives the same when engines are replaced by fresh ones between games (RECYCLE_AFTER)", async () => {
-    const one = await run(1);
+    const one = await oneWorker();
     const swapped = await run(2, { recycleAfter: 5 });
     expect(swapped.started).toBeGreaterThan(4);
     expect(swapped.analyzed).toEqual(one.analyzed);
@@ -73,7 +78,7 @@ describe("worker count", () => {
   }, 180_000);
 
   it("gives the same with 3 workers whose limit changes mid-run", async () => {
-    const one = await run(1);
+    const one = await oneWorker();
     const braked = await run(3, { flip: true });
     expect(braked.flips).toBeGreaterThan(20);
     expect(braked.analyzed).toEqual(one.analyzed);

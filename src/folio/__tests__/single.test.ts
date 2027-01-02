@@ -2,6 +2,7 @@
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { nodeTransport } from "../../../scripts/node-engine";
+import { replayTransport, type Recording } from "@/core/__tests__/fixtures/replay-engine";
 import { IdbCache } from "@/core/browser";
 import { SCORESHEET } from "@/core/__tests__/fixtures/single";
 import { maiaLegalMoves } from "@/core/maia";
@@ -11,10 +12,12 @@ import { FOLIO_KEY } from "../host";
 import { readSingle, recentGames, reviewSingle, SINGLE_KEY } from "../single";
 
 const lifecycle: string[] = [];
+/** The tests review the same game: each position is searched once and then replayed. */
+const recording: Recording = new Map();
 vi.mock("@/core/browser", async (original) => ({
   ...await original<typeof import("@/core/browser")>(),
   workerTransport() {
-    const worker = nodeTransport();
+    const worker = replayTransport(nodeTransport(), "default", recording);
     lifecycle.push("engine");
     return { ...worker, terminate() {
       lifecycle.push("stop");

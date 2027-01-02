@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import readline from "node:readline";
+import "../background";
 import { fenOf, playLine, positionFromFen, toStdUci } from "../../src/core/chess";
 import {
   ACCEPT_TOLERANCE, attackingMove, bandById, bandForGame, bandForPuzzle, categoriesFor, defaultOrder, DIFFICULTY, DIFFICULTY_TARGET, endgameAcceptCap, fenKey, FINE_SHARE_MAX, FINE_THRESHOLD, hitsWeakF, HOLD_WINDOW, STRATEGY_MAX_GAP, LOW_ENDGAME_BELOW, LOW_QUEEN_MAX, MATE_SLACK, mateAcceptCap, takesFreePiece, worstPieceGain, isMateAfter, lichessWindow, LOSS_THRESHOLD, maiaEloFor, puzzleWindow, SERIES_SIZE, TARGET_SIZE,

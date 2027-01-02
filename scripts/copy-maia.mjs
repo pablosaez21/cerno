@@ -8,10 +8,6 @@ import { build } from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
 
-const ort = path.resolve("node_modules/onnxruntime-web/dist");
-fs.mkdirSync("public/ort", { recursive: true });
-for (const f of fs.readdirSync(ort)) if (/^ort-wasm-simd-threaded(\.[a-z]+)?\.(mjs|wasm)$/.test(f)) fs.copyFileSync(path.join(ort, f), path.join("public/ort", f));
-
 // The workers are bundled here, not by Next: Turbopack emits `new URL("x.ts")` as a raw asset.
 await build({
   entryPoints: [
@@ -27,6 +23,14 @@ await build({
   logLevel: "warning",
   minify: true,
 });
+// Only the runtime the worker asks for: the package has four, and the other three are 62 MB that
+// no page loads. Files of earlier builds go too.
+const ort = path.resolve("node_modules/onnxruntime-web/dist");
+const used = new Set(fs.readFileSync("public/maia-worker.js", "utf8").match(/ort-wasm-simd-threaded[\w.]*\.(?:mjs|wasm)/g));
+for (const ext of [".mjs", ".wasm"]) if (![...used].some((f) => f.endsWith(ext))) throw new Error(`maia: the worker names no ${ext} runtime`);
+fs.rmSync("public/ort", { recursive: true, force: true });
+fs.mkdirSync("public/ort", { recursive: true });
+for (const f of used) fs.copyFileSync(path.join(ort, f), path.join("public/ort", f));
 
 const MODELS = {
   "maia3-5m.onnx": "26c8e5ac570b008abe91fa5744de533a45658baa2e8ad1cf57f1ed2543b887b6",
