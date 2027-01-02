@@ -2,12 +2,12 @@
 // Lichess blitz players of the same Elo (Maia-3) in the same positions, with the
 // opponents of the same games as control. Needs Maia only (no Stockfish).
 import type { Chess } from "chessops/chess";
-import { attacks } from "chessops/attacks";
 import type { NormalMove } from "chessops/types";
 import { parseStdUci, PIECE_VALUE, positionFromFen } from "./chess";
 import type { MaiaPrediction } from "./maia";
 import type { Decision } from "./peers";
 import { bootstrapIndices } from "./peer-stats";
+import { attackersOf } from "./tactics";
 
 export const STYLE_ATTRIBUTES = [
   "capture",
@@ -32,14 +32,6 @@ export type StyleAttribute = (typeof STYLE_ATTRIBUTES)[number];
 export const STYLE_LEVELS = [0, 2, 4] as const;
 /** |z| for a trait; with 15 attributes keeps the chance of any false trait under 5%. */
 export const STYLE_TRAIT_Z = 3;
-
-function squareAttackedBy(pos: Chess, sq: number, color: "white" | "black", occupied = pos.board.occupied): boolean {
-  for (const s of pos.board[color]) {
-    const piece = pos.board.get(s)!;
-    if (attacks(piece, s, occupied).has(sq)) return true;
-  }
-  return false;
-}
 
 /** The 15 attributes of one move, as 0/1. */
 export function moveAttributes(pos: Chess, uci: string, moveNumber: number): number[] {
@@ -74,7 +66,7 @@ export function moveAttributes(pos: Chess, uci: string, moveNumber: number): num
     queen_move: piece.role === "queen",
     retreat: minorOrMajor && forward < 0,
     advance: minorOrMajor && forward > 0,
-    to_attacked_square: landing !== undefined && squareAttackedBy(after, landing, opp),
+    to_attacked_square: landing !== undefined && attackersOf(after, landing, opp).length > 0,
     king_side_pawn_move: piece.role === "pawn" && moveNumber > 8 && king !== undefined && Math.abs((mv.from % 8) - (king % 8)) <= 1,
   };
   return STYLE_ATTRIBUTES.map((k) => (a[k] ? 1 : 0));

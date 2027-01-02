@@ -3,7 +3,7 @@ import { Chess, normalizeMove } from "chessops/chess";
 import { makeFen, parseFen } from "chessops/fen";
 import { makeSan } from "chessops/san";
 import type { Move, NormalMove, Role } from "chessops/types";
-import { makeSquare, parseUci, squareFile } from "chessops/util";
+import { makeSquare, parseUci, roleToChar, squareFile } from "chessops/util";
 import type { Color } from "./types";
 
 export function positionFromFen(fen: string): Chess {
@@ -29,11 +29,7 @@ export function toStdUci(pos: Chess, move: Move): string {
     const rank = Math.floor(m.from / 8);
     return makeSquare(m.from) + makeSquare(rank * 8 + toFile);
   }
-  return makeSquare(m.from) + makeSquare(m.to) + (m.promotion ? roleChar(m.promotion) : "");
-}
-
-function roleChar(role: Role): string {
-  return { pawn: "p", knight: "n", bishop: "b", rook: "r", queen: "q", king: "k" }[role];
+  return makeSquare(m.from) + makeSquare(m.to) + (m.promotion ? roleToChar(m.promotion) : "");
 }
 
 /** Parse a standard UCI move in `pos`; returns undefined when illegal. */
@@ -84,6 +80,4 @@ export function materialBalance(pos: Chess, color: Color): number {
   return total;
 }
 
-export function opposite(color: Color): Color {
-  return color === "white" ? "black" : "white";
-}
+export { opposite } from "chessops/util";
