@@ -11,15 +11,11 @@
 
   Object.assign(I.en, {
     "xp.open": "Export", "xp.title": "Export the study",
-    "xp.pdf": "PDF",
-    "xp.md": "Markdown",
     "xp.busy": (p) => `Typesetting… ${p.n} pages`, "xp.mdDone": "Markdown copied and downloaded",
     "xp.close": "Close", "xp.page": (p) => `${p.n} / ${p.of}`,
   });
   Object.assign(I.es, {
     "xp.open": "Exportar", "xp.title": "Exportar el estudio",
-    "xp.pdf": "PDF",
-    "xp.md": "Markdown",
     "xp.busy": (p) => `Maquetando… ${p.n} páginas`, "xp.mdDone": "Markdown copiado y descargado",
     "xp.close": "Cerrar", "xp.page": (p) => `${p.n} / ${p.of}`,
   });
@@ -396,7 +392,6 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     try { await navigator.clipboard.writeText(md); } catch (e) {}
-    return md;
   }
 
   /* =============== The export sheet =============== */
@@ -411,8 +406,8 @@
     dlg.innerHTML = `<form method="dialog" class="xp-in">
       <div class="xp-top"><h2 class="h3" id="xp-t">${t("xp.title")}</h2><button class="xp-x" value="close" aria-label="${t("xp.close")}">×</button></div>
       <div class="xp-opts">
-        <button type="button" class="xp-o" data-x="pdf">${t("xp.pdf")}</button>
-        <button type="button" class="xp-o" data-x="md">${t("xp.md")}</button>
+        <button type="button" class="xp-o" data-x="pdf">PDF</button>
+        <button type="button" class="xp-o" data-x="md">Markdown</button>
       </div>
       <p class="xp-st small muted" aria-live="polite"></p></form>`;
     document.body.appendChild(dlg);
@@ -439,7 +434,4 @@
   document.addEventListener("click", (e) => { if (e.target.closest("[data-export]")) { e.preventDefault(); openSheet(); } });
 
   F.exportPdf = exportPdf;
-  F.buildPdf = buildPdf;
-  F.buildMarkdown = buildMarkdown;
-  F.exportMarkdown = exportMarkdown;
 })();

@@ -1,4 +1,4 @@
-/* Cerno D — the last thing on every page: "cerno" lettered with Pablo's own moves (from Criba), and his 100 games
+/* Cerno D — the last thing on every page: "cerno" lettered with the player's own moves (from Criba), and their games
  * as . = #. It dissolves towards the bottom edge. Tap (or hover) sifts it: every move falls through except the
  * characters that belong to mistakes, which stay in the mesh, in red pencil. All generated from the real data. */
 (function () {

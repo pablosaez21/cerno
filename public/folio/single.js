@@ -130,7 +130,6 @@
       if (ctl.signal.aborted) return;
       form.error = ["chesscom_url", "invalid_pgn", "invalid_url", "not_found", "rate_limited"].includes(e.code) ? e.code : "failed";
     }
-    if (busy?.ctl !== ctl) return;
     busy = null;
     render();
   }

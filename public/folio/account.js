@@ -129,7 +129,6 @@
     <circle cx="12" cy="7.5" r="4"/><path d="M4 20c0-4 3.6-6.3 8-6.3s8 2.3 8 6.3"/></svg>`;
   const monogram = () => esc(Array.from(st.user.email || "")[0]?.toUpperCase()) || person;
   F.accountBtn = () => {
-    if (!st.enabled) return "";
     if (!st.user) return `<button type="button" class="acct-btn acct-join" data-acct-link aria-haspopup="dialog"
       aria-label="${copy("title")}" title="${copy("title")}">${person}<span>${copy("join")}</span></button>`;
     const detail = [t("acct.openProfile"), st.user.email, statusLabel()].filter(Boolean).join(" · ");
@@ -416,15 +415,13 @@
 
     box.addEventListener("submit", (e) => {
       e.preventDefault();
-      const form = e.target, fd = new FormData(form);
-      if (form.matches("[data-acct-handles]")) {
-        run(async () => {
-          await cloud.saveHandles({ chesscom: fd.get("chesscom"), lichess: fd.get("lichess") });
-          // The cover can predate sign-in. Pick up the new defaults on its next visit.
-          if (F.coverState) F.coverState.useSavedHandles = true;
-          F.toast(t("set.saved"));
-        });
-      }
+      const fd = new FormData(e.target);
+      run(async () => {
+        await cloud.saveHandles({ chesscom: fd.get("chesscom"), lichess: fd.get("lichess") });
+        // The cover can predate sign-in. Pick up the new defaults on its next visit.
+        if (F.coverState) F.coverState.useSavedHandles = true;
+        F.toast(t("set.saved"));
+      });
     });
 
     box.addEventListener("click", async (e) => {
@@ -432,12 +429,7 @@
       if (!btn || busy) return;
       const data = btn.dataset;
       if ("acctGoogle" in data) return run(() => cloud.signInWithGoogle());
-      if (data.acctConflict) return run(async () => {
-        await cloud.resolveConflict(data.acctConflict);
-        // Some controllers clear the conflict but still gate sync on needs_choice.
-        // Re-open this route with the saved owner so the first sync can run.
-        if (st.status === "needs_choice" && !st.conflict) location.reload();
-      });
+      if (data.acctConflict) return run(() => cloud.resolveConflict(data.acctConflict));
       if ("acctSync" in data) return run(() => cloud.syncNow());
       if ("acctOpenStudy" in data) return window.CernoApp.openStudy("#/contents");
       if ("acctSignout" in data) return run(() => cloud.signOut(false));
