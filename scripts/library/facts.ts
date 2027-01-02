@@ -119,11 +119,9 @@ async function sheet(it: LibraryItem, category: string) {
   if (!start.isCheck() && !endgame) {
     const f = it.fen.split(" ");
     f[1] = f[1] === "w" ? "b" : "w"; f[3] = "-";
-    try {
-      const [l] = await pool.analyse(f.join(" "), { multipv: 1, nodes: NODES });
-      if (l) known.pass = { fen: f.join(" "), line: l.pv.slice(0, 5) };
-      if (l) threat = `${short(f.join(" "), l.pv, me, 5)}  (el rival quedaría con ${pct(l)})`;
-    } catch { /* the pass leaves an illegal position */ }
+    const [l] = await pool.analyse(f.join(" "), { multipv: 1, nodes: NODES });
+    if (l) known.pass = { fen: f.join(" "), line: l.pv.slice(0, 5) };
+    if (l) threat = `${short(f.join(" "), l.pv, me, 5)}  (el rival quedaría con ${pct(l)})`;
   }
   // tempting wrong moves; a mate that is not the solution's (promoting to a rook) is not wrong
   const wrong: Record<string, string> = {};

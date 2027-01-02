@@ -39,7 +39,7 @@
     const list = M.exSets[area] || [];
     return trainer({
       list, i: Math.max(0, +k - 1), base: `#/exercises/${area}/`,
-      setTitle: t("ex.title", { a: c.no + ".1", b: c.no + "." + list.length }), area,
+      setTitle: t("toc.exercises", { a: c.no + ".1", b: c.no + "." + list.length }), area,
       next: M.chapters[M.chapters.indexOf(c) + 1],
       where: `${t("chapter")} ${c.no} · ${t("exercises")}`,
     });
@@ -64,7 +64,6 @@
     if (!list.length) return { html: `<div class="page"><p class="kicker">${o.setTitle}</p><h1 class="title">${t("er.noEx")}</h1><p class="lede">${t("er.noExBody")}</p><a class="more" href="#/exercises">${t("ex.index")}</a></div>`, nav: "exercises", ribbon: "exercises", where: o.where, title: t("er.noEx") };
     if (o.i >= list.length) return doneCard(o);
     const p = list[o.i];
-    const g = p.game;
     const st = status(p);
     const solPly = p.ply;
     const playedLab = F.mvn(p.ply, p.played.san, { cls: "bad", glyph: M.glyph(p.judgement) || "?" });
@@ -117,19 +116,13 @@
           b.input(null);
           b.setBaseHighlight({ [uci.slice(0, 2)]: "last", [uci.slice(2, 4)]: "last" });
           const cont = best ? p.solution.uci.slice(1, 5) : [];
-          if (best) {
-            setStatus(p, "solved");
-            msg.className = "ex-msg ok";
-            msg.innerHTML = `<span class="mk">✓</span>${t("ex.right", { move: F.mvn(p.ply, p.solution.san[0], { glyph: "!" }) })} ${cont.length ? `<span class="faint">${t("ex.line")}: </span>${F.line(p.ply + 1, p.solution.san.slice(1, 5), 4)}` : ""}${maiaLine()}`;
-            F.swapIn(msg);
-          } else {
-            setStatus(p, "solved");
-            msg.className = "ex-msg ok";
-            const san = F.uciSan(p.fen, uci);
-            msg.innerHTML = `<span class="mk">✓</span>${t("ex.alsoGood", { move: F.mvn(p.ply, san), best: F.mvn(p.ply, p.solution.san[0], { glyph: "!" }) })}${maiaLine()}`;
-            F.swapIn(msg);
-            b.pencil({ seed: p.key, ink: [{ from: p.solution.uci[0].slice(0, 2), to: p.solution.uci[0].slice(2, 4) }] }, { draw: !F.reduced() });
-          }
+          setStatus(p, "solved");
+          msg.className = "ex-msg ok";
+          msg.innerHTML = `<span class="mk">✓</span>${best
+            ? `${t("ex.right", { move: F.mvn(p.ply, p.solution.san[0], { glyph: "!" }) })} ${cont.length ? `<span class="faint">${t("ex.line")}: </span>${F.line(p.ply + 1, p.solution.san.slice(1, 5), 4)}` : ""}`
+            : t("ex.alsoGood", { move: F.mvn(p.ply, F.uciSan(p.fen, uci)), best: F.mvn(p.ply, p.solution.san[0], { glyph: "!" }) })}${maiaLine()}`;
+          F.swapIn(msg);
+          if (!best) b.pencil({ seed: p.key, ink: [{ from: p.solution.uci[0].slice(0, 2), to: p.solution.uci[0].slice(2, 4) }] }, { draw: !F.reduced() });
           root.querySelector("[data-next]").classList.replace("ghost", "primary");
           setTimeout(showSol, 500);
           showFig();
@@ -164,9 +157,7 @@
             },
           });
         } else if (done) {
-          b.setFen(CernoBoard.applyUci(p.fen, p.solution.uci[0]), {});
           b.pencil({ seed: p.key, ink: [{ from: p.solution.uci[0].slice(0, 2), to: p.solution.uci[0].slice(2, 4) }], pencil: [{ from: p.played.uci.slice(0, 2), to: p.played.uci.slice(2, 4) }] }, { draw: false });
-          b.setFen(p.fen);
         }
         // hold to see the solution
         const rv = root.querySelector("[data-reveal]");

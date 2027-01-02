@@ -1,5 +1,5 @@
 // Reads and writes Cerno's localStorage (`cernod.*`) and cloud sync metadata (`cerno.cloud.*`).
-// Reads raw localStorage for `cernod.wb.rev.*` so `"null"` (completed review) stays distinct from absent.
+// In `cernod.wb.rev.*` a stored `null` is a completed review, distinct from an absent key.
 import {
   hashExerciseKey,
   isWorkbookBand,
@@ -7,7 +7,6 @@ import {
   sanitizeStudyExDoc,
   sanitizeWorkbookBandDoc,
   SYNC_SCHEMA_VERSION,
-  WORKBOOK_BANDS,
   type ExStateCode,
   type PrefsDoc,
   type StudyExDoc,
@@ -25,10 +24,7 @@ export interface CloudLocalMeta {
   ownerUid: string | null;
   exEpoch: number;
   basePrefs?: PrefsDoc;
-  revs: Partial<Record<SyncScope, number>>;
   lastStudyBuiltAt?: number;
-  lastStudySha256?: string;
-  lastSyncedAt?: number;
 }
 
 export interface SavedHandles {
@@ -60,10 +56,7 @@ export function readCloudMeta(storage: Storage): CloudLocalMeta {
     ownerUid: typeof raw?.ownerUid === "string" ? raw.ownerUid : null,
     exEpoch: typeof raw?.exEpoch === "number" && Number.isInteger(raw.exEpoch) && raw.exEpoch >= 0 ? raw.exEpoch : 0,
     basePrefs: raw?.basePrefs ? sanitizePrefs(raw.basePrefs) : undefined,
-    revs: raw?.revs && typeof raw.revs === "object" ? { ...raw.revs } : {},
     lastStudyBuiltAt: typeof raw?.lastStudyBuiltAt === "number" ? raw.lastStudyBuiltAt : undefined,
-    lastStudySha256: typeof raw?.lastStudySha256 === "string" ? raw.lastStudySha256 : undefined,
-    lastSyncedAt: typeof raw?.lastSyncedAt === "number" ? raw.lastSyncedAt : undefined,
   };
 }
 
@@ -206,17 +199,8 @@ export function writeLocalStudyEx(
 }
 
 export function bumpLocalExEpoch(storage: Storage): StudyExDoc {
-  const meta = readCloudMeta(storage);
-  meta.exEpoch += 1;
-  writeCloudMeta(storage, meta);
-  const next: StudyExDoc = { v: SYNC_SCHEMA_VERSION, epoch: meta.exEpoch, items: {} };
-  setJson(storage, EX_CACHE_KEY, next);
-  const toRemove: string[] = [];
-  for (let i = 0; i < storage.length; i++) {
-    const k = storage.key(i);
-    if (k && k.startsWith("cernod.ex.")) toRemove.push(k);
-  }
-  for (const k of toRemove) storage.removeItem(k);
+  const next: StudyExDoc = { v: SYNC_SCHEMA_VERSION, epoch: readCloudMeta(storage).exEpoch + 1, items: {} };
+  writeLocalStudyEx(storage, next, []);
   return next;
 }
 
@@ -243,21 +227,10 @@ export function readLocalWorkbookBand(storage: Storage, band: WorkbookBand): Wor
       if (typeof san === "string" && san) moves.set(id, san);
     } else if (key.startsWith(revPrefix)) {
       const id = key.slice(revPrefix.length);
-      // Read RAW string so `"null"` (completed review from WBData.reviewResult) is preserved as "done"!
-      const raw = storage.getItem(key);
-      if (raw === "null") {
-        review[id] = "done";
-      } else if (raw) {
-        try {
-          const parsed = JSON.parse(raw) as { due?: number; ok?: number } | null;
-          if (parsed === null) review[id] = "done";
-          else if (typeof parsed.due === "number" && typeof parsed.ok === "number") {
-            review[id] = { due: parsed.due, ok: parsed.ok };
-          }
-        } catch {
-          // Ignore corrupted entry
-        }
-      }
+      // `null` is a completed review (WBData.reviewResult); undefined is absent or corrupted.
+      const r = getJson<{ due?: number; ok?: number } | null>(storage, key);
+      if (r === null) review[id] = "done";
+      else if (typeof r?.due === "number" && typeof r.ok === "number") review[id] = { due: r.due, ok: r.ok };
     } else if (key.startsWith(mastPrefix)) {
       const rest = key.slice(mastPrefix.length); // "<cat>.<series>"
       if (getJson<boolean>(storage, key) === true) {
@@ -311,36 +284,17 @@ export function localWorkbookBandsWithData(storage: Storage): WorkbookBand[] {
   const found = new Set<WorkbookBand>();
   for (let i = 0; i < storage.length; i++) {
     const k = storage.key(i);
-    if (!k || !k.startsWith("cernod.wb.")) continue;
-    for (const band of WORKBOOK_BANDS) {
-      if (
-        k.startsWith(`cernod.wb.${band}.`) ||
-        k.startsWith(`cernod.wb.rev.${band}.`) ||
-        k.startsWith(`cernod.wb.mastered.${band}.`)
-      ) {
-        found.add(band);
-      }
-    }
+    const scope = k?.startsWith("cernod.") ? scopeForLocalKey(k.slice("cernod.".length)) : null;
+    if (scope?.startsWith("wb:")) found.add(scope.slice(3) as WorkbookBand);
   }
   return [...found];
 }
 
+const PREF_STORE_KEYS = new Set(["lang", "theme", "pieces", "board", "notation", "motion", "speed", "wb.band", "wb.scale", "lastInput"]);
+
 export function scopeForLocalKey(keyWithoutPrefix: string): SyncScope | null {
   if (keyWithoutPrefix.startsWith("ex.")) return "ex";
-  if (
-    keyWithoutPrefix === "lang" ||
-    keyWithoutPrefix === "theme" ||
-    keyWithoutPrefix === "pieces" ||
-    keyWithoutPrefix === "board" ||
-    keyWithoutPrefix === "notation" ||
-    keyWithoutPrefix === "motion" ||
-    keyWithoutPrefix === "speed" ||
-    keyWithoutPrefix === "wb.band" ||
-    keyWithoutPrefix === "wb.scale" ||
-    keyWithoutPrefix === "lastInput"
-  ) {
-    return "prefs";
-  }
+  if (PREF_STORE_KEYS.has(keyWithoutPrefix)) return "prefs";
   if (keyWithoutPrefix.startsWith("wb.")) {
     // Ephemeral active pass / review snapshots stay local only.
     if (keyWithoutPrefix.startsWith("wb.pass.") || keyWithoutPrefix.startsWith("wb.revSnap.")) return null;
@@ -364,8 +318,8 @@ export function hasLocalProgress(storage: Storage): boolean {
   return false;
 }
 
-/** Clears synced user progress/metadata from localStorage (leaves UI theme/lang intact unless requested). */
-export function clearLocalCloudAndProgress(storage: Storage, clearPrefs = false): void {
+/** Clears synced user progress/metadata from localStorage (leaves UI theme/lang intact). */
+export function clearLocalCloudAndProgress(storage: Storage): void {
   const toRemove: string[] = [];
   for (let i = 0; i < storage.length; i++) {
     const k = storage.key(i);
@@ -376,8 +330,6 @@ export function clearLocalCloudAndProgress(storage: Storage, clearPrefs = false)
       k === "cernod.lastInput" ||
       k.startsWith("cerno.cloud.")
     ) {
-      toRemove.push(k);
-    } else if (clearPrefs && k.startsWith("cernod.")) {
       toRemove.push(k);
     }
   }

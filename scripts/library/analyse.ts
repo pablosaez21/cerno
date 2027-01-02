@@ -13,7 +13,7 @@ import { fenOf, materialBalance, playLine, positionFromFen, sanOf } from "../../
 import { bandById, bandForPuzzle, DIFFICULTY, DIFFICULTY_TARGET, maiaEloFor, isMateAfter, strategyTags, isFreeQuietMove, hitsWeakF, endgameAcceptCap, ACCEPT_TOLERANCE, STRATEGY_MAX_GAP, type LibraryTag } from "../../src/core/library";
 import { findFork, isBackRankMate, isDefended, settledBalance } from "../../src/core/tactics";
 import type { Color } from "../../src/core/types";
-import { EnginePoolNative, fitsRegime, flip, hash, Maia, practical, Tablebase, type Line } from "./tools";
+import { EnginePoolNative, fitsRegime, flip, hash, legalCount, Maia, practical, Tablebase, type Line } from "./tools";
 import { makeSquare, parseSquare } from "chessops/util";
 
 const [bandId, work, ...only] = process.argv.slice(2);
@@ -56,12 +56,6 @@ async function pmap<T>(xs: T[], conc: number, f: (x: T, i: number) => Promise<un
 }
 const turnOf = (fen: string): Color => (fen.split(" ")[1] === "w" ? "white" : "black");
 const pieces = (fen: string) => fen.split(" ")[0].replace(/[^a-zA-Z]/g, "").length;
-const legalCount = (fen: string) => {
-  const pos = positionFromFen(fen);
-  let n = 0;
-  for (const [, dests] of pos.allDests()) n += dests.size();
-  return n;
-};
 
 /** Material won by the side to move along a line, in pawns, once it settles. */
 function gainAlong(fen: string, pv: string[], color: Color): number {
@@ -174,9 +168,8 @@ if (want("attack")) {
   await pmap(cands, 18, async (p) => {
     const fen = p.fen as string, line = p.line as string[];
     const side = turnOf(fen);
-    const steps: { fen: string; history: string[]; move: string; gap: number; mate?: number }[] = [];
+    const steps: number[] = [];
     let cur = fen;
-    const hist = [p.preFen as string, fen];
     for (let k = 0; k < line.length; k += 2) {
       const lines = await engine.analyse(cur, { multipv: 2, nodes: Math.round(QUICK * 1.5) });
       const [a, b] = lines;
@@ -188,10 +181,8 @@ if (want("attack")) {
       // Unique: the second move is 20+ points worse, unless the step is a final mate (any mate is accepted).
       if (!mateNow && b && b.win > a.win - 20) return count("attack", "not_unique");
       if (mateNow && b && "mate" in b.score && b.score.mate === 1 && !isMateAfter(cur, b.uci)) return count("attack", "odd");
-      steps.push({ fen: cur, history: hist.slice(-8), move: lineMove, gap: b ? Math.round((a.win - b.win) * 10) / 10 : 100 });
+      steps.push(b ? Math.round((a.win - b.win) * 10) / 10 : 100);
       const next = playLine(cur, line.slice(k, k + 2)).positions;
-      hist.push(fenOf(next[1]));
-      if (next[2]) hist.push(fenOf(next[2]));
       cur = fenOf(next[next.length - 1]);
     }
     // the end must be decisive: mate, or 2+ pawns won once the line settles
@@ -200,19 +191,10 @@ if (want("attack")) {
     const solverWin = endTurn === side ? endWin?.win ?? 0 : 100 - (endWin?.win ?? 100);
     const mateEnd = playLine(fen, line).positions.at(-1)!.isCheckmate();
     if (!mateEnd && solverWin < 80) return count("attack", "end_not_decisive");
-    // Maia: probability of the right move at each step, product over the line
-    let prod = 1;
-    const per: number[] = [];
-    for (const s of steps) {
-      const pol = await maia.policy(s.history, MAIA_ELO);
-      let pr = pol[s.move] ?? 0;
-      if (s === steps[steps.length - 1]) for (const [u, q] of Object.entries(pol)) if (u !== s.move && isMateAfter(s.fen, u)) pr += q;
-      per.push(Math.round(pr * 1000) / 1000);
-      prod *= pr;
-    }
+    const prod = await lineMass(p);
     const tags = attackTags(fen, line);
     count("attack", "qualified");
-    emit("attack", { id: `p:${p.id}`, fen, line, history: [p.preFen, fen], tags, rating: p.rating, steps: steps.map((s) => s.gap), maiaSteps: per, maiaLine: Math.round(prod * 1000) / 1000, maiaFirst: per[0], pieces: pieces(fen) });
+    emit("attack", { id: `p:${p.id}`, fen, line, history: [p.preFen, fen], tags, rating: p.rating, steps, maiaLine: Math.round(prod * 1000) / 1000, pieces: pieces(fen) });
   });
 }
 
@@ -238,7 +220,6 @@ async function qualifyHold(c: Record<string, unknown>, cat: "defense" | "nothing
   const hist = (c.history as string[]).concat(fen);
   const pol = await maia.policy(hist, MAIA_ELO);
   const pRight = accept.reduce((s, l) => s + (pol[l.uci] ?? 0), 0);
-  const maiaTop = Object.entries(pol).sort((a, b) => b[1] - a[1])[0]?.[0];
   if (cat === "defense" || cat === "opening") {
     if (playedLoss < 15) return count(cat, "played_not_blunder");
     if (best.win < 30 || best.win > 90) return count(cat, "decided_or_lost");
@@ -256,7 +237,7 @@ async function qualifyHold(c: Record<string, unknown>, cat: "defense" | "nothing
       id: `g:${c.gameId}:${c.ply}`, fen, history: c.history, played, playedWin: pl.win, best: best.uci, bestWin: best.win,
       accept: accept.map((l) => ({ uci: l.uci, win: l.win })), legal, tags: [th.threat ? "threat" : "trap", ...(hitsF7 ? ["weak_f7"] : [])], threatLine: th.line,
       refutation: refut?.pv.slice(0, 8), refutationTags: refTags, show: best.pv.slice(0, 8),
-      maiaRight: Math.round(pRight * 1000) / 1000, maiaTop, maiaPlayed: pol[played] ?? 0,
+      maiaRight: Math.round(pRight * 1000) / 1000, maiaPlayed: pol[played] ?? 0,
       source: { kind: "game", id: c.gameId, ply: c.ply, elo: c.elo, eloOppo: c.eloOppo }, clock: c.clock, pieces: pieces(fen), side,
     });
   } else {
@@ -270,7 +251,7 @@ async function qualifyHold(c: Record<string, unknown>, cat: "defense" | "nothing
     emit(cat, {
       id: `g:${c.gameId}:${c.ply}`, fen, history: c.history, played, playedWin: pl.win, playedLoss: Math.round(playedLoss * 10) / 10, best: best.uci, bestWin: best.win,
       accept: accept.map((l) => ({ uci: l.uci, win: l.win })), legal, tags: ["nothing"], show: best.pv.slice(0, 6),
-      maiaRight: Math.round(pRight * 1000) / 1000, maiaTop, kind: c.kind, lines: lines.map((l) => ({ uci: l.uci, win: l.win, pv: l.pv.slice(0, 8) })),
+      maiaRight: Math.round(pRight * 1000) / 1000, kind: c.kind, lines: lines.map((l) => ({ uci: l.uci, win: l.win, pv: l.pv.slice(0, 8) })),
       source: { kind: "game", id: c.gameId, ply: c.ply, elo: c.elo, eloOppo: c.eloOppo }, pieces: pieces(fen), side,
     });
   }
@@ -318,8 +299,7 @@ if (want("strategy")) {
     const { lines } = await topLines(fen);
     const best = lines[0];
     if (!best || best.win < 25 || best.win > 75) return count("strategy", "not_level");
-    const bp = positionFromFen(fen);
-    const capt = bp.board.get(parseSquare(best.uci.slice(2, 4))!);
+    const capt = pos0.board.get(parseSquare(best.uci.slice(2, 4))!);
     if (capt || (sanOf(fen, best.uci) ?? "").includes("+")) return count("strategy", "best_forcing");
     if (Math.abs(gainAlong(fen, best.pv, side)) >= 1) return count("strategy", "material_in_line");
     const tags = strategyTags(fen, best.uci);

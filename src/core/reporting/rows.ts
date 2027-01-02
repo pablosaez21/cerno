@@ -95,7 +95,7 @@ export function gameRows({ games }: ReportContext, decisiveCategory: Map<string,
       sourceAccuracy: g.game.sourceAccuracy?.player,
       patterns: g.patterns,
       decisive: g.decisivePly === undefined ? undefined : { ply: g.decisivePly, category: decisiveCategory.get(g.game.id) },
-      playerMoves: g.playerMoves,
+      playerMoves: g.moves.length,
       errors: errs,
     };
   });

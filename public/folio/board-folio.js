@@ -1,4 +1,4 @@
-/* Cerno-Folio board. Fork of shared/board.js (same API) plus:
+/* Cerno-Folio board. Fork of shared/board.js plus:
  *   - pencil(spec, {draw})  : red-pencil marginalia (hand-drawn ring, wobbly arrow) and ink arrows, drawn in with stroke-dashoffset
  *   - input({ turn, dests(sq)->[sq], onMove(from,to) })  : drag-to-move and tap-tap with legal dots
  *   - coordinates are drawn OUTSIDE the board by the diagram frame (see app), so opts.coords defaults to false
@@ -12,7 +12,6 @@
 .cb-sq.l{background:var(--cb-light,#eee)}.cb-sq.d{background:var(--cb-dark,#999)}
 .cb-hl{position:absolute;width:12.5%;height:12.5%;pointer-events:none}
 .cb-hl-last{background:var(--cb-hl-last,rgba(0,0,0,.08))}
-.cb-hl-bad{background:var(--cb-hl-bad,rgba(200,40,30,.16))}
 .cb-hl-tone{background:color-mix(in srgb,var(--pen-red) 26%,transparent)}
 .cb-hl-trail{background:color-mix(in srgb,var(--pen-red) 13%,transparent)}
 .cb-hl-sel{background:var(--cb-hl-sel,rgba(0,0,0,.14))}
@@ -22,7 +21,7 @@
   transition:transform var(--cb-anim,220ms) cubic-bezier(.77,0,.175,1),opacity 160ms ease}
 .cb-pc.cb-fade{opacity:0}
 .cb-pc.cb-drag{transition:none;z-index:5;filter:drop-shadow(0 6px 6px rgba(0,0,0,.18))}
-.cb-svg,.cb-pencil{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.cb-pencil{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .cb-pencil path,.cb-pencil line{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .cb-pencil .pd{stroke-dasharray:1;stroke-dashoffset:0}
 .cb-pencil.draw .pd{stroke-dashoffset:1;animation:cbDraw var(--d,420ms) cubic-bezier(.45,.05,.3,1) forwards;animation-delay:var(--dl,0ms)}
@@ -114,6 +113,16 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
   const disc = (grade, edge = "") => `<circle r="23" style="fill:var(--g-${grade})${edge}"/>${DRAWN[grade]
     || `<text y="8.5" text-anchor="middle" style="fill:var(--paper);font:700 25px var(--serif);letter-spacing:-1px">${SIGNS[grade]}</text>`}`;
 
+  // One path of the marks. Only the strokes ("pd") are drawn in, so the filled arrow head has no pathLength.
+  const mark = (g, d, cls, css) => {
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", d);
+    if (cls !== "pf") p.setAttribute("pathLength", "1");
+    p.setAttribute("class", cls);
+    p.style.cssText = css;
+    g.appendChild(p);
+  };
+
   class CernoBoard {
     constructor(el, opts = {}) {
       this.el = el;
@@ -125,18 +134,11 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       this.sqLayer = document.createElement("div");
       this.hlLayer = document.createElement("div");
       this.pcLayer = document.createElement("div");
-      this.svg = document.createElementNS(NS, "svg");
-      this.svg.setAttribute("viewBox", "0 0 800 800");
-      this.svg.setAttribute("class", "cb-svg");
       this.pen = document.createElementNS(NS, "svg");
       this.pen.setAttribute("viewBox", "0 0 800 800");
       this.pen.setAttribute("class", "cb-pencil");
       this.pen.setAttribute("aria-hidden", "true");
-      el.append(this.sqLayer, this.hlLayer, this.pcLayer, this.svg, this.pen);
-      el.addEventListener("click", (e) => {
-        if (!this.onSquareClick || this._input) return;
-        this.onSquareClick(this.squareFromPoint(e.clientX, e.clientY));
-      });
+      el.append(this.sqLayer, this.hlLayer, this.pcLayer, this.pen);
       this._drawSquares();
     }
     squareFromPoint(cx, cy) {
@@ -166,10 +168,6 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       el.dataset.code = code;
       this._place(el, sq);
       return el;
-    }
-    setPieces(path) {
-      this.opts.pieces = path;
-      for (const el of Object.values(this.pieceEls)) el.style.backgroundImage = `url(${path}/${el.dataset.code}.svg)`;
     }
     setFen(fen, { uci, animate = !!uci } = {}) {
       const { map } = parseFen(fen);
@@ -207,7 +205,6 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       this.pieceEls = next; this.map = map; this.fen = fen;
       return this;
     }
-    move(uci) { const fen = applyUci(this.fen, uci); this.setFen(fen, { uci }); return fen; }
     async playLine(fen, ucis, { stepMs = 650, startDelay = 250, onStep, fens } = {}) {
       this.setFen(fen);
       const tok = (this._lineToken = Symbol());
@@ -237,11 +234,6 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
         }
       }
       this._hl = obj;
-      return this;
-    }
-    arrows(list = []) { // kept for API compatibility: plain arrows
-      this.svg.innerHTML = "";
-      list.forEach((a) => this._inkArrow(this.svg, a.from, a.to, a.color || "var(--ink)", false, 0));
       return this;
     }
     _c(sq) { const [x, y] = this.xy(sq); return [x * 100 + 50, y * 100 + 50]; }
@@ -276,12 +268,7 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
         const x = Math.cos(a) * rx * wob, y = Math.sin(a) * ry * wob;
         pts.push([cx + x * Math.cos(tilt) - y * Math.sin(tilt), cy + x * Math.sin(tilt) + y * Math.cos(tilt)]);
       }
-      const p = document.createElementNS(NS, "path");
-      p.setAttribute("d", catmull(pts));
-      p.setAttribute("pathLength", "1");
-      p.setAttribute("class", "pd");
-      p.style.cssText = `stroke:var(--pen-red);stroke-width:6.5;opacity:.92;--dl:${delay}ms;--d:520ms`;
-      g.appendChild(p);
+      mark(g, catmull(pts), "pd", `stroke:var(--pen-red);stroke-width:6.5;opacity:.92;--dl:${delay}ms;--d:520ms`);
     }
     _pencilArrow(g, from, to, R, delay) {
       const [x1, y1] = this._c(from), [x2, y2] = this._c(to);
@@ -290,24 +277,14 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       const bend = (R() - 0.5) * 0.16 * len + 6;
       const k0 = len < 150 ? 0.45 : 1, sx = x1 + ux * 22 * k0, sy = y1 + uy * 22 * k0, ex = x2 - ux * 30 * k0, ey = y2 - uy * 30 * k0;
       const mx = (sx + ex) / 2 + nx * bend, my = (sy + ey) / 2 + ny * bend;
-      const p = document.createElementNS(NS, "path");
-      p.setAttribute("d", `M${sx.toFixed(1)},${sy.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`);
-      p.setAttribute("pathLength", "1");
-      p.setAttribute("class", "pd");
-      p.style.cssText = `stroke:var(--pen-red);stroke-width:7;opacity:.92;--dl:${delay}ms;--d:380ms`;
-      g.appendChild(p);
+      mark(g, `M${sx.toFixed(1)},${sy.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`, "pd", `stroke:var(--pen-red);stroke-width:7;opacity:.92;--dl:${delay}ms;--d:380ms`);
       // arrow head: tangent at end of quadratic = end - control
       const tx = ex - mx, ty = ey - my, tl = Math.hypot(tx, ty), hx = tx / tl, hy = ty / tl;
       const head = (len < 150 ? 22 : 30) + R() * 6;
       for (const s of [-1, 1]) {
         const ang = (0.5 + R() * 0.12) * s;
         const bx = -(hx * Math.cos(ang) - hy * Math.sin(ang)) * head, by = -(hx * Math.sin(ang) + hy * Math.cos(ang)) * head;
-        const h = document.createElementNS(NS, "path");
-        h.setAttribute("d", `M${(ex + bx).toFixed(1)},${(ey + by).toFixed(1)} L${ex.toFixed(1)},${ey.toFixed(1)}`);
-        h.setAttribute("pathLength", "1");
-        h.setAttribute("class", "pd");
-        h.style.cssText = `stroke:var(--pen-red);stroke-width:7;opacity:.92;--dl:${delay + 360 + (s > 0 ? 90 : 0)}ms;--d:140ms`;
-        g.appendChild(h);
+        mark(g, `M${(ex + bx).toFixed(1)},${(ey + by).toFixed(1)} L${ex.toFixed(1)},${ey.toFixed(1)}`, "pd", `stroke:var(--pen-red);stroke-width:7;opacity:.92;--dl:${delay + 360 + (s > 0 ? 90 : 0)}ms;--d:140ms`);
       }
     }
     maia(list = []) { // Maia's likeliest moves: ink arrows weighted by share of players
@@ -319,40 +296,23 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       const [x1, y1] = this._c(from), [x2, y2] = this._c(to);
       const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
       const ex = x2 - ux * 36, ey = y2 - uy * 36;
-      const l = document.createElementNS(NS, "path");
-      l.setAttribute("d", `M${(x1 + ux * 14).toFixed(1)},${(y1 + uy * 14).toFixed(1)} L${ex.toFixed(1)},${ey.toFixed(1)}`);
-      l.setAttribute("pathLength", "1");
-      l.setAttribute("class", dashed ? "" : "pd");
-      l.style.cssText = `stroke:${color};stroke-width:${wOver || (dashed ? 6 : 11)};opacity:${oOver || (dashed ? 0.55 : 0.82)};--dl:${delay}ms;--d:300ms;stroke-linecap:butt${dashed ? ";stroke-dasharray:14 12" : ""}`;
-      g.appendChild(l);
+      mark(g, `M${(x1 + ux * 14).toFixed(1)},${(y1 + uy * 14).toFixed(1)} L${ex.toFixed(1)},${ey.toFixed(1)}`, dashed ? "" : "pd", `stroke:${color};stroke-width:${wOver || (dashed ? 6 : 11)};opacity:${oOver || (dashed ? 0.55 : 0.82)};--dl:${delay}ms;--d:300ms;stroke-linecap:butt${dashed ? ";stroke-dasharray:14 12" : ""}`);
       const hx = x2 - ux * 8, hy = y2 - uy * 8, w = wOver ? 10 + wOver : 22, back = wOver ? 20 + wOver : 34;
-      const poly = document.createElementNS(NS, "path");
       const bx = hx - ux * back, by = hy - uy * back;
-      poly.setAttribute("d", `M${hx.toFixed(1)},${hy.toFixed(1)} L${(bx - uy * w).toFixed(1)},${(by + ux * w).toFixed(1)} L${(bx + uy * w).toFixed(1)},${(by - ux * w).toFixed(1)} Z`);
-      poly.setAttribute("class", "pf");
-      poly.style.cssText = `fill:${color};stroke:none;opacity:${oOver || (dashed ? 0.55 : 0.82)};--dl:${delay + 260}ms`;
-      g.appendChild(poly);
+      mark(g, `M${hx.toFixed(1)},${hy.toFixed(1)} L${(bx - uy * w).toFixed(1)},${(by + ux * w).toFixed(1)} L${(bx + uy * w).toFixed(1)},${(by - ux * w).toFixed(1)} Z`, "pf", `fill:${color};stroke:none;opacity:${oOver || (dashed ? 0.55 : 0.82)};--dl:${delay + 260}ms`);
     }
     _glyph(g, sq, text, delay, ink, grade) {
       const [x, y] = this.xy(sq);
-      const cx = x * 100 + 86, cy = y * 100 + 14;
+      const cx = Math.min(x * 100 + 86, 776), cy = Math.max(y * 100 + 14, 24);
       const gg = document.createElementNS(NS, "g");
       gg.setAttribute("class", "pf");
       gg.style.cssText = `--dl:${delay}ms`;
       if (grade) {
-        gg.setAttribute("transform", `translate(${Math.min(cx, 776)} ${Math.max(cy, 24)})`);
+        gg.setAttribute("transform", `translate(${cx} ${cy})`);
         gg.innerHTML = disc(grade, ";stroke:var(--paper);stroke-width:4");
-        return g.appendChild(gg);
+      } else {
+        gg.innerHTML = `<circle cx="${cx}" cy="${cy}" r="23" style="fill:${ink ? "var(--ink)" : "var(--pen-red)"};stroke:var(--paper);stroke-width:4"/><text x="${cx}" y="${cy + 8.5}" text-anchor="middle" style="fill:var(--paper);font:700 25px var(--serif);letter-spacing:-1px">${text}</text>`;
       }
-      const c = document.createElementNS(NS, "circle");
-      c.setAttribute("cx", Math.min(cx, 776)); c.setAttribute("cy", Math.max(cy, 24)); c.setAttribute("r", 23);
-      c.style.cssText = `fill:${ink ? "var(--ink)" : "var(--pen-red)"};stroke:var(--paper);stroke-width:4`;
-      const tx = document.createElementNS(NS, "text");
-      tx.setAttribute("x", Math.min(cx, 776)); tx.setAttribute("y", Math.max(cy, 24) + 8.5);
-      tx.setAttribute("text-anchor", "middle");
-      tx.style.cssText = "fill:var(--paper);font:700 25px var(--serif);letter-spacing:-1px";
-      tx.textContent = text;
-      gg.append(c, tx);
       g.appendChild(gg);
     }
 
@@ -425,12 +385,10 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       this._drawSquares();
       for (const [sq, el] of Object.entries(this.pieceEls)) this._place(el, sq);
       this.highlight(this._hl || {});
-      this.svg.innerHTML = "";
       this.redrawPencil(false);
       return this;
     }
     flip() { return this.setOrientation(this.orientation === "white" ? "black" : "white"); }
-    destroy() { this.stopLine(); this.el.innerHTML = ""; this.el.classList.remove("cb"); }
   }
   function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
   CernoBoard.parseFen = parseFen;

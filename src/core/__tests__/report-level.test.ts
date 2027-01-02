@@ -1,24 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AnalyzedGame } from "../analyze";
-import { parseGameMoves } from "../game";
 import { finishDecision, type Decision } from "../peers";
 import { buildReport, REPORT_VERSION } from "../report";
-import type { GameRecord, PositionEval } from "../types";
+import { blunderGame } from "./fixtures/blunder";
 
-// Synthetic games: White hangs a knight at `blunderPly`.
-function game(id: string, moves: string, blunderPly: number, best: string[], refutation: string[]): AnalyzedGame {
-  const record: GameRecord = {
-    id, source: "chesscom", pgn: `[White "alice"]\n[Black "bob"]\n[Result "0-1"]\n\n${moves} 0-1`,
-    white: { name: "alice", rating: 1450 }, black: { name: "bob", rating: 1460 }, playerColor: "white", result: "loss", termination: "resignation", timeClass: "blitz",
-  };
-  const parsed = parseGameMoves(record);
-  const ev = (cp: number, pv: string[] = []): PositionEval => ({ lines: [{ score: { cp }, pv, depth: 10 }], score: { cp }, nodes: 1 });
-  const evals = [parsed.startFen, ...parsed.plies.map((p) => p.fenAfter)].map((_, i) => (i < blunderPly ? ev(0, ["a2a3"]) : ev(-250)));
-  return {
-    game: record, parsed, evals,
-    deep: { [blunderPly]: { before: { lines: [{ score: { cp: 0 }, pv: best, depth: 18 }, { score: { cp: -20 }, pv: ["a2a3"], depth: 18 }], score: { cp: 0 }, nodes: 1 }, after: ev(-250, refutation) } },
-  };
-}
+// Synthetic games: White hangs a knight on ply 5.
+const game = (id: string, moves: string, ply: number, best: string[], refutation: string[]) => blunderGame(id, moves, { ply, best, refutation });
 const games = [
   game("C", "1. h3 d5 2. Nc3 Nf6 3. Nxd5 Qxd5 4. e4 Qd8", 5, ["d2d4"], ["d8d5", "e2e4"]),
   game("D", "1. a3 d5 2. Nc3 c6 3. Nxd5 cxd5 4. e4 dxe4", 5, ["d2d4"], ["c6d5", "e2e4"]),
@@ -33,7 +20,7 @@ function decision(g: AnalyzedGame, good: number, goodPlus: number, inScope = tru
   return finishDecision({
     gameId: g.game.id, ply: 5, mover: "player", color: "white", moveNumber: 3, phase: "opening", inScope, elo: 1810, eloOpp: 1820,
     fen: ply.fenBefore, played: ply.uci, engineBest: "d2d4", moves: ["d2d4", ply.uci], inSet: [true, true],
-    p: [row(good), row(good), row(good), row(goodPlus), row(goodPlus)], mass: Array(5).fill(0.95), win: [50, 28], winPosition: 50,
+    p: [row(good), row(good), row(good), row(goodPlus), row(goodPlus)], mass: Array(5).fill(0.95), win: [50, 28],
   });
 }
 const decisions = [decision(games[0], 0.8, 0.9), decision(games[1], 0.9, 0.95), decision(games[2], 0.2, 0.45), decision(games[3], 0.5, 0.5, false)];

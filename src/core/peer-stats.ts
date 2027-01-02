@@ -2,7 +2,7 @@
 // same games, game bootstrap, Benjamini-Hochberg and evidence grades.
 // Port of the planner's reference implementation (ref_profile.py); the numbers
 // must match it within tolerance on the reference data.
-import { DELTA_ZERO, PEER_ELO_DELTAS, type Decision } from "./peers";
+import { PEER_ELO_DELTAS, type Decision } from "./peers";
 import { rng } from "./review";
 import { THRESHOLDS } from "./winprob";
 
@@ -325,15 +325,10 @@ function classStatBoot(def: ClassDef, decisions: Decision[], gameIds: string[], 
 
 /** Grades: A confirmed (BH q <= 0.10, or p <= 0.05 for the single overall test), B suggestive (80% CI excludes 0), C within noise. */
 export function gradeClasses(overall: ClassStat, primary: ClassStat[]): void {
-  const tested = primary.filter((c) => !c.insufficient);
-  const qs = benjaminiHochberg(tested.map((c) => c.p!));
-  tested.forEach((c, i) => (c.q = Math.round(qs[i] * 10000) / 10000));
-  for (const c of [overall, ...tested]) {
-    if (c.insufficient) continue;
-    const confirmed = c === overall ? c.p! <= 0.05 : c.q! <= BH_Q;
-    const [lo, hi] = c.ci80!;
-    c.grade = confirmed && !c.atEdge ? "A" : lo > 0 || hi < 0 ? "B" : "C";
-  }
+  gradeFamily(primary);
+  if (overall.insufficient) return;
+  const [lo, hi] = overall.ci80!;
+  overall.grade = overall.p! <= 0.05 && !overall.atEdge ? "A" : lo > 0 || hi < 0 ? "B" : "C";
 }
 
 /** Grades for combined classes: each one's q comes from BH over the tested primary p-values plus its own. */
@@ -348,8 +343,8 @@ export function gradeCombined(primary: ClassStat[], combined: ClassStat[]): void
   }
 }
 
-/** Grades for a separate family (BH within it), same rules as the primary family. */
-export function gradeFamily(stats: ClassStat[]): void {
+/** Grades for a family (BH over its tested classes): A at q <= 0.10 (not at the grid's edge), B when the 80% interval excludes 0, else C. */
+export function gradeFamily(stats: (ClassStat | ShapeStat)[]): void {
   const tested = stats.filter((c) => !c.insufficient);
   const qs = benjaminiHochberg(tested.map((c) => c.p!));
   tested.forEach((c, i) => {
@@ -406,17 +401,6 @@ function shapeStat(id: string, area: ClassBoot | undefined, all: ClassBoot): Sha
     atEdge: !!(area.stat.atEdge || all.stat.atEdge),
     detectableShape: Math.round(POWER_FACTOR * sd),
   };
-}
-
-/** Grades for the shape family: BH over the tested areas; A at q <= 0.10 (not at the grid's edge), B when the 80% interval excludes 0, else C. */
-export function gradeShapes(shapes: ShapeStat[]): void {
-  const tested = shapes.filter((c) => !c.insufficient);
-  const qs = benjaminiHochberg(tested.map((c) => c.p!));
-  tested.forEach((c, i) => {
-    c.q = Math.round(qs[i] * 10000) / 10000;
-    const [lo, hi] = c.ci80!;
-    c.grade = c.q <= BH_Q && !c.atEdge ? "A" : lo > 0 || hi < 0 ? "B" : "C";
-  });
 }
 
 /** Observed error rates have their own sampling distribution, unrelated to
@@ -511,8 +495,6 @@ export function profileStats(decisions: Decision[], opts: { resamples?: number; 
   gradeFamily(clock);
   const byId = new Map([...primary, ...combinedBoot].map((b) => [b.stat.id, b]));
   const shape = SHAPE_CLASSES.map((id) => shapeStat(id, byId.get(id), all));
-  gradeShapes(shape);
+  gradeFamily(shape);
   return { games: gameIds.length, overall, classes, combined, secondary, clock, shape };
 }
-
-export { DELTA_ZERO };

@@ -7,9 +7,10 @@ import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { Chess } from "chessops/chess";
 import { parseSan } from "chessops/san";
-import { fenOf, playLine, positionFromFen, toStdUci } from "../chess";
-import { fenKey, isMateAfter, judgeMove, MASTERY, replyTo, type LibraryBandFile, type LibraryItem } from "../library";
+import { fenOf, playLine, toStdUci } from "../chess";
+import { fenKey, isMateAfter, judgeMove, replyTo, type LibraryBandFile, type LibraryItem } from "../library";
 import { judge } from "../winprob";
+import { legalMoves } from "./legal-moves";
 
 const ROOT = path.join(__dirname, "../../..");
 function load<T>(file: string, name: string): T {
@@ -20,20 +21,11 @@ function load<T>(file: string, name: string): T {
 type Judge = { judge: (it: LibraryItem, uci: string, step: number, fen: string, isMate: (f: string, u: string) => boolean) => string; reply: (it: LibraryItem, uci: string, step: number, fen: string) => string | undefined };
 const UI = load<Judge>("wb-judge.js", "WBJudge");
 
-function legal(fen: string): string[] {
-  const pos = positionFromFen(fen);
-  const out: string[] = [];
-  for (const [from, ds] of pos.allDests()) for (const to of ds) {
-    const promo = pos.board.get(from)?.role === "pawn" && (to >> 3 === 7 || to >> 3 === 0);
-    for (const p of promo ? (["queen", "knight"] as const) : [undefined]) out.push(toStdUci(pos, { from, to, promotion: p }));
-  }
-  return out;
-}
 /** Every legal move at every decision of an item, judged by both. */
 function compare(it: LibraryItem): number {
   let n = 0;
   const at = (fen: string, step: number) => {
-    for (const u of legal(fen)) {
+    for (const u of legalMoves(fen)) {
       const core = judgeMove(it, u, step, fen);
       expect(UI.judge(it, u, step, fen, isMateAfter), `${it.id} ${u} step ${step}`).toBe(core);
       if (core === "continue") expect(UI.reply(it, u, step, fen)).toBe(replyTo(it, u, step, fen));
@@ -67,7 +59,7 @@ describe("wb-judge.js mirrors judgeMove()", () => {
     const seen = new Set<string>();
     for (const it of items) {
       compare(it);
-      for (const u of legal(it.format === "accept" && it.tree ? it.fen : it.fen)) seen.add(judgeMove(it, u, 0, it.fen));
+      for (const u of legalMoves(it.fen)) seen.add(judgeMove(it, u, 0, it.fen));
     }
     for (const v of ["right", "fine", "continue", "near", "loses", "wrong", "off"]) expect(seen, v).toContain(v);
   });
@@ -99,6 +91,7 @@ type Data = {
   mixedKinds: (items: LibraryItem[]) => string[];
 };
 type Store = { get: (k: string, d: unknown) => unknown; set: (k: string, v: unknown) => void };
+const mem = (): Store => { const m = new Map<string, unknown>(); return { get: (k, d) => (m.has(k) ? m.get(k) : d), set: (k, v) => void m.set(k, v) }; };
 const D = load<Data>("wb-data.js", "WBData");
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -163,7 +156,6 @@ describe("wb-data.js loading", () => {
 });
 
 describe("wb-data.js review", () => {
-  const mem = (): Store => { const m = new Map<string, unknown>(); return { get: (k, d) => (m.has(k) ? m.get(k) : d), set: (k, v) => void m.set(k, v) }; };
   const file = { band: "b", categories: { attack: [{ id: "p1" }, { id: "p2" }], endgame: [{ id: "e1" }] } };
   it("a miss comes back after the interval, and leaves after two right answers in a row", () => {
     const s = mem(), t0 = 1_000_000, DAY = D.DAY;
@@ -188,10 +180,9 @@ describe("wb-data.js review", () => {
 });
 
 describe("wb-data.js mastery (bands below 1200)", () => {
-  const mem = (): Store => { const m = new Map<string, unknown>(); return { get: (k, d) => (m.has(k) ? m.get(k) : d), set: (k, v) => void m.set(k, v) }; };
   const ids = Array.from({ length: 10 }, (_, i) => "x" + i);
-  it("uses the rule declared in the core", () => {
-    expect({ ...D.MASTERY }).toEqual(MASTERY);
+  it("asks for 85% right within 15 s (REPORT.md)", () => {
+    expect({ ...D.MASTERY }).toEqual({ share: 0.85, seconds: 15 });
   });
   it("a series is mastered with 9 of 10 right within 15 s in one pass, and stays marked", () => {
     const s = mem();
@@ -391,7 +382,7 @@ describe("column.js, the cover's game", () => {
   const pos = Chess.default(), startFen = fenOf(pos), plies: { san: string; uci: string; fen: string }[] = [], moves: string[][] = [];
   for (const { san } of read) {
     const m = parseSan(pos, san)!;
-    moves.push(legal(fenOf(pos)));
+    moves.push(legalMoves(fenOf(pos)));
     const uci = toStdUci(pos, m);
     pos.play(m);
     plies.push({ san, uci, fen: fenOf(pos) });

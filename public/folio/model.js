@@ -14,7 +14,6 @@
 
   M.N = D.sample.games;
   M.user = D.player.name;
-  M.games = D.games; // newest first
   M.gameById = {};
   D.games.forEach((g, i) => { g.no = D.games.length - i; M.gameById[g.id] = g; }); // numbered in the order played
   M.err = {};
@@ -49,7 +48,6 @@
   M.moveNo = (ply) => Math.ceil(ply / 2);
   M.moveLabel = (ply) => (ply % 2 ? M.moveNo(ply) + "." : M.moveNo(ply) + "…");
   M.glyph = (j) => ({ blunder: "??", mistake: "?", inaccuracy: "?!", b: "??", m: "?", i: "?!" }[j] || "");
-  M.fenBefore = (g, ply) => (ply <= 1 ? g.startFen : g.plies[ply - 2].fen);
 
   /* A "position" is what a diagram or exercise shows: always the position BEFORE the player's move. */
   M.posFromError = (e, game, ladder) => {
@@ -123,18 +121,13 @@
     return whiteWon ? "1–0" : "0–1";
   };
   M.opponent = (g) => (g.color === "white" ? g.black : g.white);
-  M.me = (g) => (g.color === "white" ? g.white : g.black);
 
   // Best game: highest accuracy win (used by the ASCII ex libris)
   const withMoves = D.games.filter((g) => g.plies && g.plies.length);
   M.bestGame = withMoves.filter((g) => g.result === "win" && g.termination === "checkmate").sort((a, b) => (b.accuracy || 0) - (a.accuracy || 0))[0]
     || withMoves.filter((g) => g.result === "win").sort((a, b) => (b.accuracy || 0) - (a.accuracy || 0))[0] || withMoves[0];
 
-  // Order evidence: positions with a Maia curve first (keeps the report order otherwise)
-  M.evidence = (f) => {
-    const list = f.evidence.map((ev) => M.pos(ev.gameId, ev.ply)).filter(Boolean);
-    return list;
-  };
+  M.evidence = (f) => f.evidence.map((ev) => M.pos(ev.gameId, ev.ply)).filter(Boolean);
   M.split = (lv, occ) => {
     if (!lv) return { occ: occ || 0, below: 0, hard: 0, mid: 0, out: occ || 0, inScope: 0 };
     const mid = Math.max(0, lv.inScope - lv.belowLevel - lv.hard);

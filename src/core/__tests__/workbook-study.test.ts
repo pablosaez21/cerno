@@ -70,8 +70,6 @@ describe("the workbook is a page of its own", () => {
     expect(els.deskhead.style.display).toBe("none");
     expect(page.nav ?? page.ribbon).toBeUndefined();
     // unified branded running head: the cover link, one way back to the study, and the three doors on the front page
-    expect(page.html).not.toContain("wb-top");
-    expect(page.html).not.toContain("wb-mobile-doors");
     expect(els.runhead.classes.has("branded-head")).toBe(true);
     expect(els.runhead.innerHTML).toContain('<a class="wm" href="#/">');
     expect(els.runhead.innerHTML).toContain(F.t("wb.toStudy"));
@@ -99,15 +97,13 @@ describe("the workbook is a page of its own", () => {
 
   it("the cover stays focused on the study with the three doors in the running head", async () => {
     const { open, body, els } = app(null, "es");
-    const page = await open("/");
+    await open("/");
     expect([...body.classes].sort()).toEqual(["has-doors", "no-dock", "no-ribbon"]);
     expect(els.runhead.classes.has("branded-head")).toBe(false);
     expect(els.runhead.innerHTML).not.toContain('class="wm"');
     expect(els.runhead.innerHTML).toContain('data-door="top" aria-current="true"');
     expect(els.runhead.innerHTML).toContain('data-door="single"');
     expect(els.runhead.innerHTML).toContain('data-door="wb"');
-    expect(page.html).not.toContain("wb-door");
-    expect(page.html).not.toContain("cover-also");
   });
 
   for (const p of ["/account", "/profile"]) it(`${p} stays standalone without the study ribbon even when a study exists`, async () => {
@@ -173,7 +169,6 @@ describe("the study recommends workbook exercises beside the player's own", () =
       const page = await open(p);
       expect(page).toMatchObject({ nav: "exercises", ribbon: "exercises" });
       expect([...body.classes]).toEqual([]);
-      expect(page.html).not.toContain("wb-top");
       expect(hrefs(page.html)).toEqual(expect.arrayContaining(["#/exercises", "#/preface#rec1"]));
       expect(hrefs(page.html)).not.toContain("#/workbook");
       expect(els.colophon.innerHTML).toContain("alice");

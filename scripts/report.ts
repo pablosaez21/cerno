@@ -11,14 +11,11 @@ import { MaiaRunner } from "../src/core/maia-ort";
 import { evaluatePeers, predictPeers } from "../src/core/peer-analysis";
 import type { Decision } from "../src/core/peers";
 import { buildReport, type PeerInput } from "../src/core/report";
-import { normalizeChesscomGame } from "../src/core/sources";
-import type { GameRecord } from "../src/core/types";
 import { FileCache, nodeTransport } from "./node-engine";
+import { loadGames } from "./peers/build";
 
 const [file, user, cacheDir, out, maiaModel] = process.argv.slice(2);
-const games = (JSON.parse(fs.readFileSync(file, "utf8")) as unknown[])
-  .map((g) => normalizeChesscomGame(g as never, user))
-  .filter((g): g is GameRecord => !!g);
+const games = loadGames("chesscom", file, user);
 const cache = new FileCache(cacheDir);
 const pool = new EnginePool(() => nodeTransport(), 9);
 await pool.start();

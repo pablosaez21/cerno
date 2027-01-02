@@ -18,7 +18,7 @@
     [".toc .tl", "u", 40], [".toc .mag", "x", 40], [".pref > li", "u", 40], [".sv-rows > li", "u", 40],
     [".figs > div", "u", 50], [".strip > a", "u", 50], [".split", "u", 50],
     [".fig > .ft", "b", 50], [".fig > figcaption", "u", 50], [".dia", "u", 60],
-    ["hr.rule, hr.rule2, .hatchrule", "x", 50], [".set-group, .state, .ed-sheet", "u", 50],
+    ["hr.rule, hr.rule2, .hatchrule", "x", 50], [".set-group, .state", "u", 50],
     ["table.bk, .glist, .colhead", "u", 50], [".grid10", "g", 60],
   ];
   const FINE_SEL = FINE.map((f) => f[0]).join(", ");
@@ -26,11 +26,10 @@
   const EXCL = ".sift, .gv, .ex-board, .ex-msg, .ex-btns, .back-sol, .done-card, .wb-res, .mfig, .fig.maia .readout, .ts-ctrl, script, style, br";
   const BLUR = ".kicker, .title, .chno, .verdict, .wm-big, .h2, .ex-no, .defn, .ft";
   const COUNT = ".figs b, .sv-rows .v, .title.num";
-  const SKIP_TAGS = /^(BR|SCRIPT|STYLE|TEMPLATE)$/;
 
   const fineOf = (el) => { for (const [s, k, st] of FINE) if (el.matches(s)) return { kind: k, step: st }; return null; };
   function refine(el, out) {
-    if (SKIP_TAGS.test(el.tagName) || el.matches(EXCL)) return;
+    if (el.matches(EXCL)) return;
     const f = fineOf(el);
     if (f) { out.push({ el, kind: f.kind === "u" && el.matches(BLUR) ? "b" : f.kind, step: f.step }); return; }
     if (el.querySelector(FINE_SEL + ", " + EXCL)) { for (const c of el.children) refine(c, out); return; }
@@ -86,8 +85,7 @@
   const pendingUnits = new Set();
   function finish(u) {
     const el = u.el;
-    el.classList.add("rv-done");
-    el.removeAttribute("data-rv"); el.classList.remove("rv-in", "rv-done");
+    el.removeAttribute("data-rv"); el.classList.remove("rv-in");
     el.style.removeProperty("--rv-d");
     if (!el.getAttribute("style")) el.removeAttribute("style");
     if (!el.getAttribute("class")) el.removeAttribute("class");

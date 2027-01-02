@@ -113,20 +113,20 @@ export function profileTargets(classes: { id: string; family: string; insufficie
  * 3. Suggestive (grade B) profile gaps vs opponents.
  * 4. Remaining level-typical findings ordered by next-level avoidable loss per game (then impact).
  */
-export function orderV3Recommendations(findings: Finding[], targetIds: string[], gamesAnalysed: number): Finding[] {
+export function orderV3Recommendations(findings: Finding[], targetIds: string[]): Finding[] {
   const targets = targetIds
     .map((id) => findings.find((x) => x.id === `profile:${id}`))
     .filter((f): f is Finding => !!f);
   const confirmed = targets.filter((f) => f.params.grade === "A");
   const suggestive = targets.filter((f) => f.params.grade !== "A");
-  const perGameNext = (f: Finding) => (f.level?.nextLevelLoss ?? 0) / Math.max(1, gamesAnalysed);
+  const nextLoss = (f: Finding) => f.level?.nextLevelLoss ?? 0;
   const heavyOneMove = findings
     .filter((f) => f.kind === "tactic_tag" && ONE_MOVE_BLUNDER_TAGS.has(f.key as TacticTag) && f.impact >= ONE_MOVE_BLUNDER_PRIORITY_IMPACT)
-    .sort((a, b) => perGameNext(b) - perGameNext(a) || b.impact - a.impact);
+    .sort((a, b) => nextLoss(b) - nextLoss(a) || b.impact - a.impact);
   const heavyIds = new Set(heavyOneMove.map((f) => f.id));
   const fill = findings
     .filter((f) => !PROFILE_KINDS.has(f.kind) && !heavyIds.has(f.id))
-    .sort((a, b) => perGameNext(b) - perGameNext(a) || b.impact - a.impact);
+    .sort((a, b) => nextLoss(b) - nextLoss(a) || b.impact - a.impact);
   return [...confirmed, ...heavyOneMove, ...suggestive, ...fill];
 }
 
@@ -176,7 +176,7 @@ export function recommendations(ctx: ReportContext, findings: Finding[], profile
   const legacy = recommend(findings.filter((f) => !PROFILE_KINDS.has(f.kind)));
   const byAvoidable = peers && [...findings].filter((f) => f.level).sort((a, b) => b.level!.avoidableLoss - a.level!.avoidableLoss);
   return {
-    chosen: profile ? recommend(orderV3Recommendations(findings, profileTargets([...profile.classes, ...profile.clock.classes]), N)) : legacy,
+    chosen: profile ? recommend(orderV3Recommendations(findings, profileTargets([...profile.classes, ...profile.clock.classes]))) : legacy,
     legacy,
     byAvoidableLoss: byAvoidable && { findings: byAvoidable, recommendations: recommend(byAvoidable) },
   };

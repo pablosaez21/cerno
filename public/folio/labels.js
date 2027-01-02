@@ -8,9 +8,6 @@
       "cat.tactics": "Tactics", "cat.openings": "Openings", "cat.endgames": "Endgames", "cat.strategy": "Middlegame", "cat.clock": "Clock",
       "judg.inaccuracy": "Inaccuracy", "judg.mistake": "Mistake", "judg.blunder": "Blunder",
       "phase.opening": "Opening", "phase.middlegame": "Middlegame", "phase.endgame": "Endgame",
-      "level.below_level": "Below your level", "level.hard": "Hard at your level",
-      "level.below_level.long": "Most Lichess blitz players at your level find a good move here.",
-      "level.hard.long": "Most Lichess blitz players at your level also go wrong here.",
       "finding.allowed_tactic.title": "You allow tactics", "finding.allowed_tactic.desc": "After your move, the opponent wins material by force.",
       "finding.missed_tactic.title": "You miss tactics", "finding.missed_tactic.desc": "You had a forcing line that won material and played something else.",
       "finding.hanging_piece.title": "You leave pieces hanging", "finding.hanging_piece.desc": "Your move leaves a piece undefended and the opponent takes it.",
@@ -37,15 +34,11 @@
       "tag.fork": "Fork", "tag.back_rank_mate": "Back-rank mate", "tag.time_trouble": "Time trouble", "tag.fast_critical": "Too fast",
       "color.white": "White", "color.black": "Black",
       "result.win": "Win", "result.loss": "Loss", "result.draw": "Draw",
-      "unit.winpct": "win %", "unit.perGame": "per game",
     },
     es: {
       "cat.tactics": "Táctica", "cat.openings": "Aperturas", "cat.endgames": "Finales", "cat.strategy": "Medio juego", "cat.clock": "Reloj",
       "judg.inaccuracy": "Imprecisión", "judg.mistake": "Error", "judg.blunder": "Error grave",
       "phase.opening": "Apertura", "phase.middlegame": "Medio juego", "phase.endgame": "Final",
-      "level.below_level": "Por debajo de tu nivel", "level.hard": "Difícil para tu nivel",
-      "level.below_level.long": "La mayoría de jugadores de blitz de Lichess de tu nivel encuentra aquí una buena jugada.",
-      "level.hard.long": "La mayoría de jugadores de blitz de Lichess de tu nivel también falla aquí.",
       "finding.allowed_tactic.title": "Permites tácticas", "finding.allowed_tactic.desc": "Tras tu jugada, el rival gana material por fuerza.",
       "finding.missed_tactic.title": "No ves tácticas", "finding.missed_tactic.desc": "Tenías una línea forzada que ganaba material y jugaste otra cosa.",
       "finding.hanging_piece.title": "Dejas piezas colgadas", "finding.hanging_piece.desc": "Tu jugada deja una pieza sin defensa y el rival se la come.",
@@ -72,7 +65,6 @@
       "tag.fork": "Doble ataque", "tag.back_rank_mate": "Mate del pasillo", "tag.time_trouble": "Apuro de tiempo", "tag.fast_critical": "Demasiado rápido",
       "color.white": "blancas", "color.black": "negras",
       "result.win": "Victoria", "result.loss": "Derrota", "result.draw": "Tablas",
-      "unit.winpct": "% de victoria", "unit.perGame": "por partida",
     },
   };
   function t(lang, key, params) {
@@ -89,8 +81,6 @@
     return t(lang, "finding." + f.key + ".title");
   }
   function findingDesc(lang, f) {
-    if (f.kind === "strategy_errors") return t(lang, "finding.middlegame_no_tactic.desc");
-    if (["opening_line", "endgame_type", "repeated_mistake"].includes(f.kind)) return t(lang, "finding." + f.kind + ".desc");
     return t(lang, "finding." + f.key + ".desc");
   }
   window.CERNO_LABELS = { L, t, findingTitle, findingDesc };

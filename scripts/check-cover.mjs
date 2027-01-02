@@ -32,14 +32,8 @@ async function checkSecondaryText(page) {
 }
 
 async function checkCoverArt(page, width) {
-  const door = page.locator(".wb-door");
   const word = page.locator("#colophon .ascii");
   const grid = page.locator("#colophon .ascii-grid");
-  const train = door.locator("[data-pick-go]");
-  await expect(train).toBeVisible();
-  await expect(door.locator("figcaption")).toHaveText(["Ataque", "Sin pista", "Defensa"]);
-  await door.locator("[data-pick-band='1600-1800']").click();
-  await expect(train).toBeEnabled();
 
   // The same mounted footer must adapt in both directions, including after rotating a phone.
   await word.focus();
@@ -52,7 +46,6 @@ async function checkCoverArt(page, width) {
     expect(await word.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     if (w < 1000) {
       await expect(grid).toBeHidden();
-      await expect(door.locator(".wb-door-v")).toBeHidden();
       continue;
     }
     await expect(grid).toBeVisible();
@@ -60,15 +53,6 @@ async function checkCoverArt(page, width) {
     const dots = await grid.boundingBox();
     expect(box.x + box.width).toBeLessThan(dots.x);
     expect(box.width).toBeGreaterThan(0.75 * (await page.locator(".tail-art").boundingBox()).width);
-    const rank = await door.locator(".wbp-rank").boundingBox();
-    const blitz = await door.locator("[data-pick-tc=blitz]").boundingBox();
-    const go = await train.boundingBox();
-    for (const image of await door.locator(".vg").all()) {
-      expect(Math.abs((await image.boundingBox()).y - rank.y)).toBeLessThan(1);
-    }
-    expect(Math.abs(go.x - blitz.x)).toBeLessThan(1);
-    expect(Math.abs(go.width - blitz.width)).toBeLessThan(1);
-    expect(go.y - rank.y - rank.height).toBeGreaterThanOrEqual(20);
   }
   await page.keyboard.press("Enter");
   await expect(word).toHaveClass(/sifting/);
@@ -144,6 +128,11 @@ for (const engine of [chromium, webkit]) {
       const game = '[White "alice"]\n1. e4 {<b>comment</b>} e5 *';
       await pgn.fill(game);
       await full.click();
+      await expect(page.locator("dialog.xp-ask .xp-q")).not.toBeEmpty();
+      await page.locator("dialog button[value=no]").click();
+      await expect(page.locator("dialog.xp-ask")).toHaveCount(0);
+      await selected(soft);
+      await full.click();
       await selected(soft);
       await page.keyboard.press("Escape");
       await expect(page.locator("dialog.xp-ask")).toHaveCount(0);
@@ -170,6 +159,12 @@ for (const engine of [chromium, webkit]) {
       await drop("game.pgn");
       await expect(pgn).toHaveValue("1. d4 d5 *");
       await expect(page.locator(".formerr")).toBeHidden();
+      // "Flat out" is never remembered: a new visit starts at the default.
+      await full.click();
+      await page.locator("dialog button[value=yes]").click();
+      await selected(full);
+      await page.reload();
+      await selected(soft);
       expect(errors).toEqual([]);
       await page.close();
       console.log(`ok  ${engine.name()} · ${width}px`);

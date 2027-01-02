@@ -1,9 +1,7 @@
-// Checks two behaviours of the Folio interface in real browser engines (Chromium and WebKit) against
-// the built app (`npm run build`, then `node scripts/serve-out.mjs`):
-//  1. Export → PDF in the dark theme: the page never changes theme (while the book is typeset, at
-//     print, after it, whether or not "afterprint" arrives) and the print book is still paper.
-//  2. «a tope» on the cover asks first: cancel keeps the default, confirm selects it, and a new visit
-//     starts at the default again.
+// Checks Export → PDF in the dark theme in real browser engines (Chromium and WebKit) against the
+// built app (`npm run build`, then `node scripts/serve-out.mjs`): the page never changes theme (while
+// the book is typeset, at print, after it, whether or not "afterprint" arrives) and the print book is
+// still paper.
 // The export needs a saved study: pass one (`STUDY=file.json node scripts/measure-stalls.mjs …` saves it).
 // Usage: node scripts/check-ui.mjs <study.json> [baseUrl]
 import { readFileSync } from "node:fs";
@@ -42,7 +40,7 @@ for (const [name, type] of [["chromium", chromium], ["webkit", webkit]]) {
   const look = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   const dark = await look();
 
-  // 1. Export, with print stubbed (the dialog cannot open headless): sample the theme throughout.
+  // Export, with print stubbed (the dialog cannot open headless): sample the theme throughout.
   await page.evaluate(() => {
     window.__seen = new Set();
     const t = setInterval(() => window.__seen.add(getComputedStyle(document.body).backgroundColor), 4);
@@ -61,35 +59,6 @@ for (const [name, type] of [["chromium", chromium], ["webkit", webkit]]) {
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   check(`${name}: book removed after "afterprint"`, !(await page.evaluate(() => !!document.getElementById("pv-book"))));
   check(`${name}: theme kept after "afterprint"`, (await look()) === dark);
-
-  // 2. «a tope» asks first.
-  const cover = async () => {
-    await page.goto(base + "/#/");
-    await page.reload();
-    await page.waitForSelector("[data-load]");
-  };
-  const pressed = () => page.evaluate(() => document.querySelector("[data-load][aria-pressed=true]")?.dataset.load);
-  await cover();
-  check(`${name}: the cover starts at the default`, (await pressed()) === "soft");
-  await page.click("[data-load=full]");
-  await page.waitForSelector("dialog.xp-ask[open]");
-  const text = await page.textContent("dialog.xp-ask .xp-q");
-  check(`${name}: «a tope» opens the warning`, !!text, text);
-  await page.click("dialog.xp-ask button[value=no]");
-  await page.waitForTimeout(100);
-  check(`${name}: cancel keeps the default`, (await pressed()) === "soft" && !(await page.$("dialog.xp-ask")));
-  await page.click("[data-load=full]");
-  await page.keyboard.press("Escape");
-  await page.waitForTimeout(100);
-  check(`${name}: Escape keeps the default`, (await pressed()) === "soft" && !(await page.$("dialog.xp-ask")));
-  await page.click("[data-load=full]");
-  await page.click("dialog.xp-ask button[value=yes]");
-  await page.waitForTimeout(100);
-  check(`${name}: confirm selects «a tope»`, (await pressed()) === "full");
-  await page.click("#cu").catch(() => {});
-  await page.evaluate(() => { const u = document.querySelector("#cu"); if (u) u.value = ""; });
-  await cover();
-  check(`${name}: a new visit starts at the default`, (await pressed()) === "soft");
   await browser.close();
 }
 console.log(failed ? `${failed} failed` : "all passed");

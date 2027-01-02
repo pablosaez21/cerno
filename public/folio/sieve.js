@@ -4,30 +4,23 @@
  * galley proof (the latest mistake on a small diagram, in red pencil) set in a corner. */
 (function () {
   const F = window.F, M = F.M, D = M.D, t = F.t, n = F.n, esc = F.esc;
-  const es = () => F.state.lang === "es";
 
   // ---------- data ----------
   const chron = [...D.games].reverse(); // game 1 (oldest) … 100
-  M.chron = chron;
   const myCurve = (g) => (g.color === "white" ? g.winCurve : g.winCurve.map((v) => 100 - v));
   const mistakes = D.errors.filter((e) => e.judgement !== "inaccuracy");
-  M.funnel = {
-    games: D.sample.games, moves: D.sample.playerMoves, judged: D.errors.length,
-    mistakes: mistakes.length, patterns: D.findings.length, train: D.recommendations.length,
-  };
 
   // ---------- one square per game ----------
   const curveCache = {};
-  function curvePath(g) {
-    if (curveCache[g.id]) return curveCache[g.id];
-    const c = myCurve(g), N = c ? c.length : 0;
-    if (N < 2) return (curveCache[g.id] = "");
-    const step = Math.max(1, Math.floor(N / 48)), W = 40, H = 40, P = 3;
+  // A win-% curve as a path of a 40×40 square.
+  F.winPath = (c) => {
+    const N = c.length, step = Math.max(1, Math.floor(N / 48)), W = 40, H = 40, P = 3;
+    if (N < 2) return "";
     let d = "";
     for (let i = 0; i < N; i += step) d += (d ? "L" : "M") + (P + (i / (N - 1)) * (W - 2 * P)).toFixed(1) + " " + (P + (1 - c[i] / 100) * (H - 2 * P)).toFixed(1);
-    d += "L" + (W - P) + " " + (P + (1 - c[N - 1] / 100) * (H - 2 * P)).toFixed(1);
-    return (curveCache[g.id] = d);
-  }
+    return d + "L" + (W - P) + " " + (P + (1 - c[N - 1] / 100) * (H - 2 * P)).toFixed(1);
+  };
+  const curvePath = (g) => (curveCache[g.id] ??= F.winPath(myCurve(g) || []));
   function pips(g) {
     return (M.errorsByGame[g.id] || [])
       .filter((e) => e.judgement !== "inaccuracy" && e.peer && (e.peer.level === "below_level" || e.peer.level === "hard"))
@@ -51,14 +44,14 @@
 
   // ---------- the sieve figure (Contents) ----------
   F.sieveFigure = (fno) => {
-    const f = M.funnel, max = Math.log10(Math.max(10, f.moves || 10));
+    const moves = D.sample.playerMoves, max = Math.log10(Math.max(10, moves || 10));
     const rows = [
-      [f.games, t("sv.l.games"), "#/appendix"],
-      [f.moves, t("sv.l.moves"), "#/appendix"],
-      [f.judged, t("sv.l.judged"), "#/method"],
-      [f.mistakes, t("sv.l.mistakes"), "#/method"],
-      [f.patterns, t("sv.l.patterns"), "#/contents#toc"],
-      [f.train, t("sv.l.train"), "#/preface"],
+      [D.sample.games, t("sv.l.games"), "#/appendix"],
+      [moves, t("sv.l.moves"), "#/appendix"],
+      [D.errors.length, t("sv.l.judged"), "#/method"],
+      [mistakes.length, t("sv.l.mistakes"), "#/method"],
+      [D.findings.length, t("sv.l.patterns"), "#/contents#toc"],
+      [D.recommendations.length, t("sv.l.train"), "#/preface"],
     ];
     const barW = (v) => (v > 0 ? Math.max(3, (Math.log10(v) / max) * 100).toFixed(1) : "0");
     return `<figure class="fig sieve"><div class="ft"><span class="fno">${t("figure")} ${fno}</span>${t("sv.fig")}</div>
@@ -68,25 +61,22 @@
 
   // ---------- the wait (accelerated, real data) ----------
   const REAL = { download: 6, stockfish: 196, maia: 38, patterns: 3, exercises: 3 }; // s of real time (≈4:06)
-  function plan(mode, failSet) {
-    const subset = mode === "new" ? chron.filter((g) => g.no > 88) : chron;
-    const totalPlies = subset.reduce((s, g) => s + g.plies.length, 0);
-    const sf = mode === "new" ? 26 : REAL.stockfish, dl = mode === "new" ? 2 : REAL.download, W = 9;
+  function plan() {
+    const totalPlies = chron.reduce((s, g) => s + g.plies.length, 0);
+    const sf = REAL.stockfish, dl = REAL.download, W = 9;
     const workers = new Array(W).fill(dl), ev = [];
-    subset.forEach((g) => {
+    chron.forEach((g) => {
       let k = 0; for (let i = 1; i < W; i++) if (workers[i] < workers[k]) k = i;
       const dur = (g.plies.length / totalPlies) * sf * W;
-      ev.push({ g, start: workers[k], end: workers[k] + dur, dur, fail: failSet.has(g.no) });
+      ev.push({ g, start: workers[k], end: workers[k] + dur, dur });
       workers[k] += dur;
     });
-    const sfEnd = Math.max(...workers), maiaEnd = sfEnd + (mode === "new" ? 5 : REAL.maia);
-    return { subset, ev, dl, sfEnd, maiaEnd, patEnd: maiaEnd + REAL.patterns, exEnd: maiaEnd + REAL.patterns + REAL.exercises };
+    const sfEnd = Math.max(...workers), maiaEnd = sfEnd + REAL.maia;
+    return { ev, dl, sfEnd, maiaEnd, patEnd: maiaEnd + REAL.patterns, exEnd: maiaEnd + REAL.patterns + REAL.exercises };
   }
-  const sift = (mode, q) => {
-    const noMaia = q.get("s") === "nomaia";
-    const failSet = new Set(q.get("s") === "fail" ? [37, 64] : []);
-    const P = plan(mode, failSet);
-    const inSub = new Set(P.subset.map((g) => g.id));
+  const sift = () => {
+    const noMaia = !D.level;
+    const P = plan();
     const nEx = Object.values(D.exercises).flat().length;
     const ctr = (k) => `<div class="ctr" data-k="${k}"><b class="num">0</b><span>${t("sv.c." + k)}</span></div>`;
     const STG = ["dl", "sf", "maia", "pat", "ex"];
@@ -101,7 +91,7 @@
         <div class="w-d"><ol class="stages">${STG.map((k) => `<li data-st="${k}"><span class="mk">○</span><span>${k === "maia" && noMaia ? t("sv.s.maiaOff") : t("sv.s." + k)}</span><span class="ct num" data-ct></span></li>`).join("")}</ol>
         <div class="small faint leave">${t("sv.leave")} ${F.why("sv.whyWait")}</div></div>
       </div><div class="col col-c">
-      <div class="w-b"><div class="grid-wrap ${noMaia ? "nomaia" : "pips-off"}">${F.gameGrid({ state: (g) => (inSub.has(g.id) ? "q" : "d") })}</div>${F.gridLegend(noMaia)}</div>
+      <div class="w-b"><div class="grid-wrap ${noMaia ? "nomaia" : "pips-off"}">${F.gameGrid({ state: () => "q" })}</div>${F.gridLegend(noMaia)}</div>
       </div><div class="col col-r">
       <figure class="w-g galley"><div class="gl-board">${F.diagram({ p: { fen: first.startFen, orientation: "white", turn: "w" }, size: "small", caption: false, number: false, mode: "fen", draw: false, animMs: 0 })}</div>
         <figcaption><span data-gcap>${t("sv.gwait")}</span></figcaption></figure>
@@ -147,7 +137,6 @@
           fst.forEach((s) => { if (s.per[g.id]) { s.occ += s.per[g.id]; s.gs++; } if (!s.crossed && s.occ >= s.need[0] && s.gs >= s.need[1]) { s.crossed = true; tot.pat++; if (!quiet) out.push(s); } });
           return out;
         };
-        chron.filter((g) => !inSub.has(g.id)).forEach((g) => { add(g); cross(g, true); });
         const render = () => Object.keys(C).forEach((k) => { C[k].textContent = n(tot[k]); C[k].parentElement.classList.toggle("live", tot[k] > 0); });
         render();
         const line = (html, cls = "", no) => {
@@ -184,17 +173,15 @@
           F.swapIn(gcap);
           return true;
         };
-        const fmt = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
         let lastTitle = "";
         const title = (k, p) => { if (lastTitle === k) return; const first = !lastTitle; lastTitle = k; lead.innerHTML = t("sv.t." + k, p); if (!first) F.swapIn(lead); };
         const stage = (k, cls, ct) => { const li = st[k]; li.className = cls || ""; li.querySelector(".mk").textContent = cls === "done" ? "✓" : cls === "run" ? "●" : "○"; if (ct != null) li.querySelector("[data-ct]").textContent = ct; };
         const ev = P.ev.slice().sort((a, c) => a.start - c.start);
-        const state = new Map(), failN = [];
-        const order = chron.filter((g) => inSub.has(g.id)).map((g) => g.id);
+        const state = new Map();
+        const order = chron.map((g) => g.id);
         let maiaShown = 0;
         const inScope = mistakes.filter((e) => e.peer).length;
-        const sub = P.subset.length;
-        const nNew = mode === "new" ? sub : M.N;
+        const sub = chron.length;
         const step = (now) => {
           const analysing = [];
           ev.forEach((e) => {
@@ -204,7 +191,6 @@
               if (T >= e.end) {
                 state.set(e.g.id, "d");
                 const c = cells[e.g.id];
-                if (e.fail) { c.className = c.className.replace(/s-\w/, "s-q") + " failed"; failN.push(e.g.no); line(t("sv.n.fail"), "", e.g.no); return; }
                 c.className = c.className.replace(/s-\w/, "s-d");
                 add(e.g);
                 const nt = note(e.g); if (nt) line(nt, "", e.g.no);
@@ -215,9 +201,9 @@
             }
           });
           const doneN = [...state.values()].filter((v) => v === "d").length;
-          if (T < P.dl) { stage("dl", "run", `${Math.floor((T / P.dl) * sub)}/${sub}`); title("dl", { n: nNew }); } else stage("dl", "done", `${sub}/${sub}`);
-          if (T >= P.dl && T < P.sfEnd) { stage("sf", "run", `${doneN}/${sub}`); title("sf", { n: nNew }); }
-          else if (T >= P.sfEnd) stage("sf", "done", `${sub - failN.length}/${sub}`); else stage("sf", "", `0/${sub}`);
+          if (T < P.dl) { stage("dl", "run", `${Math.floor((T / P.dl) * sub)}/${sub}`); title("dl", { n: M.N }); } else stage("dl", "done", `${sub}/${sub}`);
+          if (T >= P.dl && T < P.sfEnd) { stage("sf", "run", `${doneN}/${sub}`); title("sf", { n: M.N }); }
+          else if (T >= P.sfEnd) stage("sf", "done", `${sub}/${sub}`); else stage("sf", "", `0/${sub}`);
           if (T >= P.sfEnd && T < P.maiaEnd) {
             if (noMaia) stage("maia", "", "–");
             else {
@@ -230,8 +216,8 @@
           } else if (T >= P.maiaEnd) stage("maia", noMaia ? "" : "done", noMaia ? "–" : `${inScope}/${inScope}`); else stage("maia", "", noMaia ? "–" : `0/${inScope}`);
           if (T >= P.maiaEnd && T < P.patEnd) { stage("pat", "run", String(tot.pat)); title("pat"); } else if (T >= P.patEnd) stage("pat", "done", String(tot.pat)); else stage("pat", "", String(tot.pat));
           if (T >= P.patEnd && T < P.exEnd) stage("ex", "run", `${Math.floor(((T - P.patEnd) / (P.exEnd - P.patEnd)) * nEx)}/${nEx}`); else if (T >= P.exEnd) stage("ex", "done", String(nEx)); else stage("ex", "", "–");
-          clk.textContent = fmt(T);
-          eta.textContent = P.exEnd - T > 1 ? t("sv.eta", { t: fmt(P.exEnd - T) }) : "";
+          clk.textContent = F.clockFmt(T);
+          eta.textContent = P.exEnd - T > 1 ? t("sv.eta", { t: F.clockFmt(P.exEnd - T) }) : "";
           pl.style.transform = `scaleX(${Math.min(1, T / P.exEnd)})`;
           if (T >= P.exEnd && !finished) finish();
         };
@@ -241,20 +227,18 @@
             if (state.get(e.g.id) === "d") return;
             state.set(e.g.id, "d");
             const c = cells[e.g.id];
-            if (e.fail) { c.className = c.className.replace(/s-\w/, "s-q") + " failed"; if (!failN.includes(e.g.no)) failN.push(e.g.no); }
-            else { c.className = c.className.replace(/s-\w/, "s-d"); add(e.g); cross(e.g, true); }
+            c.className = c.className.replace(/s-\w/, "s-d"); add(e.g); cross(e.g, true);
           });
           if (!noMaia) { gw.classList.remove("pips-off"); Object.values(cells).forEach((c) => c.classList.add("mx")); }
           tot.train = D.recommendations.length; render();
           C.train.parentElement.classList.add("fin");
           STG.forEach((k) => stage(k, k === "maia" && noMaia ? "" : "done"));
-          stage("sf", "done", `${sub - failN.length}/${sub}`); stage("pat", "done", String(tot.pat)); stage("ex", "done", String(nEx));
+          stage("sf", "done", `${sub}/${sub}`); stage("pat", "done", String(tot.pat)); stage("ex", "done", String(nEx));
           if (!noMaia) stage("maia", "done", `${inScope}/${inScope}`);
-          lead.innerHTML = failN.length ? t("sv.t.donePart", { k: M.N - failN.length, total: M.N }) : t("sv.t.done");
+          lead.innerHTML = t("sv.t.done");
           F.swapIn(lead);
-          clk.textContent = fmt(P.exEnd); eta.textContent = t("sv.cached");
+          clk.textContent = F.clockFmt(P.exEnd); eta.textContent = t("sv.cached");
           pl.style.transform = "scaleX(1)";
-          if (failN.length) line(t("sv.n.failEnd", { a: failN.join(es() ? " y " : " and "), k: M.N - failN.length }), "pat");
           if (noMaia) line(t("sv.n.noMaia"), "pat");
           D.recommendations.slice().reverse().forEach((r) => line(t("sv.n.rec", { r: ["i", "ii", "iii"][r.rank - 1], f: window.FOLIO_I18N.recTitle[F.state.lang][M.findingById[r.findingId].key] || F.findingTitle(M.findingById[r.findingId]) }), "pat"));
           // the galley shows the frontispiece: the costliest below-your-level mistake
@@ -271,9 +255,7 @@
           if (!paused && !finished) { T += dt * speed; step(now); }
           if (!finished) raf = requestAnimationFrame(loop);
         };
-        title("dl", { n: nNew });
-        const at = q.get("at");
-        if (at) { T = P.exEnd * Math.min(0.999, +at); step(performance.now()); }
+        title("dl", { n: M.N });
         raf = requestAnimationFrame(loop);
         F.onLeave(() => cancelAnimationFrame(raf));
         root.querySelectorAll("[data-speed]").forEach((btn) => btn.addEventListener("click", () => {
@@ -286,6 +268,5 @@
       },
     };
   };
-  const qOf = () => new URLSearchParams((location.hash.split("?")[1]) || "");
-  F.route(/^\/(?:typesetting|sift)(?:\/(second))?(?:\?.*)?$/, (m) => sift(m === "second" || qOf().get("mode") === "new" ? "new" : "all", qOf()));
+  F.route(/^\/(?:typesetting|sift)(?:\/second)?(?:\?.*)?$/, sift);
 })();

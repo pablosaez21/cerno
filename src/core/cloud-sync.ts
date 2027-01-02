@@ -18,9 +18,7 @@ export const WORKBOOK_BANDS = [
 export type WorkbookBand = (typeof WORKBOOK_BANDS)[number];
 export type SyncScope = "prefs" | "ex" | `wb:${WorkbookBand}`;
 
-export const MAX_PREFS_BYTES = 4096;
 export const MAX_EX_BYTES = 65536;
-export const MAX_WB_BYTES = 32768;
 export const MAX_SUMMARY_BYTES = 24576;
 export const MAX_STUDY_BLOB_BYTES = 1048576;
 export const MAX_STUDY_UNCOMPRESSED_BYTES = 12 * 1024 * 1024;
@@ -117,15 +115,11 @@ export interface StudySummary {
     id: string;
     key: string;
     area: string;
-    severity?: string;
-    count?: number;
     evidenceCount: number;
-    metrics?: Record<string, unknown>;
   }>;
   recommendations: Array<{
     rank: number;
     findingId: string;
-    area?: string;
   }>;
   level?: FolioData["level"];
 }
@@ -329,17 +323,9 @@ export function mergePrefs(
   const out: PrefsDoc = { v: SYNC_SCHEMA_VERSION };
 
   for (const k of PREF_KEYS) {
-    const lv = l[k];
-    const rv = r[k];
-    if (b) {
-      const bv = b[k];
-      const localChanged = !equalJson(lv, bv);
-      const val = localChanged ? lv : rv !== undefined ? rv : lv;
-      if (val !== undefined) (out as unknown as Record<string, unknown>)[k] = val;
-    } else {
-      const val = rv !== undefined ? rv : lv;
-      if (val !== undefined) (out as unknown as Record<string, unknown>)[k] = val;
-    }
+    const localChanged = b && !equalJson(l[k], b[k]);
+    const val = localChanged || r[k] === undefined ? l[k] : r[k];
+    if (val !== undefined) (out as unknown as Record<string, unknown>)[k] = val;
   }
   return sanitizePrefs(out);
 }
@@ -398,29 +384,14 @@ export function enforceStudyExCap(
   maxBytes = MAX_EX_BYTES,
 ): StudyExDoc {
   if (utf8Bytes(JSON.stringify(doc)) <= maxBytes) return doc;
-  const keep: Record<string, ExStateCode> = {};
-  const other: [string, ExStateCode][] = [];
-  for (const [k, v] of Object.entries(doc.items)) {
-    if (activeHashedKeys?.has(k)) keep[k] = v;
-    else other.push([k, v]);
-  }
-  // Keep solved entries over revealed if we still need to trim
-  other.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const result: StudyExDoc = { v: doc.v, epoch: doc.epoch, items: { ...keep } };
-  // If even active keys somehow overflow, trim active keys too
-  if (utf8Bytes(JSON.stringify(result)) > maxBytes) {
-    const entries = Object.entries(result.items);
-    result.items = {};
-    for (const [k, v] of entries) {
-      result.items[k] = v;
-      if (utf8Bytes(JSON.stringify(result)) > maxBytes) {
-        delete result.items[k];
-        break;
-      }
-    }
-    return result;
-  }
-  for (const [k, v] of other) {
+  const active = (k: string) => activeHashedKeys?.has(k) ?? false;
+  // Active keys first, in their order; then solved entries over revealed.
+  const entries = Object.entries(doc.items).sort(([ka, va], [kb, vb]) => {
+    if (active(ka) || active(kb)) return Number(active(kb)) - Number(active(ka));
+    return vb - va || ka.localeCompare(kb);
+  });
+  const result: StudyExDoc = { v: doc.v, epoch: doc.epoch, items: {} };
+  for (const [k, v] of entries) {
     result.items[k] = v;
     if (utf8Bytes(JSON.stringify(result)) > maxBytes) {
       delete result.items[k];
@@ -538,49 +509,19 @@ export function extractStudySummary(data: FolioData): StudySummary {
         rating: data.card.rating,
         record: data.card.record,
         ...(data.card.profile?.type ? { type: data.card.profile.type } : {}),
-        axes: (data.card.profile?.axes ?? []).map((a) => ({
-          id: a.id,
-          kind: a.kind,
-          state: a.state,
-          ...(a.direction !== undefined ? { direction: a.direction } : {}),
-          position: a.position,
-          ...(a.band !== undefined ? { band: a.band } : {}),
-          ...(a.gap !== undefined ? { gap: a.gap } : {}),
-          ...(a.ci95 !== undefined ? { ci95: a.ci95 } : {}),
-          ...(a.grade !== undefined ? { grade: a.grade } : {}),
-          ...(a.detectableGap !== undefined ? { detectableGap: a.detectableGap } : {}),
-          ...(a.decisions !== undefined ? { decisions: a.decisions } : {}),
-          ...(a.z !== undefined ? { z: a.z } : {}),
-        })),
+        axes: (data.card.profile?.axes ?? []).map(
+          ({ id, kind, state, direction, position, band, gap, ci95, grade, detectableGap, decisions, z }) =>
+            ({ id, kind, state, direction, position, band, gap, ci95, grade, detectableGap, decisions, z }),
+        ),
         ...(data.card.profile?.performance ? { performance: data.card.profile.performance } : {}),
         ...(data.card.mainLoss ? { mainLoss: data.card.mainLoss } : {}),
       }
     : undefined;
 
-  const findings = (data.findings ?? []).slice(0, 12).map((f) => {
-    const rec = f as unknown as Record<string, unknown>;
-    const evidence = Array.isArray(rec.evidence) ? rec.evidence.length : 0;
-    return {
-      id: String(rec.id ?? ""),
-      key: String(rec.key ?? ""),
-      area: String(rec.area ?? ""),
-      ...(typeof rec.severity === "string" ? { severity: rec.severity } : {}),
-      ...(typeof rec.count === "number" ? { count: rec.count } : {}),
-      evidenceCount: evidence,
-      ...(rec.metrics && typeof rec.metrics === "object" ? { metrics: rec.metrics as Record<string, unknown> } : {}),
-    };
-  });
+  const findings = (data.findings ?? []).slice(0, 12).map((f) => ({ id: f.id, key: f.key, area: f.area, evidenceCount: f.evidence.length }));
+  const recommendations = (data.recommendations ?? []).slice(0, 6).map(({ rank, findingId }) => ({ rank, findingId }));
 
-  const recommendations = (data.recommendations ?? []).slice(0, 6).map((r) => {
-    const rec = r as unknown as Record<string, unknown>;
-    return {
-      rank: Number(rec.rank ?? 0),
-      findingId: String(rec.findingId ?? ""),
-      ...(typeof rec.area === "string" ? { area: rec.area } : {}),
-    };
-  });
-
-  const summary: StudySummary = {
+  return {
     v: 1,
     folioVersion: data.meta.folioVersion,
     contractVersion: data.meta.contractVersion,
@@ -593,19 +534,6 @@ export function extractStudySummary(data: FolioData): StudySummary {
     recommendations,
     ...(data.level ? { level: data.level } : {}),
   };
-
-  if (utf8Bytes(JSON.stringify(summary)) <= MAX_SUMMARY_BYTES) return summary;
-
-  // Trim optional verbose metrics on findings if a huge study ever approaches 24 KB.
-  summary.findings = summary.findings.map(({ id, key, area, severity, count, evidenceCount }) => ({
-    id,
-    key,
-    area,
-    ...(severity ? { severity } : {}),
-    ...(count !== undefined ? { count } : {}),
-    evidenceCount,
-  }));
-  return summary;
 }
 
 export function studySourceOf(data: FolioData): StudySource {

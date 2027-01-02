@@ -125,7 +125,7 @@ describe("local-store serialization", () => {
     expect(JSON.parse(s.getItem("cernod.lastInput")!).load).toBe("full");
     expect(readLocalPrefs(s).chesscomUser).toBe("pablo");
 
-    clearLocalCloudAndProgress(s, false);
+    clearLocalCloudAndProgress(s);
     expect(s.getItem("cernod.lang")).toBe(JSON.stringify("es"));
     expect(s.getItem("cernod.lastInput")).toBeNull();
   });

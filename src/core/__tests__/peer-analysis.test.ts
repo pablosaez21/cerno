@@ -1,27 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, evalKey, reviewSettings, type AnalyzedGame, type EvalCache } from "../analyze";
-import { EnginePool, type UciTransport } from "../engine";
+import { EnginePool } from "../engine";
 import { parseGameMoves } from "../game";
 import { maiaLegalMoves, type MaiaPrediction } from "../maia";
 import { EvalBoard } from "../eval-cache";
 import { evaluatePeers, PeerStage, predictPeers } from "../peer-analysis";
 import type { GameRecord, PositionEval } from "../types";
+import { winPercentFor } from "../winprob";
+import { scriptedEngine } from "./fixtures/engine";
 
 /** Engine that answers every search with +0.20 for the side to move. */
-function fakeTransport(log: string[]): UciTransport {
-  let cb: (l: string) => void = () => {};
-  return {
-    send(cmd) {
-      log.push(cmd);
-      const out = cmd === "uci" ? ["uciok"] : cmd === "isready" ? ["readyok"] : cmd.startsWith("go") ? ["info depth 5 multipv 1 score cp 20 nodes 10 pv e2e4", "bestmove e2e4"] : [];
-      queueMicrotask(() => out.forEach((l) => cb(l)));
-    },
-    onLine(f) {
-      cb = f;
-    },
-    terminate() {},
-  };
-}
+const fakeTransport = (log: string[]) => scriptedEngine(() => ["info depth 5 multipv 1 score cp 20 nodes 10 pv e2e4", "bestmove e2e4"], log);
 
 class MemCache implements EvalCache {
   evals = new Map<string, PositionEval>();
@@ -91,7 +80,7 @@ describe("peer analysis", () => {
     // Black starts with the base time; after 1...e5 it has 20 s, so 2...Nc6 is out of scope.
     expect(first.map((d) => d.inScope)).toEqual([true, true, true, false]);
     // Engine best takes the position's own eval; the played move takes the next position's eval.
-    expect(first[0].win[first[0].moves.indexOf("e2e4")]).toBeCloseTo(first[0].winPosition, 9);
+    expect(first[0].win[first[0].moves.indexOf("e2e4")]).toBeCloseTo(winPercentFor(games[0].evals[0].score, "white"), 9);
     expect(searches).toBeGreaterThan(0);
 
     await evaluatePeers(sk, games, { pool, cache, settings: DEFAULT_SETTINGS });

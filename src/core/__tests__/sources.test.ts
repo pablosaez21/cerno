@@ -29,7 +29,6 @@ function chesscomGame(overrides: Record<string, unknown> = {}) {
     pgn: PGN_CLOCKS,
     time_control: "180+2",
     time_class: "blitz",
-    rated: true,
     rules: "chess",
     end_time: 1_700_000_000,
     white: { username: "Alice", rating: 1500, result: "resigned" },
@@ -90,7 +89,6 @@ describe("Lichess", () => {
   const line = (o: Record<string, unknown>) =>
     JSON.stringify({
       id: "abc",
-      rated: true,
       variant: "standard",
       speed: "blitz",
       status: "outoftime",

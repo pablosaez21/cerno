@@ -1,7 +1,7 @@
 // What every part of the report reads: the classified games and Maia's figures for their moves.
 import type { AnalyzedGame } from "../analyze";
 import { classifyGame, markRepeated, type GameAnalysis, type GamePattern, type MoveAnalysis } from "../classify";
-import type { OutOfScope } from "../level";
+import { outOfScope, type OutOfScope } from "../level";
 import type { Decision } from "../peers";
 import { peerFields, type PeerFields } from "../profile";
 import type { LevelSummary, PeerInput } from "./types";
@@ -42,9 +42,7 @@ export class ReportContext {
   outOfScopeOf(m: MoveAnalysis): OutOfScope | undefined {
     if (!this.peers) return undefined;
     const g = this.byId.get(m.gameId)!.game;
-    if (g.timeClass !== "blitz") return "time_class";
-    if (g.white.rating === undefined || g.black.rating === undefined) return "no_rating";
-    return undefined;
+    return outOfScope({ timeClass: g.timeClass, ratingKnown: g.white.rating !== undefined && g.black.rating !== undefined });
   }
 
   /** Maia fields of a judged move, on its judged (pass-2) loss. */

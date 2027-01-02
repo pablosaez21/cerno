@@ -3,7 +3,7 @@
 // recommended finding to one workbook category by a fixed rule (`categoryFor`), never a model.
 // Without a mapped recommendation the band's default order stays. The band itself comes from the
 // study's latest rating through a declared conversion; the player can always change it.
-import { bandById, bandFor, categoriesFor, CHESSCOM_RAPID_TO_LICHESS_RAPID, defaultOrder, LIBRARY_BANDS, lichessRapidFor, lichessWindow, type Band, type LibraryCategory, type LibraryTag } from "./library";
+import { bandById, bandFor, categoriesFor, CHESSCOM_RAPID_TO_LICHESS_RAPID, interp, LIBRARY_BANDS, lichessRapidFor, type LibraryCategory, type LibraryTag } from "./library";
 import type { Profile, ProfileClass } from "./profile";
 import type { EvidenceRef, Finding, LevelSummary, Recommendation, RecommendationBasis } from "./report";
 import type { Source, TimeClass } from "./types";
@@ -32,15 +32,15 @@ export const WORKBOOK_EVIDENCE = 6;
  * - `tactic_tag` hanging_piece, allowed_tactic, allowed_mate -> defence; missed_capture,
  *   missed_tactic, missed_mate -> attack.
  * - Opening findings (`profile_gap` phase:opening with a measured spread, `opening_line`,
- *   `repertoire_leak`) -> safe opening; in bands without it the page links to the report's
- *   repertoire fixes instead (`"repertoire"`).
+ *   `repertoire_leak`) -> safe opening; in bands without it `workbookPlan` skips them
+ *   (`reason: "repertoire"`) and the page links to the report's repertoire fixes instead.
  * - Endgame (`endgame_type`) and strategy (`strategy_errors`) findings are level-typical only: the
  *   profile classes that compare them with the opponents (`phase:endgame`, `demand:quiet`) are
  *   either without real spread or card-only, so they are never a personal pick (`"not_personal"`).
  * - A `profile_gap` whose class has `tau === null`, or `demand:quiet`, never maps (`"no_spread"`).
  * - Anything else has no workbook category (`undefined`).
  */
-export function categoryFor(f: Pick<Finding, "kind" | "key" | "area">, tauOf: (classId: string) => number | null | undefined): LibraryCategory | "repertoire" | "not_personal" | "no_spread" | undefined {
+export function categoryFor(f: Pick<Finding, "kind" | "key" | "area">, tauOf: (classId: string) => number | null | undefined): LibraryCategory | "not_personal" | "no_spread" | undefined {
   if (f.kind === "tactic_tag") return DEFENSE_TAGS.includes(f.key) ? "defense" : ATTACK_TAGS.includes(f.key) ? "attack" : undefined;
   if (f.kind === "profile_gap") {
     if (f.key === "demand:quiet" || tauOf(f.key) === null) return "no_spread";
@@ -78,7 +78,7 @@ export interface WorkbookSet {
  */
 export function setFor(f: Pick<Finding, "id" | "kind" | "key" | "area">, rank: number, tauOf: (classId: string) => number | null | undefined): WorkbookSet | undefined {
   const cat = categoryFor(f, tauOf);
-  if (cat === undefined || cat === "no_spread" || cat === "repertoire") return undefined;
+  if (cat === undefined || cat === "no_spread") return undefined;
   const category = cat !== "not_personal" ? cat : f.kind === "endgame_type" ? "endgame" : "strategy";
   const tags = (f.kind === "tactic_tag" ? FINDING_TAGS[f.key] : f.kind === "endgame_type" ? ENDING_TAGS[f.key] : undefined) ?? [];
   return { rank, findingId: f.id, category, tags };
@@ -89,8 +89,6 @@ export interface WorkbookPick {
   /** The report's recommendation rank (1 = first). */
   rank: number;
   findingId: string;
-  kind: Finding["kind"];
-  key: string;
   /** What the report says it rests on; absent when the study had no profile (no Maia). */
   basis?: RecommendationBasis;
   /** The recommendation's numbers (`Recommendation.reason`). */
@@ -115,7 +113,6 @@ export interface WorkbookSkip {
   classId?: string;
   category?: LibraryCategory;
   rank?: number;
-  basis?: RecommendationBasis;
   /**
    * - no_spread: class without real between-player spread (`tau === null`) or card-only (`demand:quiet`).
    * - not_personal: endgame or strategy finding, typical of the level only.
@@ -127,7 +124,6 @@ export interface WorkbookSkip {
   gap?: number;
   ci95?: [number, number];
   grade?: "A" | "B" | "C";
-  decisions?: number;
 }
 
 export interface WorkbookBandGuess {
@@ -140,8 +136,6 @@ export interface WorkbookBandGuess {
   value: number;
   /** Half the players fall outside about ± this many points of the estimate (ChessGoals); 0 on the band's own scale. */
   spread: number;
-  /** The band's window on Lichess rapid, for players who play there. */
-  lichessRapid: [number, number];
 }
 
 export interface WorkbookPlan {
@@ -165,14 +159,6 @@ export const BLITZ_TABLE: [number, number, number][] = [
   [1700, 1800, 1885], [1800, 1870, 1950], [1900, 1935, 2015], [2000, 1995, 2080], [2100, 2055, 2145], [2200, 2110, 2210],
 ];
 export const SPREAD = { chesscomRapid: 115, lichessRapid: 90, lichessBlitz: 70 } as const;
-
-/** Linear interpolation over (x, y) pairs sorted by x, extrapolated from the end segments. */
-function interp(pairs: [number, number][], x: number): number {
-  let i = 0;
-  while (i < pairs.length - 2 && x > pairs[i + 1][0]) i++;
-  const [x0, y0] = pairs[i], [x1, y1] = pairs[i + 1];
-  return Math.round(y0 + ((x - x0) * (y1 - y0)) / (x1 - x0));
-}
 
 /** Lichess rapid -> Chess.com rapid: ChessGoals' pairs read backwards. */
 export function chesscomRapidFromLichess(lichessRapid: number): number {
@@ -207,10 +193,8 @@ export function bandEdgesOn(scale: WorkbookScale): number[] {
 /** The band for a rating, or undefined when its time class has no declared conversion (bullet, daily, classical). */
 export function guessBand(r: { value: number; source: Source; timeClass: TimeClass } | undefined): WorkbookBandGuess | undefined {
   if (!r || !Number.isFinite(r.value)) return undefined;
-  const out = (via: WorkbookBandGuess["via"], value: number, spread: number): WorkbookBandGuess => {
-    const b: Band = bandFor(value);
-    return { id: b.id, from: { value: r.value, source: r.source, timeClass: r.timeClass }, via, value, spread, lichessRapid: lichessWindow(b) };
-  };
+  const out = (via: WorkbookBandGuess["via"], value: number, spread: number): WorkbookBandGuess =>
+    ({ id: bandFor(value).id, from: { value: r.value, source: r.source, timeClass: r.timeClass }, via, value, spread });
   if (r.source === "chesscom" && r.timeClass === "rapid") return out("chesscom_rapid", r.value, 0);
   if (r.source === "lichess" && r.timeClass === "rapid") return out("lichess_rapid", chesscomRapidFromLichess(r.value), SPREAD.lichessRapid);
   if (r.source === "chesscom" && r.timeClass === "blitz") return out("chesscom_blitz", chesscomRapidFromBlitz(r.value), SPREAD.chesscomRapid);
@@ -234,7 +218,7 @@ export function latestRating(games: { timeClass: string; source: Source; rating?
 const GRADES = new Set(["A", "B"]);
 
 /**
- * The plan from the report's recommendations. `bandId` decides whether an opening recommendation
+ * The plan from the report's recommendations. The band of `rating` decides whether an opening recommendation
  * becomes the safe-opening category or a link to the repertoire fixes; without a band it counts as
  * safe opening only where some band has it, i.e. it is kept as a pick and the page filters it.
  */
@@ -252,14 +236,13 @@ export function workbookPlan(
   for (const r of [...(input.recommendations ?? [])].sort((a, b) => a.rank - b.rank)) {
     const f = findings.get(r.findingId);
     if (!f) continue;
-    const base = { findingId: f.id, rank: r.rank, basis: r.basis };
+    const base = { findingId: f.id, rank: r.rank };
     const set = setFor(f, r.rank, tauOf);
     if (set) plan.sets.push(set);
     const cat = categoryFor(f, tauOf);
     if (cat === undefined) { plan.skipped.push({ ...base, reason: "no_category" }); continue; }
     if (cat === "no_spread" || cat === "not_personal") { plan.skipped.push({ ...base, reason: cat, ...(f.kind === "profile_gap" ? { classId: f.key } : {}) }); continue; }
     if (cat === "opening" && !withOpening) { plan.skipped.push({ ...base, category: "opening", reason: "repertoire" }); continue; }
-    if (cat === "repertoire") continue;
     if (plan.picks.some((p) => p.category === cat)) { plan.skipped.push({ ...base, category: cat, reason: "duplicate" }); continue; }
     const gapNums =
       f.kind === "profile_gap" && GRADES.has(String(f.params.grade))
@@ -269,8 +252,6 @@ export function workbookPlan(
       category: cat,
       rank: r.rank,
       findingId: f.id,
-      kind: f.kind,
-      key: f.key,
       ...(r.basis ? { basis: r.basis } : {}),
       occurrences: r.reason.occurrences,
       games: r.reason.games,
@@ -286,17 +267,9 @@ export function workbookPlan(
     const c = classes.get(a.classId);
     if (!c || c.insufficient || c.tau !== null || c.direction !== "weaker" || !c.grade || !GRADES.has(c.grade)) continue;
     if (plan.skipped.some((s) => s.classId === a.classId)) continue;
-    plan.skipped.push({ classId: a.classId, category: a.category, reason: "no_spread", gap: c.gap, ci95: c.ci95, grade: c.grade, decisions: c.decisions });
+    plan.skipped.push({ classId: a.classId, category: a.category, reason: "no_spread", gap: c.gap, ci95: c.ci95, grade: c.grade });
   }
   return plan;
-}
-
-/** The order of a band's categories with a plan: mapped recommendations first (those the band has), then the default order. */
-export function planOrder(bandId: string, plan: WorkbookPlan | undefined): LibraryCategory[] {
-  const b = bandById(bandId);
-  const has = new Set(categoriesFor(b));
-  const first = (plan?.picks ?? []).map((p) => p.category).filter((c) => has.has(c));
-  return [...first, ...defaultOrder(b).filter((c) => has.has(c) && !first.includes(c))];
 }
 
 /** Structural subset of FolioData the plan needs (also for saved studies, recomputed on load). */

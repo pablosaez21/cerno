@@ -46,7 +46,7 @@ describe("live view of a game", () => {
     const s = liveDone(a);
     expect(s.judged).toBe(judged.length);
     expect(s.mistakes).toBe(judged.filter((m) => m.judgement !== "inaccuracy").length);
-    expect(s.playerMoves).toBe(ga.playerMoves);
+    expect(s.playerMoves).toBe(ga.moves.length);
     expect(s.mistakes).toBeGreaterThan(0);
     expect(s.worst?.played.san).toBe("Nf6");
   });

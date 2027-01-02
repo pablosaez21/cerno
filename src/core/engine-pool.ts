@@ -71,7 +71,7 @@ export class EnginePool {
   private busyMs = 0;
   private busySince: number | undefined;
   private fallbackSlot?: number;
-  private recoveryError?: EngineError["reason"];
+  recoveryReason?: EngineError["reason"];
   private lazy = false;
 
   constructor(
@@ -87,10 +87,6 @@ export class EnginePool {
 
   get recovered(): boolean {
     return this.fallbackSlot !== undefined;
-  }
-
-  get recoveryReason(): EngineError["reason"] | undefined {
-    return this.recoveryError;
   }
 
   /** Do not allocate a single engine for a cache hit. The first submitted task starts
@@ -198,7 +194,7 @@ export class EnginePool {
   private recover(slot: number, reason: EngineError["reason"]): void {
     if (!this.fallback || this.recovered || this.ended) return;
     this.fallbackSlot = slot;
-    this.recoveryError = reason;
+    this.recoveryReason = reason;
     this.setLimit(1);
     for (const i of this.idle) {
       this.runners[i]?.terminate();

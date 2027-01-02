@@ -1,28 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { AnalyzedGame } from "../analyze";
 import { buildFolioData, eloLadder, LADDER_MAIA_ELOS, ladderTargets } from "../folio-data";
-import { parseGameMoves } from "../game";
 import type { MaiaPrediction } from "../maia";
 import type { MaiaQuery } from "../maia-ort";
 import { finishDecision, type Decision } from "../peers";
 import { buildReport } from "../report";
-import type { GameRecord, PositionEval } from "../types";
+import type { GameRecord } from "../types";
+import { blunderGame } from "./fixtures/blunder";
 
-// Synthetic games: White hangs a knight on ply 5 (same shape as report-level.test.ts).
-function game(id: string, moves: string, source: GameRecord["source"] = "chesscom"): AnalyzedGame {
-  const record: GameRecord = {
-    id, source, url: `https://example.test/${id}`, pgn: `[White "alice"]\n[Black "bob"]\n[Result "0-1"]\n\n${moves} 0-1`,
-    white: { name: "alice", rating: 1450 }, black: { name: "bob", rating: 1460 }, playerColor: "white", result: "loss", termination: "resignation", timeClass: "blitz",
-    timeControl: { base: 180, increment: 2 }, endTime: 1_700_000_000_000,
-  };
-  const parsed = parseGameMoves(record);
-  const ev = (cp: number, pv: string[] = []): PositionEval => ({ lines: [{ score: { cp }, pv, depth: 10 }], score: { cp }, nodes: 1 });
-  const evals = [parsed.startFen, ...parsed.plies.map((p) => p.fenAfter)].map((_, i) => (i < 5 ? ev(0, ["a2a3"]) : ev(-250)));
-  return {
-    game: record, parsed, evals,
-    deep: { 5: { before: { lines: [{ score: { cp: 0 }, pv: ["d2d4"], depth: 18 }, { score: { cp: -20 }, pv: ["a2a3"], depth: 18 }], score: { cp: 0 }, nodes: 1 }, after: ev(-250, ["d8d5", "e2e4"]) } },
-  };
-}
+// Synthetic games: White hangs a knight on ply 5.
+const game = (id: string, moves: string, source: GameRecord["source"] = "chesscom") =>
+  blunderGame(id, moves, { source, url: `https://example.test/${id}`, timeControl: { base: 180, increment: 2 }, endTime: 1_700_000_000_000 });
 const games = [
   game("C", "1. h3 d5 2. Nc3 Nf6 3. Nxd5 Qxd5 4. e4 Qd8"),
   game("D", "1. a3 d5 2. Nc3 c6 3. Nxd5 cxd5 4. e4 dxe4"),
@@ -36,7 +24,7 @@ function decision(g: AnalyzedGame, ply: number, good: number): Decision {
   return finishDecision({
     gameId: g.game.id, ply, mover: "player", color: p.color, moveNumber: p.moveNumber, phase: "opening", inScope: true, elo: 1810, eloOpp: 1820,
     fen: p.fenBefore, played: p.uci, engineBest: "d2d4", moves: ["d2d4", p.uci], inSet: [true, true],
-    p: Array(5).fill(row), mass: Array(5).fill(0.95), win: [50, 28], winPosition: 50,
+    p: Array(5).fill(row), mass: Array(5).fill(0.95), win: [50, 28],
   });
 }
 const decisions = games.map((g) => decision(g, 5, 0.6));

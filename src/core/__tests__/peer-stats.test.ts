@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { benjaminiHochberg, bootstrapIndices, classStat, eloShift, gamesToConfirm, gradeClasses, gradeCombined, gradeFamily, gradeShapes, percentile, profileStats, ALL_CLASS, type ClassStat, type ShapeStat } from "../peer-stats";
+import { benjaminiHochberg, bootstrapIndices, classStat, eloShift, gamesToConfirm, gradeClasses, gradeCombined, gradeFamily, percentile, profileStats, ALL_CLASS, type ClassStat, type ShapeStat } from "../peer-stats";
 import { simulate } from "../peer-sim";
 import { finishDecision, PEER_ELO_DELTAS, type Decision } from "../peers";
 import { rng } from "../review";
@@ -91,7 +91,7 @@ function fixture(games = 40, plies = 20, opening = 6): Decision[] {
           gameId: `g${String(g).padStart(3, "0")}`, ply: i + 1, mover: i % 2 ? "opponent" : "player", color: i % 2 ? "black" : "white",
           moveNumber: 15, phase: i < opening ? "opening" : "middlegame", inScope: true, elo: 1800, eloOpp: 1800,
           fen: "4k3/8/8/8/8/8/8/4K2R w - - 0 1", played: "h1h8", engineBest: "h1h8", moves: ["h1h8", "h1h2", "e1d1"], inSet: [true, true, true],
-          p, mass: p.map((r) => r[0] + r[1] + r[2]), win: [60, 50, 40], winPosition: 60,
+          p, mass: p.map((r) => r[0] + r[1] + r[2]), win: [60, 50, 40],
         }),
       );
     }
@@ -163,7 +163,7 @@ describe("profile statistics on synthetic players", () => {
   it("grades shapes with BH within their own family", () => {
     const sh = (id: string, p: number, ci80: [number, number]) => ({ id, p, ci80, atEdge: false });
     const fam: ShapeStat[] = [sh("a", 0.001, [100, 300]), sh("b", 0.15, [5, 120]), sh("c", 0.7, [-60, 80]), { id: "d", insufficient: true }];
-    gradeShapes(fam);
+    gradeFamily(fam);
     expect(fam.map((x) => x.grade)).toEqual(["A", "B", "C", undefined]);
   });
 

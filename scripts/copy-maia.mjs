@@ -8,13 +8,18 @@ import { build } from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
 
-// The Maia worker is bundled here, not by Next: Turbopack emits `new URL("x.ts")` as a raw asset.
+// The workers are bundled here, not by Next: Turbopack emits `new URL("x.ts")` as a raw asset.
 await build({
-  entryPoints: ["src/core/maia-worker.ts"],
+  entryPoints: [
+    "src/core/maia-worker.ts",
+    // The wait screen's live findings, off the page's thread (src/folio/findings-worker.ts).
+    "src/folio/findings-worker.ts",
+  ],
   bundle: true,
   format: "esm",
   target: "es2022",
-  outfile: "public/maia-worker.js",
+  outdir: "public",
+  entryNames: "[name]",
   logLevel: "warning",
   minify: true,
 });
@@ -26,16 +31,6 @@ for (const ext of [".mjs", ".wasm"]) if (![...used].some((f) => f.endsWith(ext))
 fs.rmSync("public/ort", { recursive: true, force: true });
 fs.mkdirSync("public/ort", { recursive: true });
 for (const f of used) fs.copyFileSync(path.join(ort, f), path.join("public/ort", f));
-// The wait screen's live findings, off the page's thread (src/folio/findings-worker.ts).
-await build({
-  entryPoints: ["src/folio/findings-worker.ts"],
-  bundle: true,
-  format: "esm",
-  target: "es2022",
-  outfile: "public/findings-worker.js",
-  logLevel: "warning",
-  minify: true,
-});
 
 const MODELS = {
   "maia3-5m.onnx": "26c8e5ac570b008abe91fa5744de533a45658baa2e8ad1cf57f1ed2543b887b6",

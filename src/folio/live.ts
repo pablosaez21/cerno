@@ -87,7 +87,7 @@ export function liveDone(a: AnalyzedGame): Pick<LiveGame, "curve" | "playerMoves
             : { kind: "clean" };
   return {
     curve: liveCurve(a),
-    playerMoves: ga.playerMoves,
+    playerMoves: ga.moves.length,
     judged: judged.length,
     mistakes: mistakes.length,
     worst: worstMistake && liveMove(worstMistake),

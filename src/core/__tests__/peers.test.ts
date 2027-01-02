@@ -11,7 +11,7 @@ function raw(over: Partial<RawDecision> = {}): RawDecision {
     gameId: "g001", ply: 1, mover: "player", color: "white", moveNumber: 1, phase: "opening", inScope: true, elo: 1800, eloOpp: 1800,
     fen: START, played: "e2e4", engineBest: "e2e4", moves, inSet: [true, true, true, false],
     p: Array.from({ length: 5 }, () => [0.5, 0.3, 0.1, 0.02]), mass: Array(5).fill(0.9),
-    win: [55, 54, 48, 30], winPosition: 55, ...over,
+    win: [55, 54, 48, 30], ...over,
   };
 }
 

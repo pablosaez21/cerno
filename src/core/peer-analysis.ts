@@ -131,7 +131,6 @@ export interface PeerStageDeps {
 interface Plan {
   sk: PeerSkeleton;
   best: string;
-  winPos: number;
   moves: string[];
   inSet: boolean[];
   /** Win % after each move, or the position (FEN) whose eval gives it. */
@@ -298,7 +297,7 @@ function plan(sk: PeerSkeleton, evals: PositionEval[]): Plan | undefined {
     after.play(parseStdUci(pos, m)!);
     return fenOf(after);
   });
-  return { sk, best, winPos, moves, inSet: moves.map((m) => set.includes(m)), win };
+  return { sk, best, moves, inSet: moves.map((m) => set.includes(m)), win };
 }
 
 /** The positions a plan waits for. */
@@ -326,17 +325,16 @@ function decide(p: Plan, winOf: (fen: string) => number): Decision {
     p: sk.preds.map((pred) => p.moves.map((m) => pred.policy[m] ?? 0)),
     mass: sk.preds.map((pred) => p.moves.reduce((a, m, i) => a + (p.inSet[i] ? (pred.policy[m] ?? 0) : 0), 0)),
     win: p.win.map((w) => (typeof w === "number" ? w : winOf(w))),
-    winPosition: p.winPos,
   });
   d.attr = styleAttr(sk.fen, sk.played, sk.moveNumber, sk.preds);
   return d;
 }
 
 /** Decision records from the skeletons and the pass-1 evals of each game, both already complete. */
-export async function evaluatePeers(skeletons: PeerSkeleton[], games: AnalyzedGame[], deps: Omit<PeerStageDeps, "board"> & { board?: EvalBoard }): Promise<Decision[]> {
+export async function evaluatePeers(skeletons: PeerSkeleton[], games: AnalyzedGame[], deps: Omit<PeerStageDeps, "board">): Promise<Decision[]> {
   const s = deps.settings;
-  const board = deps.board ?? new EvalBoard();
-  if (!deps.board) for (const g of games) [g.parsed.startFen, ...g.parsed.plies.map((p) => p.fenAfter)].forEach((f, i) => g.evals[i] && board.set(evalKey(s, s.pass1Nodes, 1, f), g.evals[i]));
+  const board = new EvalBoard();
+  for (const g of games) [g.parsed.startFen, ...g.parsed.plies.map((p) => p.fenAfter)].forEach((f, i) => g.evals[i] && board.set(evalKey(s, s.pass1Nodes, 1, f), g.evals[i]));
   const byGame = new Map<string, PeerSkeleton[]>();
   for (const sk of skeletons) byGame.set(sk.gameId, [...(byGame.get(sk.gameId) ?? []), sk]);
   const stage = new PeerStage([...byGame.keys()], { ...deps, board });

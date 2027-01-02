@@ -365,7 +365,6 @@
       const [x0, y0] = pt(rad(a.band[0]), i), [x1, y1] = pt(rad(a.band[1]), i);
       g += `<line class="pc-band" x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}"/>`;
     });
-    if (!rates) g += `<polygon class="pc-you" points="${axes.map((_, i) => P(pt(rv[i], i))).join(" ")}"/>`;
     axes.forEach((a, i) => {
       const j = (i + 1) % k, [x0, y0] = pt(rv[i], i), [x1, y1] = pt(rv[j], j);
       if (rates && (nd(a) || nd(axes[j]))) return;
@@ -600,7 +599,6 @@
   /* =============== #/card =============== */
   F.route(/^\/card$/, () => {
     const c = D.card;
-    if (!c) return { html: `<div class="page"><h1 class="title">${t("pc.title")}</h1></div>`, nav: "contents", ribbon: "card", where: t("pc.title"), title: t("pc.title") };
     const r = c.rating;
     const tcLabel = r ? (TC_NAME[L()][r.timeClass || "blitz"] || r.timeClass || "blitz") : "";
     const rec = c.record || { games: 0, win: 0, draw: 0, loss: 0, timeClass: "blitz", totalGames: 0 };

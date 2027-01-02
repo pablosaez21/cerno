@@ -1,14 +1,12 @@
 // Maia-3 input encoding and output decoding, ported from the official code
 // (CSSLab/maia3, AGPL-3.0: maia3/dataset.py, maia3/utils.py, maia3/models.py).
 // Pure TypeScript: the model itself runs in an adapter (src/core/maia-browser.ts).
-import { positionFromFen, parseStdUci, toStdUci } from "./chess";
+import { positionFromFen, toStdUci } from "./chess";
 
 export const MAIA_HISTORY = 8;
 export const MAIA_CHANNELS = 12;
 export const MAIA_TOKEN_DIM = MAIA_CHANNELS * MAIA_HISTORY; // 96 floats per square
 export const MAIA_VOCAB = 4096 + 256;
-/** The model clamps Elo to [0, 5000] and interpolates linearly; training covers ~600-2600. */
-export const MAIA_ELO_RANGE: [number, number] = [0, 5000];
 
 const PIECE_CHANNEL: Record<string, number> = { P: 0, N: 1, B: 2, R: 3, Q: 4, K: 5, p: 6, n: 7, b: 8, r: 9, q: 10, k: 11 };
 const PROMO = ["q", "r", "b", "n"];
@@ -89,7 +87,6 @@ export function maiaLegalMoves(fen: string): { uci: string; index: number }[] {
         const uci = toStdUci(pos, move);
         // chessops lists castling twice (king to rook and king two squares); keep one.
         if (out.some((m) => m.uci === uci)) continue;
-        if (!parseStdUci(pos, uci)) continue;
         out.push({ uci, index: maiaMoveIndex(uci, black) });
       }
     }

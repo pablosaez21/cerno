@@ -10,7 +10,6 @@ import {
   bandEdgesOn,
   categoryFor,
   DEFENSE_TAGS,
-  EDGE_STEP,
   BLITZ_TABLE,
   chesscomRapidFromBlitz,
   chesscomRapidFromLichess,
@@ -18,7 +17,6 @@ import {
   guessBand,
   latestRating,
   planFromFolio,
-  planOrder,
   WORKBOOK_EVIDENCE,
   WORKBOOK_SCALES,
   workbookPlan,
@@ -55,7 +53,6 @@ describe("band from the study", () => {
   it("Chess.com rapid is the band's own scale", () => {
     const g = guessBand({ value: 1250, source: "chesscom", timeClass: "rapid" })!;
     expect(g).toMatchObject({ id: "1200-1400", via: "chesscom_rapid", value: 1250, spread: 0 });
-    expect(g.lichessRapid).toEqual([1575, 1725]);
   });
   it("blitz and Lichess go through ChessGoals' table, with its spread", () => {
     for (const [b, r, l] of BLITZ_TABLE) {
@@ -90,7 +87,6 @@ describe("the bands read on the player's own scale", () => {
     expect(bandEdgesOn("chesscom_blitz")).toEqual([250, 500, 700, 950, 1200, 1450, 1700, 2000]);
     expect(bandEdgesOn("lichess_rapid")).toEqual([1150, 1300, 1450, 1600, 1750, 1850, 2000, 2150]);
     expect(bandEdgesOn("lichess_blitz")).toEqual([900, 1100, 1250, 1400, 1550, 1700, 1900, 2100]);
-    for (const s of WORKBOOK_SCALES) for (const e of bandEdgesOn(s)) expect(e % EDGE_STEP).toBe(0);
   });
   it("the middle of every band, on every scale, is the band a study with that rating would get", () => {
     for (const s of WORKBOOK_SCALES) {
@@ -113,9 +109,9 @@ describe("plan from the report's recommendations", () => {
     const gaps = [...Object.keys(CLASS_TAU), "demand:quiet"].map((id) => finding("profile_gap", id, { area: "profile", params: { gap: -90, ciLow: -150, ciHigh: -30, grade: "A" } }));
     for (const band of [700, 900, 1100, 1300, 1500, 1900]) {
       const plan = planOf(gaps, { profile: P, band, basis: "confirmed_vs_opponents" });
-      const picked = plan.picks.map((p) => p.key);
-      for (const [id, tau] of Object.entries(CLASS_TAU)) if (tau === null) expect(picked).not.toContain(id);
-      expect(picked).not.toContain("demand:quiet");
+      const picked = plan.picks.map((p) => p.findingId);
+      for (const [id, tau] of Object.entries(CLASS_TAU)) if (tau === null) expect(picked).not.toContain(`profile:${id}`);
+      expect(picked).not.toContain("profile:demand:quiet");
       for (const id of [...Object.keys(CLASS_TAU).filter((k) => CLASS_TAU[k] === null), "demand:quiet"]) {
         expect(plan.skipped.find((s) => s.findingId === `profile:${id}`)?.reason).toBe("no_spread");
       }
@@ -171,12 +167,6 @@ describe("plan from the report's recommendations", () => {
     expect(plan.picks[1].positions).toHaveLength(WORKBOOK_EVIDENCE);
     expect(plan.picks[1].gap).toBeUndefined();
     expect(plan.skipped.find((s) => s.findingId === "tactics:missed_tactic")?.reason).toBe("duplicate");
-  });
-  it("order: picks the band has, then the band's default order", () => {
-    const plan = planOf([finding("tactic_tag", "missed_mate"), finding("repertoire_leak", "x", { area: "openings" })]);
-    expect(planOrder("1200-1400", plan)).toEqual(["attack", "defense", "mixed", "endgame", "strategy"]);
-    expect(planOrder("800-1000", plan)).toEqual(["attack", "opening", "defense", "endgame"]);
-    expect(planOrder("1200-1400", undefined)).toEqual(["defense", "mixed", "attack", "endgame", "strategy"]);
   });
   it("without recommendations there is no pick, only the band", () => {
     const plan = planFromFolio({ eloScale: { shown: "chesscom" }, games: [{ timeClass: "blitz", color: "white", white: { rating: 900 }, black: {}, endTime: 1 }] });

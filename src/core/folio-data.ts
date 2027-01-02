@@ -269,15 +269,6 @@ function folioGame(row: Report["games"][number], g: AnalyzedGame | undefined, ju
   };
 }
 
-/** Every {gameId, ply} the interface can show as a diagram. */
-export function referencedPositions(report: Report): { gameId: string; ply: number }[] {
-  const out: { gameId: string; ply: number }[] = [];
-  for (const f of report.findings) out.push(...f.evidence);
-  for (const r of report.recommendations) out.push(...r.prescription.positions);
-  for (const x of report.repertoireFixes ?? []) out.push(...x.evidence);
-  return out;
-}
-
 export function buildFolioData(report: Report, analyzed: AnalyzedGame[], decisions: Decision[] = [], builtAt = Date.now()): FolioData {
   const byId = new Map(analyzed.map((g) => [g.game.id, g]));
   const judged = new Map(report.errors.map((e) => [keyOf(e.gameId, e.ply), e]));
@@ -286,7 +277,7 @@ export function buildFolioData(report: Report, analyzed: AnalyzedGame[], decisio
   // One source per study; `level.eloOffset` uses the same rule.
   const studySource: EloSource = analyzed.some((g) => g.game.source === "chesscom") ? "chesscom" : (analyzed[0]?.game.source ?? "pgn");
   const positions: Record<string, FolioPosition> = {};
-  for (const { gameId, ply } of referencedPositions(report)) {
+  for (const { gameId, ply } of report.findings.flatMap((f) => f.evidence)) {
     const k = keyOf(gameId, ply);
     if (judged.has(k) || positions[k]) continue;
     const g = byId.get(gameId);
@@ -319,15 +310,15 @@ export function buildFolioData(report: Report, analyzed: AnalyzedGame[], decisio
 }
 
 /** Positions that get an Elo ladder: every exercise, the recommendations, and the first evidence of each finding. */
-export function ladderTargets(data: FolioData, perFinding = 12, maxFindings = 12): { gameId: string; ply: number; why: "exercise" | "evidence" }[] {
+export function ladderTargets(data: FolioData): { gameId: string; ply: number; why: "exercise" | "evidence" }[] {
   const out = new Map<string, { gameId: string; ply: number; why: "exercise" | "evidence" }>();
   for (const list of Object.values(data.exercises)) for (const x of list) out.set(keyOf(x.gameId, x.ply), { gameId: x.gameId, ply: x.ply, why: "exercise" });
   const add = (gameId: string, ply: number) => {
     const k = keyOf(gameId, ply);
     if (!out.has(k)) out.set(k, { gameId, ply, why: "evidence" });
   };
-  for (const r of data.recommendations) r.prescription.positions.slice(0, perFinding).forEach((p) => add(p.gameId, p.ply));
-  for (const f of data.findings.slice(0, maxFindings)) f.evidence.slice(0, perFinding).forEach((p) => add(p.gameId, p.ply));
+  for (const r of data.recommendations) r.prescription.positions.slice(0, 12).forEach((p) => add(p.gameId, p.ply));
+  for (const f of data.findings.slice(0, 12)) f.evidence.slice(0, 12).forEach((p) => add(p.gameId, p.ply));
   return [...out.values()];
 }
 

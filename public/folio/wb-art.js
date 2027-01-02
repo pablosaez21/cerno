@@ -19,14 +19,14 @@
     blitz: `${sq(7.2, 7, 6.2, "url(#@)")}${sq(18.6, 18.4, 6.2, RED)}
       <path d="M20.6 2.6L8 17.3h6.9L10.6 29.6 25.6 13h-7.9z" style="fill:${BONE};stroke:${INK}"  stroke-width="2" paint-order="stroke"/>`,
   };
-  F.tcIcon = (k, cls = "") => {
+  F.tcIcon = (k) => {
     const id = "tc" + ++uid;
-    return `<svg class="tcico ${cls}" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><defs><pattern id="${id}" width="2.1" height="2.1" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.05" height="2.1" style="fill:${BONE}"/></pattern></defs><rect width="32" height="32" rx="7" style="fill:${INK}"/>${TC[k].replace(/@/g, id)}</svg>`;
+    return `<svg class="tcico" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><defs><pattern id="${id}" width="2.1" height="2.1" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.05" height="2.1" style="fill:${BONE}"/></pattern></defs><rect width="32" height="32" rx="7" style="fill:${INK}"/>${TC[k].replace(/@/g, id)}</svg>`;
   };
 
   /* ---------- the seven bands, from pawn to king ---------- */
   const RANKS = ["P", "P", "N", "B", "R", "Q", "K"];
-  F.rankPiece = (i, cls = "") => `<img class="rkp ${cls}" src="${F.piecePath()}/w${RANKS[i]}.svg" alt="" draggable="false">`;
+  F.rankPiece = (i) => `<img class="rkp" src="${F.piecePath()}/w${RANKS[i]}.svg" alt="" draggable="false">`;
 
   /** The same piece in ink, laid over the engraving: the chosen level is the one printed black (styles.css pours it). */
   F.rankInk = (i) => `<img class="rkp ink" src="${F.piecePath()}/b${RANKS[i]}.svg" alt="" draggable="false">`;

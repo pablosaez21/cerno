@@ -39,7 +39,7 @@ describe("version-3 recommendation targets", () => {
       mk("tactics:allowed_mate", "tactic_tag", "allowed_mate", 6), // below threshold (8)
       mk("tactics:allowed_tactic", "tactic_tag", "allowed_tactic", 15), // multi-move, not 1-move blunder
     ];
-    const ordered = orderV3Recommendations(findings, ["phase:opening", "demand:pawn"], 20);
+    const ordered = orderV3Recommendations(findings, ["phase:opening", "demand:pawn"]);
     expect(ordered.map((f) => f.id)).toEqual([
       "profile:phase:opening",
       "tactics:hanging_piece",
@@ -56,7 +56,7 @@ describe("repertoire", () => {
     finishDecision({
       gameId: game, ply: 3, mover: "player", color: "white", moveNumber: 2, phase: "opening", inScope: true, elo: 1800, eloOpp: 1800, fen, played,
       engineBest: "d4e5", moves: ["d4e5", "b1c3"], inSet: [true, true],
-      p: [[0.4, 0.5], [0.5, 0.4], [0.6, 0.3], [0.7, 0.2], [0.74, 0.1]], mass: [0.9, 0.9, 0.9, 0.9, 0.84], win: [55, 55 - lossPlayed], winPosition: 55,
+      p: [[0.4, 0.5], [0.5, 0.4], [0.6, 0.3], [0.7, 0.2], [0.74, 0.1]], mass: [0.9, 0.9, 0.9, 0.9, 0.84], win: [55, 55 - lossPlayed],
     });
 
   it("finds a recurring leak and a habit stronger players abandon", () => {

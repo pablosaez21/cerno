@@ -9,6 +9,7 @@ import { buildFolioData, FOLIO_DATA_VERSION, ladderTargets, type FolioData, type
 import { buildReport, type Report } from "@/core/report";
 import type { TimeClass } from "@/core/types";
 import { defaultPoolSize, type EnginePool, type LoadMode } from "@/core/engine";
+import { clearLocalCloudAndProgress } from "@/cloud/local-store";
 import { createCloudController, type CloudController } from "@/cloud/sync";
 import { classifyError, initAnalytics, track, trackFolioEvent } from "./analytics";
 import { keepScreenAwake } from "./awake";
@@ -39,7 +40,6 @@ export interface LiveState {
   status: "idle" | "running" | "done" | "cancelled" | "error" | "crashed";
   /** After "crashed": where the run was, and whether it can be resumed (not a pasted PGN: its text is not kept). */
   crash?: { stage: RunStage; resumable: boolean };
-  user?: string;
   max?: number;
   games?: number;
   backend?: "webgpu" | "wasm";
@@ -50,11 +50,10 @@ export interface LiveState {
   progress: number;
   stages: Record<string, Stage>;
   error?: string;
-  /** Stockfish workers in use, and the load mode that chose them. */
+  /** Stockfish workers in use. */
   workers?: number;
   /** Engines searching at once when the brake has taken some away (CPU pressure). */
   limit?: number;
-  load?: LoadMode;
   /** Game ids in the order played (oldest first): one square each on the wait's grid. */
   grid?: string[];
   /** Per game: what the wait shows of it so far. */
@@ -72,10 +71,6 @@ export interface StartInput {
   timeClasses: string[];
   pgn?: string;
   load?: LoadMode;
-  /** Run Maia-3 (default true). Not offered in the interface: for measurements. */
-  level?: boolean;
-  /** For measurements: brake off. */
-  brake?: boolean;
 }
 
 const PACE_KEY = "cerno.pace";
@@ -172,7 +167,7 @@ function createApp() {
   const interruptedMaia = crashed?.stage === "maia" || crashed?.stage === "ladder";
   if (crashed) {
     if (interruptedMaia) blockMaia(storage("localStorage"));
-    Object.assign(live, { status: "crashed", user: crashed.input.user, max: crashed.input.n, startedAt: crashed.startedAt, crash: { stage: crashed.stage, resumable: crashed.input.src !== "pgn" } });
+    Object.assign(live, { status: "crashed", max: crashed.input.n, startedAt: crashed.startedAt, crash: { stage: crashed.stage, resumable: crashed.input.src !== "pgn" } });
     track("analysis_crashed", {
       stage: crashed.stage, small_device: small,
       hidden: typeof crashed.hidden === "boolean" ? crashed.hidden : undefined,
@@ -205,9 +200,9 @@ function createApp() {
     const load = input.load ?? DEFAULT_LOAD;
     const workers = workersFor(load, readPace(), cores(), maxWorkers);
     const skipReason = interruptedMaia || maiaBlocked(storage("localStorage")) ? "blocked"
-      : maia === "off" ? "device_limit" : input.level === false ? "disabled" : undefined;
+      : maia === "off" ? "device_limit" : undefined;
     const level = !skipReason;
-    Object.assign(live, { status: "running", crash: undefined, user: input.user, max: input.n, games: undefined, backend: undefined, startedAt: Date.now(), endedAt: undefined, progress: 0, stages: {}, error: undefined, workers: undefined, limit: undefined, load, grid: undefined, byId: {}, findings: undefined, final: undefined });
+    Object.assign(live, { status: "running", crash: undefined, max: input.n, games: undefined, backend: undefined, startedAt: Date.now(), endedAt: undefined, progress: 0, stages: {}, error: undefined, workers: undefined, limit: undefined, grid: undefined, byId: {}, findings: undefined, final: undefined });
     track("analysis_started", {
       source: input.src,
       requested_games: input.n,
@@ -236,7 +231,7 @@ function createApp() {
     let pool: EnginePool | undefined;
     // The brake only in the default mode: "full" is for a computer left alone.
     const unwatch = watchPressure({
-      max: load === "soft" && input.brake !== false ? workers : undefined,
+      max: load === "soft" ? workers : undefined,
       onState: (s) => runDiag.pressureState(s),
       onLimit: (n) => {
         if (!isShown()) return;
@@ -393,6 +388,11 @@ function createApp() {
   async function wipeLocalDevice(): Promise<void> {
     abort?.abort();
     calibrating?.abort.abort();
+    const clearProgress = () => {
+      const local = storage("localStorage");
+      if (local) clearLocalCloudAndProgress(local);
+    };
+    clearProgress();
     await new Promise<void>((resolve) => {
       const req = indexedDB.deleteDatabase("cerno");
       req.onsuccess = req.onerror = () => resolve();
@@ -400,14 +400,8 @@ function createApp() {
       // one closes, but the page does not wait for it forever.
       req.onblocked = () => setTimeout(resolve, 3000);
     });
-    try {
-      Object.keys(localStorage)
-        .filter((k) => k.startsWith("cernod.ex.") || k.startsWith("cernod.wb.") || k === "cernod.lastInput" || k.startsWith("cerno.cloud."))
-        .forEach((k) => localStorage.removeItem(k));
-      unblockMaia(localStorage);
-    } catch {
-      // Storage blocked: nothing to delete.
-    }
+    clearProgress(); // Again: what a sync in flight wrote meanwhile.
+    unblockMaia(storage("localStorage"));
     location.hash = "#/";
     location.reload();
   }
@@ -419,12 +413,7 @@ function createApp() {
     onPrefsApplied: (prefs) => {
       const w = window as unknown as { F?: { state?: Record<string, unknown>; applySettings?: () => void } };
       if (!w.F?.state) return;
-      if (prefs.lang) w.F.state.lang = prefs.lang;
-      if (prefs.theme) w.F.state.theme = prefs.theme;
-      if (prefs.pieces) w.F.state.pieces = prefs.pieces;
-      if (prefs.board) w.F.state.board = prefs.board;
-      if (prefs.notation) w.F.state.notation = prefs.notation;
-      if (prefs.motion) w.F.state.motion = prefs.motion;
+      for (const k of ["lang", "theme", "pieces", "board", "notation", "motion"] as const) if (prefs[k]) w.F.state[k] = prefs[k];
       w.F.applySettings?.();
     },
     onStudyDownloaded: () => {

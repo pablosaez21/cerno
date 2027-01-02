@@ -22,6 +22,7 @@ export class El {
   classList = {
     contains: (name: string) => this.classes.includes(name),
     add: (name: string) => this.classList.toggle(name, true),
+    remove: (name: string) => this.classList.toggle(name, false),
     toggle: (name: string, on = !this.classes.includes(name)) => {
       this.attrs.class = [...this.classes.filter((c) => c !== name), ...(on ? [name] : [])].join(" ");
     },
@@ -70,6 +71,11 @@ export class El {
     this.nodes = this.nodes.filter((n) => !els.includes(n as El));
     els.forEach((e) => { e.parent = this; this.nodes.push(e); });
   }
+  prepend(el: El) { el.parent = this; this.nodes.unshift(el); }
+  remove() { if (this.parent) this.parent.nodes = this.parent.nodes.filter((n) => n !== this); this.parent = null; }
+  get parentElement() { return this.parent; }
+  get firstChild() { return this.nodes[0] ?? null; }
+  get lastChild(): El | string | null { return this.nodes.at(-1) ?? null; }
   matches(selector: string): boolean {
     return selector.split(",").some((one) => {
       const parts = one.trim().match(/^[a-z]+|[.#][\w-]+|\[[\w-]+(?:="[^"]*")?\]/gi) || [];

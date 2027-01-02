@@ -10,9 +10,6 @@ import {
   mergePrefs,
   mergeStudyExercises,
   mergeWorkbookBand,
-  sanitizePrefs,
-  sanitizeStudyExDoc,
-  sanitizeWorkbookBandDoc,
   studyPlayerOf,
   studySourceOf,
   WORKBOOK_BANDS,
@@ -25,7 +22,7 @@ import {
 } from "@/core/cloud-sync";
 import { FOLIO_DATA_VERSION } from "@/core/folio-data";
 import type { SavedStudy } from "@/folio/host";
-import { getSupabaseClient, isCloudConfigured, supabaseConfig } from "./client";
+import { getSupabaseClient, isCloudConfigured } from "./client";
 import { gunzipJson, gzipJson, toArrayBuffer, validateSavedStudy } from "./gzip";
 import {
   bumpLocalExEpoch,
@@ -62,36 +59,23 @@ export interface CloudStudyRow {
   folio_version: number;
   summary: StudySummary;
   blob_slot: number | null;
-  blob_bytes: number | null;
-  blob_sha256: string | null;
-}
-
-export interface CloudConflict {
-  localOwnerUid: string | null;
-  hasLocalStudy: boolean;
-  hasLocalProgress: boolean;
 }
 
 export interface CloudState {
   enabled: boolean;
-  /** Automatically detected from Supabase `/auth/v1/settings` (`external.google`). */
-  googleEnabled: boolean;
   status: CloudStatus;
   user?: { id: string; email?: string; provider?: string };
   handles: { chesscom?: string; lichess?: string };
   studies: CloudStudyRow[];
   lastSyncedAt?: number;
   error?: string;
-  conflict?: CloudConflict;
-  /** True when a newer study was pulled from the cloud and saved to IndexedDB. */
-  studyUpdated?: boolean;
+  conflict?: boolean;
 }
 
 interface SyncDocRow {
   scope: string;
   rev: number;
   data: Record<string, unknown>;
-  updated_at: string;
 }
 
 export interface CloudDeps {
@@ -113,6 +97,7 @@ function getLocalStorage(): Storage | undefined {
   }
 }
 
+const isOffline = () => navigator.onLine === false;
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function isRateLimitError(err: { code?: string; message?: string } | null | undefined): boolean {
@@ -138,7 +123,6 @@ export function createCloudController(deps: CloudDeps) {
 
   const state: CloudState = {
     enabled,
-    googleEnabled: false,
     status: enabled ? "loading" : "disabled",
     handles: {
       chesscom: initialHandles.chesscom ?? undefined,
@@ -215,7 +199,7 @@ export function createCloudController(deps: CloudDeps) {
       emit();
       return;
     }
-    if (typeof window !== "undefined" && window.location.search.includes("code=")) {
+    if (window.location.search.includes("code=")) {
       const cleanUrl = window.location.pathname + window.location.hash;
       window.history.replaceState({}, "", cleanUrl);
     }
@@ -235,39 +219,22 @@ export function createCloudController(deps: CloudDeps) {
       emit();
     }
 
-    // Probe enabled auth providers (public endpoint) so Google button appears only when enabled.
-    const cfg = supabaseConfig();
-    if (cfg && typeof fetch === "function") {
-      void fetch(`${cfg.url}/auth/v1/settings`, { headers: { apikey: cfg.key } })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j: { external?: { google?: boolean } } | null) => {
-          const g = Boolean(j?.external?.google);
-          if (g !== state.googleEnabled) {
-            state.googleEnabled = g;
-            emit();
-          }
-        })
-        .catch(() => {});
-    }
-
-    if (typeof window !== "undefined") {
-      window.addEventListener("online", () => {
-        if (state.user && (state.status === "offline" || dirtyScopes.size > 0)) {
-          void syncNow();
-        }
-      });
-      window.addEventListener("offline", () => {
-        if (state.user) {
-          state.status = "offline";
-          emit();
-        }
-      });
-      window.addEventListener("pagehide", () => {
-        if (state.user && dirtyScopes.size > 0) {
-          void syncNow();
-        }
-      });
-    }
+    window.addEventListener("online", () => {
+      if (state.user && (state.status === "offline" || dirtyScopes.size > 0)) {
+        void syncNow();
+      }
+    });
+    window.addEventListener("offline", () => {
+      if (state.user) {
+        state.status = "offline";
+        emit();
+      }
+    });
+    window.addEventListener("pagehide", () => {
+      if (state.user && dirtyScopes.size > 0) {
+        void syncNow();
+      }
+    });
   }
 
   async function handleSignedIn(uid: string): Promise<void> {
@@ -278,16 +245,11 @@ export function createCloudController(deps: CloudDeps) {
     }
     const meta = readCloudMeta(s);
     const localStudy = await deps.readStudy();
-    const localProg = hasLocalProgress(s);
 
     // Different account already owns the data in this browser -> ask before merging.
-    if (meta.ownerUid && meta.ownerUid !== uid && (localStudy || localProg)) {
+    if (meta.ownerUid && meta.ownerUid !== uid && (localStudy || hasLocalProgress(s))) {
       state.status = "needs_choice";
-      state.conflict = {
-        localOwnerUid: meta.ownerUid,
-        hasLocalStudy: Boolean(localStudy),
-        hasLocalProgress: localProg,
-      };
+      state.conflict = true;
       emit();
       return;
     }
@@ -306,7 +268,7 @@ export function createCloudController(deps: CloudDeps) {
     if (!state.user) return;
     const s = getLocalStorage();
     if (choice === "use_cloud") {
-      if (s) clearLocalCloudAndProgress(s, false);
+      if (s) clearLocalCloudAndProgress(s);
       const cache = await IdbCache.open();
       try {
         await cache?.setMeta("folio", undefined);
@@ -319,11 +281,6 @@ export function createCloudController(deps: CloudDeps) {
       meta.ownerUid = state.user.id;
       // The last upload went to the previous account.
       meta.lastStudyBuiltAt = undefined;
-      meta.lastStudySha256 = undefined;
-      if (choice === "use_cloud") {
-        meta.revs = {};
-        meta.basePrefs = undefined;
-      }
       writeCloudMeta(s, meta);
     }
     state.conflict = undefined;
@@ -331,11 +288,23 @@ export function createCloudController(deps: CloudDeps) {
     await syncNow();
   }
 
+  const listStudies = () =>
+    getSupabaseClient()!
+      .from("studies")
+      .select("built_at, source, player, folio_version, summary, blob_slot")
+      .order("built_at", { ascending: false })
+      .limit(30);
+
+  async function fetchDoc(scope: SyncScope): Promise<SyncDocRow | undefined> {
+    const { data } = await getSupabaseClient()!.from("sync_docs").select("scope, rev, data").eq("scope", scope).maybeSingle();
+    return (data as SyncDocRow | null) ?? undefined;
+  }
+
   async function pushDocWithRetry(
     scope: SyncScope,
     initialRemote: SyncDocRow | undefined,
     computeMerged: (remoteData: Record<string, unknown> | null) => Record<string, unknown>,
-  ): Promise<{ rev: number; data: Record<string, unknown> } | null> {
+  ): Promise<Record<string, unknown> | null> {
     const sb = getSupabaseClient();
     if (!sb) return null;
 
@@ -349,7 +318,7 @@ export function createCloudController(deps: CloudDeps) {
 
       // Avoid pointless writes if remote already matches merged exactly.
       if (remote && JSON.stringify(remote.data) === JSON.stringify(merged)) {
-        return { rev: remote.rev, data: merged };
+        return merged;
       }
 
       if (!remote) {
@@ -359,15 +328,10 @@ export function createCloudController(deps: CloudDeps) {
           .select("rev")
           .single();
         if (!error && data) {
-          return { rev: data.rev as number, data: merged };
+          return merged;
         }
         if (isDuplicateError(error)) {
-          const refreshed = await sb
-            .from("sync_docs")
-            .select("scope, rev, data, updated_at")
-            .eq("scope", scope)
-            .maybeSingle();
-          remote = (refreshed.data as SyncDocRow | null) ?? undefined;
+          remote = await fetchDoc(scope);
           continue;
         }
         throw error;
@@ -386,15 +350,10 @@ export function createCloudController(deps: CloudDeps) {
           throw error;
         }
         if (data && data.length > 0) {
-          return { rev: data[0].rev as number, data: merged };
+          return merged;
         }
         // Empty result = optimistic concurrency conflict: another device bumped `rev`.
-        const refreshed = await sb
-          .from("sync_docs")
-          .select("scope, rev, data, updated_at")
-          .eq("scope", scope)
-          .maybeSingle();
-        remote = (refreshed.data as SyncDocRow | null) ?? undefined;
+        remote = await fetchDoc(scope);
       }
     }
     return null;
@@ -440,7 +399,6 @@ export function createCloudController(deps: CloudDeps) {
       if (s) {
         const meta = readCloudMeta(s);
         meta.lastStudyBuiltAt = builtAtMs;
-        meta.lastStudySha256 = sha256;
         writeCloudMeta(s, meta);
       }
     }
@@ -469,7 +427,6 @@ export function createCloudController(deps: CloudDeps) {
     if (s) {
       const meta = readCloudMeta(s);
       meta.lastStudyBuiltAt = parsed.data.meta.builtAt;
-      meta.lastStudySha256 = row.blob_sha256 ?? undefined;
       writeCloudMeta(s, meta);
     }
     return parsed;
@@ -479,7 +436,7 @@ export function createCloudController(deps: CloudDeps) {
     const sb = getSupabaseClient();
     const s = getLocalStorage();
     if (!sb || !s || !state.user || state.status === "needs_choice") return;
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    if (isOffline()) {
       state.status = "offline";
       emit();
       return;
@@ -496,12 +453,8 @@ export function createCloudController(deps: CloudDeps) {
     try {
       // 1. Fetch remote docs and studies in parallel.
       const [docsRes, studiesRes] = await Promise.all([
-        sb.from("sync_docs").select("scope, rev, data, updated_at"),
-        sb
-          .from("studies")
-          .select("built_at, source, player, folio_version, summary, blob_slot, blob_bytes, blob_sha256")
-          .order("built_at", { ascending: false })
-          .limit(30),
+        sb.from("sync_docs").select("scope, rev, data"),
+        listStudies(),
       ]);
 
       if (docsRes.error) throw docsRes.error;
@@ -524,7 +477,6 @@ export function createCloudController(deps: CloudDeps) {
         const downloaded = await downloadActiveStudy(latestRemoteBlob);
         if (downloaded) {
           activeStudy = downloaded;
-          state.studyUpdated = true;
           deps.onStudyDownloaded?.(downloaded);
         }
       } else if (
@@ -535,11 +487,7 @@ export function createCloudController(deps: CloudDeps) {
         // The row goes in before its file, so a row of this same study does not prove that the file arrived.
         await uploadStudy(activeStudy);
         // Refresh study list so UI shows the newly saved study immediately.
-        const refreshed = await sb
-          .from("studies")
-          .select("built_at, source, player, folio_version, summary, blob_slot, blob_bytes, blob_sha256")
-          .order("built_at", { ascending: false })
-          .limit(30);
+        const refreshed = await listStudies();
         if (!refreshed.error && refreshed.data) {
           state.studies = refreshed.data as CloudStudyRow[];
         }
@@ -555,10 +503,9 @@ export function createCloudController(deps: CloudDeps) {
         mergePrefs(meta.basePrefs, localPrefs, r ? (r as unknown as PrefsDoc) : null) as unknown as Record<string, unknown>,
       );
       if (prefsResult) {
-        const finalPrefs = sanitizePrefs(prefsResult.data as unknown as PrefsDoc);
+        const finalPrefs = prefsResult as unknown as PrefsDoc;
         writeLocalPrefs(s, finalPrefs);
         meta.basePrefs = finalPrefs;
-        meta.revs.prefs = prefsResult.rev;
         refreshHandlesFromStorage();
         deps.onPrefsApplied?.(finalPrefs);
       }
@@ -576,9 +523,7 @@ export function createCloudController(deps: CloudDeps) {
           ) as unknown as Record<string, unknown>,
         );
         if (exResult) {
-          const finalEx = sanitizeStudyExDoc(exResult.data as unknown as StudyExDoc);
-          writeLocalStudyEx(s, finalEx, activeRawKeys);
-          meta.revs.ex = exResult.rev;
+          writeLocalStudyEx(s, exResult as unknown as StudyExDoc, activeRawKeys);
         }
       }
 
@@ -602,28 +547,23 @@ export function createCloudController(deps: CloudDeps) {
           ) as unknown as Record<string, unknown>,
         );
         if (wbResult) {
-          const finalBand = sanitizeWorkbookBandDoc(wbResult.data as unknown as WorkbookBandDoc);
-          writeLocalWorkbookBand(s, band, finalBand);
-          meta.revs[scope] = wbResult.rev;
+          writeLocalWorkbookBand(s, band, wbResult as unknown as WorkbookBandDoc);
         }
       }
 
-      const now = Date.now();
       // `exEpoch` and the last study were stored during this sync: the copy read at its start would undo them.
       writeCloudMeta(s, {
         ...readCloudMeta(s),
         ownerUid: state.user.id,
         basePrefs: meta.basePrefs,
-        revs: meta.revs,
-        lastSyncedAt: now,
       });
-      state.lastSyncedAt = now;
+      state.lastSyncedAt = Date.now();
       state.status = "synced";
       state.error = undefined;
     } catch (e) {
       // Restore dirty scopes so the next sync retries cleanly.
       for (const sc of pending) dirtyScopes.add(sc);
-      state.status = typeof navigator !== "undefined" && navigator.onLine === false ? "offline" : "error";
+      state.status = isOffline() ? "offline" : "error";
       state.error = formatError(e);
     }
     emit();
@@ -747,11 +687,7 @@ export function createCloudController(deps: CloudDeps) {
       state.status = enabled ? "signed_out" : "disabled";
       state.error = undefined;
       emit();
-      if (clearDevice) {
-        const s = getLocalStorage();
-        if (s) clearLocalCloudAndProgress(s, false);
-        await deps.clearDeviceData();
-      }
+      if (clearDevice) await deps.clearDeviceData();
     },
     async deleteAccount(): Promise<void> {
       const sb = getSupabaseClient();
@@ -788,8 +724,6 @@ export function createCloudController(deps: CloudDeps) {
 
       // Step 4: Sign out locally and wipe device data.
       await sb.auth.signOut({ scope: "local" });
-      const s = getLocalStorage();
-      if (s) clearLocalCloudAndProgress(s, false);
       handledUid = null;
       state.user = undefined;
       state.studies = [];
