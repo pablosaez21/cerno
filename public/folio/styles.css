@@ -852,6 +852,8 @@ details.why .why-b { display: block; margin: 6px 0 4px; padding-left: 10px; bord
 .sift .sub b { font-weight: 400; color: var(--ink); }
 .sift .stages { margin-top: 18px; }
 .sift .leave { margin-top: 12px; }
+.sift .minibox { margin-top: 14px; }
+.sift .minibox .btn { margin-top: 8px; }
 .counters { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 18px; border-top: 1px solid var(--ink); }
 .ctr { padding: 8px 8px 9px 0; border-bottom: 1px solid var(--rule-2); min-width: 0; }
 .ctr:not(:nth-child(3n + 1)) { padding-left: 10px; border-left: 1px solid var(--rule-2); }
