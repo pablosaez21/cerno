@@ -336,7 +336,7 @@ html[data-board="wood"] .cb { --cb-light: #f0d9b5; --cb-dark: #b58863; }
 .fig .ft { font-variant-caps: all-small-caps; letter-spacing: .06em; font-weight: 600; font-size: 15px; font-variant-numeric: lining-nums; }
 .fig .ft .fno { color: var(--red); margin-right: .3em; }
 .fig svg { width: 100%; height: auto; overflow: visible; font-family: var(--serif); }
-.fig figcaption { font-size: 14.5px; line-height: 1.45; color: var(--ink-2); margin-top: 10px; }
+.fig figcaption { font-size: 14.5px; line-height: 1.45; color: var(--ink-2); margin-top: 10px; font-style: italic; }
 .fig .readout { font-size: 15px; min-height: 2.9em; margin-top: 8px; font-variant-numeric: lining-nums tabular-nums; }
 .fig .readout b { font-weight: 600; }
 .ax text { fill: var(--ink-3); font-size: 12.5px; font-style: italic; font-variant-numeric: lining-nums; }
@@ -660,7 +660,7 @@ html:not(.mo) .pick-l, html:not(.mo) .pick-b svg { transition: none !important; 
 .exlibris pre .r { color: var(--red); }
 .exlibris pre .d { color: var(--ink-detail); }
 .exlibris .cap { font-size: 13.5px; color: var(--ink-2); margin: 10px auto 0; max-width: 34em; font-style: italic; }
-.foot-end { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 26px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 13.5px; color: var(--ink-3); }
+.foot-end { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 26px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 12.5px; color: var(--ink-3); }
 .foot-end a { min-height: 44px; display: inline-flex; align-items: center; color: var(--ink-2); }
 
 /* ---------- Toast ---------- */
@@ -723,15 +723,13 @@ html.rm .ring.draw > svg path, html.rm .paren > button.draw > svg path { animati
   .ribbon .by { font-size: 14px; color: var(--ink-2); margin-top: 6px; line-height: 1.35; }
   .ribbon nav { margin-top: 26px; position: relative; }
   .ribbon nav ol { list-style: none; padding: 0; margin: 0; position: relative; }
-  .ribbon nav ol::before { content: ""; position: absolute; left: 4px; top: 14px; bottom: 14px; border-left: 1px dashed var(--rule); }
-  .ribbon nav .fillline { position: absolute; left: 4px; top: 14px; width: 1px; background: var(--ink); transform-origin: top; transition: transform 300ms var(--ease-out); }
+  .ribbon nav ol::before { content: ""; position: absolute; left: 9px; top: 14px; bottom: 14px; border-left: 1px dashed var(--rule); }
+  .ribbon nav .fillline { position: absolute; left: 9px; top: 14px; width: 1px; background: var(--ink); transform-origin: top; transition: transform 300ms var(--ease-out); }
   html.mo .ribbon nav .fillline { transition: transform 620ms var(--ease-out); }
   html:not(.mo) .ribbon nav .fillline { transition: none; }
-  .ribbon nav a { display: grid; grid-template-columns: 22px 1fr; align-items: baseline; text-decoration: none; padding: 5px 0; font-size: 15.5px; color: var(--ink-2); line-height: 1.3; position: relative; }
-  .ribbon nav a .bul { width: 9px; height: 9px; border: 1px solid var(--ink-detail); background: var(--paper); align-self: center; transform: rotate(45deg); position: relative; z-index: 1; }
-  .ribbon nav a.past .bul { background: var(--ink); border-color: var(--ink); }
+  .ribbon nav a { display: grid; grid-template-columns: 30px 1fr; align-items: baseline; text-decoration: none; padding: 5px 0; font-size: 15.5px; color: var(--ink-2); line-height: 1.3; position: relative; }
+  .ribbon nav a .bul { width: 19px; height: 19px; background: var(--paper); display: grid; place-items: center; color: var(--ink-detail); align-self: center; position: relative; z-index: 1; }
   .ribbon nav a[aria-current="page"] { color: var(--ink); }
-  .ribbon nav a[aria-current="page"] .bul { background: var(--red); border-color: var(--red); }
   .ribbon nav a .rn { font-variant-numeric: lining-nums; font-style: italic; color: var(--ink-3); margin-right: 6px; }
   .ribbon nav a.gap { margin-top: 10px; }
   .ribbon nav a:hover { color: var(--ink); }
@@ -824,7 +822,6 @@ details.why summary::-webkit-details-marker { display: none; }
 details.why summary:hover { color: var(--red); }
 details.why[open] summary { color: var(--red); }
 details.why .why-b { display: block; margin: 6px 0 4px; padding-left: 10px; border-left: 1px solid var(--rule); font: normal 400 14.5px/1.5 var(--serif); color: var(--ink-2); max-width: 46em; }
-.fig figcaption { font-style: italic; }
 .fig figcaption .san { font-style: normal; }
 
 /* theme toggle */
@@ -894,7 +891,6 @@ html.rm .cell.s-a path { animation: none; stroke-dashoffset: 0; }
 .ascii-grid .rw { color: var(--ink); font-weight: 500; } .ascii-grid .rl { color: var(--ink-detail); } .ascii-grid .rd { color: var(--ink-2); } .ascii-grid .rq { color: var(--ink-detail); }
 .foot .exlibris { margin-top: 26px; }
 .foot .exlibris .cap { font-size: 13px; margin-top: 8px; }
-.foot-end { font-size: 12.5px; }
 .foot-end span { min-width: 0; }
 @media (prefers-reduced-motion: reduce) { .ascii .c { transition: opacity 200ms; } .ascii.sifting .c.ink { transform: none; } }
 html.rm .ascii .c { transition: opacity 200ms; } html.rm .ascii.sifting .c.ink { transform: none; }
@@ -1039,9 +1035,6 @@ html.theming .cb-sq, html.theming .dia-board { transition: background-color 480m
 .chno .chico { width: 46px; height: 46px; color: var(--ink); }
 @media (min-width: 1000px) {
   .chno .chico { width: 58px; height: 58px; }
-  .ribbon nav a { grid-template-columns: 30px 1fr; }
-  .ribbon nav ol::before, .ribbon nav .fillline { left: 9px; }
-  .ribbon nav a .bul, .ribbon nav a.past .bul, .ribbon nav a[aria-current="page"] .bul { width: 19px; height: 19px; border: 0; transform: none; background: var(--paper); display: grid; place-items: center; color: var(--ink-detail); }
   .ribbon nav a .bul .ico { width: 17px; height: 17px; opacity: .6; transition: opacity var(--dur-mod); }
   .ribbon nav a.past .bul { color: var(--ink-2); }
   .ribbon nav a.past .bul .ico, .ribbon nav a:hover .bul .ico { opacity: .85; }
@@ -1664,8 +1657,7 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
   .runhead.branded-head .wb-tostudy { margin-right: 4px; min-width: 34px; }
   .runhead.branded-head .wb-tostudy span { display: none; }
 }
-.sg-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; }
-.sg-line { margin-top: 20px; }
+.sg-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; margin-top: 20px; }
 .sg-line .linkbtn { min-height: 36px; }
 .sg-picker { max-width: 780px; margin: clamp(24px, 6svh, 64px) auto 0; }
 .sg-picker .cover-form { margin-top: 24px; }
