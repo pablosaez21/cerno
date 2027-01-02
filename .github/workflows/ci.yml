@@ -16,14 +16,16 @@ jobs:
         with:
           node-version: 24
       # The installed tree, not npm's download cache: `npm ci` took a third of the run.
-      # Any change to the lockfile or to the Node version installs from scratch.
+      # Any change to the lockfile or to the Node version installs from scratch, and main always
+      # does: a broken clean install cannot hide behind the cache.
       - id: node
-        run: echo "version=$(node -v)" >> "$GITHUB_OUTPUT"
+        run: echo "key=modules-${{ runner.os }}-${{ runner.arch }}-$(node -v)-${{ hashFiles('package-lock.json') }}" >> "$GITHUB_OUTPUT"
       - id: modules
+        if: github.event_name == 'pull_request'
         uses: actions/cache/restore@v4
         with:
           path: node_modules
-          key: modules-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.version }}-${{ hashFiles('package-lock.json') }}
+          key: ${{ steps.node.outputs.key }}
       - if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
       # Saved before the checks, so their own caches do not travel with it.
@@ -31,7 +33,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: node_modules
-          key: ${{ steps.modules.outputs.cache-primary-key }}
+          key: ${{ steps.node.outputs.key }}
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
