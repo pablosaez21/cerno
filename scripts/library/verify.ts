@@ -7,6 +7,7 @@
 // Usage: npx tsx scripts/library/verify.ts <band> [work dir] [--dry]
 import fs from "node:fs";
 import path from "node:path";
+import "../background";
 import { DEFAULT_SETTINGS } from "../../src/core/analyze";
 import { fenOf, playLine } from "../../src/core/chess";
 import { EnginePool } from "../../src/core/engine";

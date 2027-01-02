@@ -3,6 +3,7 @@
 // Usage: npx tsx scripts/report.ts <chesscom-games.json> <username> <cacheDir> [out.json] [maia.onnx]
 // DECISIONS=<file.jsonl> reuses peer decisions built by scripts/peers/build.ts instead of running Maia.
 import fs from "node:fs";
+import "./background";
 import * as ort from "onnxruntime-web";
 import { analyzeGames, DEFAULT_SETTINGS } from "../src/core/analyze";
 import { EnginePool } from "../src/core/engine";

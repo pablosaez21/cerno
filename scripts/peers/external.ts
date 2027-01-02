@@ -6,6 +6,7 @@
 // Data stays local (research only).
 import fs from "node:fs";
 import path from "node:path";
+import "../background";
 import * as ort from "onnxruntime-web";
 import { EnginePool } from "../../src/core/engine";
 import { MaiaRunner } from "../../src/core/maia-ort";

@@ -5,6 +5,7 @@
 // MAXG=n limits the games (most recent first).
 import fs from "node:fs";
 import path from "node:path";
+import "../background";
 import * as ort from "onnxruntime-web";
 import { analyzeGames, DEFAULT_SETTINGS } from "../../src/core/analyze";
 import { EnginePool } from "../../src/core/engine";
