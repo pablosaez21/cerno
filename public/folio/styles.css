@@ -147,7 +147,6 @@ em, i { font-style: italic; }
 .runhead.branded-head .doors button:first-child { margin-left: -10px; }
 .runhead.branded-head .wb-tostudy { margin-right: 10px; white-space: nowrap; }
 .runhead.branded-head .acct-btn { margin-right: 4px; }
-@media (max-width: 380px) { .has-doors .runhead:not(.branded-head) { gap: 2px; } .has-doors .runhead:not(.branded-head) .doors { margin-left: -7px; } .has-doors .runhead:not(.branded-head) .doors button { padding: 0 7px; font-size: 16.5px; } .has-doors .runhead:not(.branded-head) .doors button::after { left: 7px; right: 7px; } .has-doors .runhead:not(.branded-head) .lang button { min-width: 32px; padding: 0 4px; } }
 html.mo .doors button::after { transition: transform var(--dur-slow) var(--ease-out); }
 @media (hover: hover) { .doors button:hover { color: var(--ink); } }
 .runhead .where { flex: 1; min-width: 0; font-size: 15px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -190,13 +189,11 @@ main { display: block; min-height: 60vh; }
 /* Typographic roles */
 .kicker { font-variant-caps: all-small-caps; letter-spacing: .07em; font-size: 15px; color: var(--ink-2); font-variant-numeric: lining-nums; }
 .title { font: 400 38px/1.06 var(--serif); letter-spacing: -.018em; margin-top: 6px; }
-.title em { font-style: italic; }
 .chno { font: italic 300 64px/0.9 var(--serif); color: var(--ink); letter-spacing: -.03em; font-variant-numeric: lining-nums; }
 .lede { font-size: 19px; line-height: 1.5; margin-top: 18px; color: var(--ink); }
 .prose p + p { margin-top: .8em; }
 .prose { font-size: 17.5px; }
 .h2 { font: 400 26px/1.15 var(--serif); letter-spacing: -.012em; }
-.h2 em { font-style: italic; }
 .h3 { font: 600 19px/1.25 var(--serif); }
 .secno { font-variant-numeric: lining-nums tabular-nums; color: var(--red); font-weight: 400; margin-right: .35em; }
 .muted { color: var(--ink-2); }
@@ -772,7 +769,6 @@ html.rm .ring.draw > svg path, html.rm .paren > button.draw > svg path { animati
   .foot { max-width: 1180px; margin: 64px auto 0; padding: 0 var(--gutter) 30px; }
   .exlibris pre { font-size: 12.5px; }
   .toast { bottom: 24px; }
-  .ts-ctrl { position: static; }
   .figs b { font-size: 34px; }
 }
 @media (min-width: 1000px) and (max-width: 1240px) { .row { gap: 0 44px; } .desk-head { gap: 0 44px; } }
@@ -852,7 +848,6 @@ details.why .why-b { display: block; margin: 6px 0 4px; padding-left: 10px; bord
 
 /* the wait: Criba's sift, printed, with Folio's galley proof in the corner */
 .sift { max-width: 1240px; margin: 0 auto; padding: 4px var(--gutter) 0; display: flex; flex-direction: column; }
-.sift > .col { display: contents; }
 .w-a { order: 1; } .w-k { order: 2; } .w-b { order: 3; margin-top: 16px; } .w-g { order: 4; } .w-f { order: 5; } .w-d { order: 6; } .sift > .ts-ctrl { order: 7; }
 .sift .ts-lead { font-size: 31px; min-height: 0; }
 .sift .ts-lead em { font-style: italic; color: var(--red); }
@@ -923,7 +918,7 @@ html.rm .ascii .c { transition: opacity 200ms; } html.rm .ascii.sifting .c.ink {
 }
 /* wait, phone: the galley board sits in the top-right corner, its caption runs under the title */
 @media (max-width: 999.98px) {
-  .sift { display: grid; grid-template-columns: minmax(0, 1fr) 104px; column-gap: 16px; grid-template-areas: "a g" "c c" "k k" "b b" "f f" "d d" "e e"; }
+  .sift { display: grid; grid-template-columns: minmax(0, 1fr) 98px; column-gap: 16px; grid-template-areas: "a g" "c c" "k k" "b b" "f f" "d d" "e e"; }
   .sift > .col, .sift .galley { display: contents; }
   .sift .w-a { grid-area: a; } .sift .gl-board { grid-area: g; align-self: start; margin-top: 30px; width: 100%; min-width: 0; }
   /* the board takes the column's width, never its content's (it overflowed the screen on an iPhone) */
@@ -946,7 +941,6 @@ html.rm .ascii .c { transition: opacity 200ms; } html.rm .ascii.sifting .c.ink {
   :root:not([data-theme="light"]) .cb:not(#pv-book *) { --cb-hl-last: oklch(0.69 0.165 27 / 0.22); }
   :root:not([data-theme="light"]) .dia-board:not(#pv-book *) { box-shadow: 0 0 0 1px var(--ink-detail), 0 0 0 3px var(--paper), 0 0 0 4.5px var(--ink-detail); }
 }
-@media (max-width: 999.98px) { .sift { grid-template-columns: minmax(0, 1fr) 98px; } }
 
 /* =================== Motion =================== */
 /* One language, taken from the Maia figure: parts fade up a few pixels out of a soft blur, once, as they come
@@ -1006,9 +1000,8 @@ html.mo .ex-msg.ok.sw-in .mk { display: inline-block; animation: markIn 460ms va
 html.mo .ex-msg.no.sw-in { animation: settle 420ms var(--ease-out) both; }
 @keyframes settle { from { opacity: 0; transform: translateX(6px); filter: blur(2px); } }
 
-/* dock indicator, segmented controls */
+/* dock indicator */
 html.mo .dock .dk-ind { transition: transform 460ms var(--ease-out), opacity var(--dur-mod); }
-html.mo .seg button { transition: transform var(--dur-mod) var(--ease-out); }
 
 /* presses: everything you tap gives a little (scale .97), released on the same curve */
 html.mo :is(.opt, .seg button, .themebtn, .lang button, .dots a, .paren > button, .paren > a, .dia-nav a) { transition: transform var(--dur-mod) var(--ease-out); }
@@ -1342,7 +1335,6 @@ html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-
 .wb-rec a.num { margin-right: 3px; }
 /* workbook: replay a refutation on the board */
 .linkbtn { font: inherit; font-size: .92em; background: none; border: 0; padding: 0; color: var(--red); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
-.linkbtn:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 
 /* =================== Workbook: front page =================== */
 .wbh { padding: 14px var(--gutter) 40px; max-width: 1180px; margin: 0 auto; }
@@ -1668,7 +1660,6 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
   .has-doors .runhead:not(.branded-head) .doors button::after { left: 5px; right: 5px; }
 }
 .sg { max-width: 1180px; margin: auto; padding: 12px var(--gutter) 54px; }
-.sg [hidden] { display: none; }
 @media (max-width: 640px) {
   .runhead.branded-head .wb-tostudy { margin-right: 4px; min-width: 34px; }
   .runhead.branded-head .wb-tostudy span { display: none; }
