@@ -2,7 +2,8 @@
 // Maia-3, and writes every qualified position with its evidence as JSON lines.
 // Usage: npx tsx scripts/library/analyse.ts <band> <work dir> [categories...]
 //   <work dir> holds cand-games.jsonl and cand-puzzles.jsonl (from scan-*.ts) and gets
-//   cache/ and qualified-<category>.jsonl.
+//   qualified-<category>.jsonl. Engine, tablebase and Maia results go to ~/.cache/cerno/library
+//   (CERNO_LIBRARY_CACHE), shared by every band; an old <work dir>/cache is still read.
 // Env: WORKERS (native Stockfish processes, default 9), MAX_<CAT> (candidates per category),
 //      MAIA_MODEL (default public/models/maia3-5m.onnx).
 import fs from "node:fs";

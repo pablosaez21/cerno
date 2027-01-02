@@ -14,7 +14,7 @@ import { isMateAfter, LOSS_THRESHOLD, type LibraryBandFile, type LibraryItem } f
 import { winPercentFor } from "../../src/core/winprob";
 import type { PositionEval } from "../../src/core/types";
 import { nodeTransport } from "../node-engine";
-import { JsonlCache } from "./tools";
+import { JsonlCache } from "./jsonl-cache";
 
 const [bandId, ...rest] = process.argv.slice(2);
 const dry = rest.includes("--dry"), work = rest.find((x) => !x.startsWith("--"));
