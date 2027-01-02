@@ -3,6 +3,7 @@
 // `window.CernoApp`: start an analysis, follow its progress, open the result.
 import { DEFAULT_SETTINGS } from "@/core/analyze";
 import { IdbCache } from "@/core/browser";
+import { forgetMaiaFiles, stopPrefetch } from "@/core/maia-files";
 import { CARD_VERSION, cardFromFolio } from "@/core/card";
 import { planFromFolio, WORKBOOK_PLAN_VERSION } from "@/core/workbook-plan";
 import { buildFolioData, FOLIO_DATA_VERSION, ladderTargets, type FolioData, type FolioElo } from "@/core/folio-data";
@@ -22,7 +23,7 @@ import { blockMaia, clearRun, devicePlan, maiaBlocked, markRun, markStage, takeC
 import { calibrated, current, DEFAULT_LOAD, estimates, formatSecs, learn, workersFor, type Pace } from "./pace";
 import { hasPressure, watchPressure } from "./pressure";
 import { StageBoard, type Stage } from "./progress";
-import { readSingle, recentGames, reviewSingle } from "./single";
+import { gamesToReview, prepareReview, readSingle, reviewSingle } from "./single";
 import { runAnalysis, type RunProgress, type SourceInput } from "./run";
 
 export const FOLIO_KEY = "folio";
@@ -393,6 +394,7 @@ function createApp() {
       if (local) clearLocalCloudAndProgress(local);
     };
     clearProgress();
+    await forgetMaiaFiles();
     await new Promise<void>((resolve) => {
       const req = indexedDB.deleteDatabase("cerno");
       req.onsuccess = req.onerror = () => resolve();
@@ -428,17 +430,27 @@ function createApp() {
     },
   });
 
+  const stockfishOnly = () => maia === "off" || interruptedMaia || maiaBlocked(storage("localStorage"));
+  // A study under way downloads Maia for itself.
+  const noPrefetch = () => stockfishOnly() || live.status === "running";
+
   return {
     live,
     defaultGames,
     get stockfishOnly() {
-      return maia === "off" || interruptedMaia || maiaBlocked(storage("localStorage"));
+      return stockfishOnly();
     },
-    recentGames,
+    recentGames: (source: "lichess" | "chesscom", user: string, signal?: AbortSignal) => gamesToReview(noPrefetch(), source, user, signal),
+    /** A username typed in the form, or a game pasted there. */
+    prepareReview(text?: string) {
+      if (!noPrefetch()) prepareReview(text);
+    },
+    /** The person left the form. */
+    dropReview: stopPrefetch,
     reviewSingle(input: Parameters<typeof reviewSingle>[0], progress: Parameters<typeof reviewSingle>[1], signal: AbortSignal) {
       calibrating?.abort.abort();
       const release = small ? keepScreenAwake() : undefined;
-      return reviewSingle(input, progress, signal, { small, blocked: maia === "off" || interruptedMaia || maiaBlocked(storage("localStorage")), workers: defaultPoolSize(cores(), maxWorkers) }).finally(release);
+      return reviewSingle(input, progress, signal, { small, blocked: stockfishOnly(), workers: defaultPoolSize(cores(), maxWorkers) }).finally(release);
     },
     cloud,
     onChange(fn: () => void) {

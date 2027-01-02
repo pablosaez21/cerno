@@ -29,7 +29,7 @@ Static build: `npm run build` writes `out/`, and `node scripts/serve-out.mjs` se
 
 ## How it works
 
-Games come from the public Chess.com and Lichess APIs or from a PGN file. Stockfish 19 (WASM, lite net) runs in Web Workers, with a faster build of our own where the browser has relaxed SIMD and the npm one elsewhere (same output; [engine/README.md](engine/README.md)). Maia-3 (5M, ONNX) runs in its own worker with onnxruntime-web, and results are cached in IndexedDB.
+Games come from the public Chess.com and Lichess APIs or from a PGN file. Stockfish 19 (WASM, lite net) runs in Web Workers, with a faster build of our own where the browser has relaxed SIMD and the npm one elsewhere (same output; [engine/README.md](engine/README.md)). Maia-3 (5M, ONNX) runs in its own worker with onnxruntime-web, and results are cached in IndexedDB. Maia's model and runtime (24.5 MB compressed) download once, resume after a dropped connection, are checked against pinned hashes and stay in the Cache API (`src/core/maia-files.ts`). On the single-game form they start downloading when someone types a username, searches or pastes a game that would use Maia, never on merely opening it, with data saver or on 2G.
 
 1. Fetch the last N games (`src/core/sources.ts`).
 2. Pass 1 searches every position once at 60k nodes. Pass 2 searches the player's moves that lose win probability at 500k nodes with MultiPV 2, before and after the move (`src/core/analyze.ts`).

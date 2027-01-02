@@ -7,11 +7,12 @@ import { defaultPoolSize } from "@/core/engine";
 import { eloLadder } from "@/core/folio-data";
 import { parseGameMoves } from "@/core/game";
 import { MAIA_MODELS, MaiaClient } from "@/core/maia-browser";
+import { prefetchMaia, stopPrefetch } from "@/core/maia-files";
 import { evaluatePeers, peerMoves, predictMoves } from "@/core/peer-analysis";
 import { openingOf } from "@/core/phase";
 import type { PeerInput } from "@/core/report";
 import { buildSingleGame, SINGLE_VERSION, singleLadderTargets, singleScope, type SingleGame } from "@/core/single-game";
-import { fetchChesscomGames, fetchLichessGame, fetchLichessGames, SingleInputError, singlePgn, type FetchFn, type SingleRecord } from "@/core/sources";
+import { fetchChesscomGames, fetchLichessGame, fetchLichessGames, lichessGameId, SingleInputError, singlePgn, type FetchFn, type SingleRecord } from "@/core/sources";
 import type { Color, GameRecord } from "@/core/types";
 import { classifyError, track } from "./analytics";
 import { browserPlan, browserPool } from "./engines";
@@ -39,6 +40,38 @@ export async function recentGames(source: "lichess" | "chesscom", user: string, 
   });
 }
 
+/**
+ * Someone is about to review a game: Maia's files start downloading while they choose it. Not for
+ * merely opening the form: it is some 24 MB, once per browser. Given a pasted text, only for a
+ * review that would use Maia.
+ */
+export function prepareReview(text?: string): void {
+  const { connection: net } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
+  if (net?.saveData || /2g$/.test(net?.effectiveType ?? "") || browserPlan().maia === "off") return;
+  if (text !== undefined) {
+    try {
+      if (/^https?:\/\//i.test(text.trim())) lichessGameId(text);
+      else if (singleScope(singlePgn(text))) return;
+    } catch {
+      return; // Not a game yet.
+    }
+  }
+  prefetchMaia(model);
+}
+
+/** The same search, downloading Maia meanwhile unless none of the games would use it. */
+export async function gamesToReview(blocked: boolean, source: "lichess" | "chesscom", user: string, signal?: AbortSignal) {
+  if (!blocked) prepareReview();
+  try {
+    const list = await recentGames(source, user, signal);
+    if (list.every(({ game }) => singleScope(game))) stopPrefetch();
+    return list;
+  } catch (e) {
+    stopPrefetch();
+    throw e;
+  }
+}
+
 type SingleInput = { game: GameRecord } | { text: string; user: string; side: Color };
 type Progress = (phase: "fetch" | "pass1" | "pass2" | "population" | "ladder", fraction: number) => void;
 
@@ -50,6 +83,7 @@ export async function reviewSingle(
 ): Promise<{ review: SingleGame; saved: boolean }> {
   const method = "game" in input ? "recent" : /^https?:\/\//i.test(input.text.trim()) ? "url" : "pgn";
   track("single_game_started", { method });
+  signal.addEventListener("abort", stopPrefetch, { once: true });
   try {
     signal.throwIfAborted();
     onProgress("fetch", 0);
@@ -73,6 +107,7 @@ export async function reviewSingle(
       void cache?.close();
     }
   } catch (e) {
+    stopPrefetch();
     track("single_game_failed", { method, reason: e instanceof SingleInputError ? e.code : classifyError(e) });
     throw e;
   }
@@ -97,6 +132,7 @@ async function runSingle(game: SingleRecord, workers: number, cache: IdbCache | 
     }
   };
   const enabled = !blocked && !singleScope(game);
+  if (!enabled) stopPrefetch();
   // Start loading during pass 1 on desktops. Low-memory devices defer Maia.
   const loading = enabled && !small ? load() : undefined;
   const compare = async (a: AnalyzedGame): Promise<PeerInput | undefined> => {
