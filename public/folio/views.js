@@ -547,7 +547,7 @@
     <div class="row full"><div class="v">
       ${list.length ? `<ul class="glist">${list.map((g) => {
         const o = M.opponent(g), sc = M.score(g);
-        return `<li><a href="#/game/${encodeURIComponent(g.id)}" data-gid="${g.id}"><span class="gn">${g.no}.</span><span class="go">${esc(o.name)}${o.rating != null ? `<small>${o.rating}</small>` : ""}</span><span class="gr ${sc === 0 ? "l" : ""}">${sc === 0.5 ? "½" : sc} <span class="faint" style="font-size:13px">${g.color === "white" ? (es() ? "bl." : "W") : (es() ? "ng." : "B")}</span></span>
+        return `<li><a href="#/game/${encodeURIComponent(g.id)}" data-gid="${esc(g.id)}"><span class="gn">${g.no}.</span><span class="go">${esc(o.name)}${o.rating != null ? `<small>${o.rating}</small>` : ""}</span><span class="gr ${sc === 0 ? "l" : ""}">${sc === 0.5 ? "½" : sc} <span class="faint" style="font-size:13px">${g.color === "white" ? (es() ? "bl." : "W") : (es() ? "ng." : "B")}</span></span>
           <span class="gd">${gameSummary(g)}</span></a></li>`;
       }).join("")}</ul>` : `<p class="muted">${t("app.none")}</p>`}
     </div></div></div>`;
@@ -593,7 +593,9 @@
     });
     return score + (g.result ? ` <b class="num">${M.pgnResult(g)}</b>` : "");
   };
-  F.route(/^\/game\/([^/]+)(?:\/(\d+))?$/, (id, plyStr) => {
+  F.route(/^\/game\/(.+)$/, (rest) => {
+    // The id of a pasted PGN game can carry its site's URL, slashes included, and so can look like an id and a ply.
+    const [, id, plyStr] = (!M.gameById[rest] && /^(.+)\/(\d+)$/.exec(rest)) || [rest, rest];
     const g = M.gameById[id];
     if (!g) return { html: notFoundPage() };
     const errs = (M.errorsByGame[id] || []).slice().sort((a, b) => a.ply - b.ply);

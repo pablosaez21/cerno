@@ -317,11 +317,12 @@ export function createCloudController(deps: CloudDeps) {
     if (s) {
       const meta = readCloudMeta(s);
       meta.ownerUid = state.user.id;
+      // The last upload went to the previous account.
+      meta.lastStudyBuiltAt = undefined;
+      meta.lastStudySha256 = undefined;
       if (choice === "use_cloud") {
         meta.revs = {};
         meta.basePrefs = undefined;
-        meta.lastStudyBuiltAt = undefined;
-        meta.lastStudySha256 = undefined;
       }
       writeCloudMeta(s, meta);
     }
@@ -528,9 +529,10 @@ export function createCloudController(deps: CloudDeps) {
         }
       } else if (
         activeStudy &&
-        (!latestRemoteBlob || localBuiltAt > remoteBuiltAt) &&
+        localBuiltAt >= remoteBuiltAt &&
         meta.lastStudyBuiltAt !== localBuiltAt
       ) {
+        // The row goes in before its file, so a row of this same study does not prove that the file arrived.
         await uploadStudy(activeStudy);
         // Refresh study list so UI shows the newly saved study immediately.
         const refreshed = await sb
@@ -607,9 +609,14 @@ export function createCloudController(deps: CloudDeps) {
       }
 
       const now = Date.now();
-      meta.lastSyncedAt = now;
-      meta.ownerUid = state.user.id;
-      writeCloudMeta(s, meta);
+      // `exEpoch` and the last study were stored during this sync: the copy read at its start would undo them.
+      writeCloudMeta(s, {
+        ...readCloudMeta(s),
+        ownerUid: state.user.id,
+        basePrefs: meta.basePrefs,
+        revs: meta.revs,
+        lastSyncedAt: now,
+      });
       state.lastSyncedAt = now;
       state.status = "synced";
       state.error = undefined;

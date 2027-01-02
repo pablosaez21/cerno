@@ -42,8 +42,8 @@
       const inner = `<svg viewBox="0 0 40 40" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="40" y1="20" y2="20" class="mid"/><path d="${curvePath(g)}" pathLength="1"/></svg>${opts.pips === false ? "" : `<span class="pips">${pips(g)}</span>`}`;
       const lab = `${t("g.game", { n: g.no })}. ${t("g." + g.result)} ${esc(M.opponent(g).name)}.`;
       return opts.link
-        ? `<a href="#/game/${encodeURIComponent(g.id)}" class="cell r-${g.result} s-${s}${dim}" data-id="${g.id}" aria-label="${lab}" title="${lab}">${inner}</a>`
-        : `<span class="cell r-${g.result} s-${s}${dim}" data-id="${g.id}">${inner}</span>`;
+        ? `<a href="#/game/${encodeURIComponent(g.id)}" class="cell r-${g.result} s-${s}${dim}" data-id="${esc(g.id)}" aria-label="${lab}" title="${lab}">${inner}</a>`
+        : `<span class="cell r-${g.result} s-${s}${dim}" data-id="${esc(g.id)}">${inner}</span>`;
     }).join("");
     return `<div class="grid10 ${opts.cls || ""}" ${opts.link ? `role="list"` : `role="img" aria-label="${t("sv.grid")}"`}>${cells}</div>`;
   };
