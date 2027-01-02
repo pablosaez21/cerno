@@ -10,6 +10,7 @@ import {
   mergePrefs,
   mergeStudyExercises,
   mergeWorkbookBand,
+  sameJson,
   studyPlayerOf,
   studySourceOf,
   WORKBOOK_BANDS,
@@ -316,8 +317,8 @@ export function createCloudController(deps: CloudDeps) {
       }
       const merged = computeMerged(remote ? remote.data : null);
 
-      // Avoid pointless writes if remote already matches merged exactly.
-      if (remote && JSON.stringify(remote.data) === JSON.stringify(merged)) {
+      // Avoid pointless writes if remote already matches merged.
+      if (remote && sameJson(remote.data, merged)) {
         return merged;
       }
 
@@ -496,35 +497,45 @@ export function createCloudController(deps: CloudDeps) {
       const activeRawKeys = extractStudyExerciseKeys(activeStudy?.data);
       const activeHashedKeys = new Set(activeRawKeys.map(hashExerciseKey));
 
+      // Each scope is its own row with its own `rev` and cooldown, so all of them are pushed at once (9 at most).
+      // One that fails does not stop the others, and only it stays dirty.
+      const uid = state.user.id;
+      const pushes: Promise<void>[] = [];
+      const errors: unknown[] = [];
+      const syncDoc = <T extends object>(scope: SyncScope, merge: (remote: T | null) => T, apply: (merged: T) => void) => {
+        const push = async () => {
+          try {
+            const merged = await pushDocWithRetry(
+              scope,
+              remoteDocs.get(scope),
+              (r) => merge(r as T | null) as Record<string, unknown>,
+            );
+            if (merged) {
+              apply(merged as T);
+              pending.delete(scope);
+            }
+          } catch (e) {
+            pending.add(scope);
+            errors.push(e);
+          }
+        };
+        pushes.push(push());
+      };
+
       // 3. Merge & push `prefs`.
       const localPrefs = readLocalPrefs(s);
-      const remotePrefsRow = remoteDocs.get("prefs");
-      const prefsResult = await pushDocWithRetry("prefs", remotePrefsRow, (r) =>
-        mergePrefs(meta.basePrefs, localPrefs, r ? (r as unknown as PrefsDoc) : null) as unknown as Record<string, unknown>,
-      );
-      if (prefsResult) {
-        const finalPrefs = prefsResult as unknown as PrefsDoc;
+      syncDoc<PrefsDoc>("prefs", (r) => mergePrefs(meta.basePrefs, localPrefs, r), (finalPrefs) => {
         writeLocalPrefs(s, finalPrefs);
         meta.basePrefs = finalPrefs;
         refreshHandlesFromStorage();
         deps.onPrefsApplied?.(finalPrefs);
-      }
+      });
 
       // 4. Merge & push study exercises (`ex`).
       const localEx = readLocalStudyEx(s);
-      const remoteExRow = remoteDocs.get("ex");
-      const hasExData = Object.keys(localEx.items).length > 0 || localEx.epoch > 0 || Boolean(remoteExRow);
-      if (hasExData || pending.has("ex")) {
-        const exResult = await pushDocWithRetry("ex", remoteExRow, (r) =>
-          mergeStudyExercises(
-            localEx,
-            r ? (r as unknown as StudyExDoc) : null,
-            activeHashedKeys,
-          ) as unknown as Record<string, unknown>,
-        );
-        if (exResult) {
-          writeLocalStudyEx(s, exResult as unknown as StudyExDoc, activeRawKeys);
-        }
+      if (Object.keys(localEx.items).length > 0 || localEx.epoch > 0 || remoteDocs.has("ex") || pending.has("ex")) {
+        syncDoc<StudyExDoc>("ex", (r) => mergeStudyExercises(localEx, r, activeHashedKeys), (ex) =>
+          writeLocalStudyEx(s, ex, activeRawKeys));
       }
 
       // 5. Merge & push workbook bands (`wb:<band>`) that exist locally or remotely.
@@ -537,18 +548,16 @@ export function createCloudController(deps: CloudDeps) {
       }
       for (const band of WORKBOOK_BANDS) {
         if (!bandsToSync.has(band)) continue;
-        const scope: SyncScope = `wb:${band}`;
         const localBand = readLocalWorkbookBand(s, band);
-        const remoteBandRow = remoteDocs.get(scope);
-        const wbResult = await pushDocWithRetry(scope, remoteBandRow, (r) =>
-          mergeWorkbookBand(
-            localBand,
-            r ? (r as unknown as WorkbookBandDoc) : null,
-          ) as unknown as Record<string, unknown>,
-        );
-        if (wbResult) {
-          writeLocalWorkbookBand(s, band, wbResult as unknown as WorkbookBandDoc);
-        }
+        syncDoc<WorkbookBandDoc>(`wb:${band}`, (r) => mergeWorkbookBand(localBand, r), (wb) =>
+          writeLocalWorkbookBand(s, band, wb));
+      }
+
+      await Promise.all(pushes);
+      if (errors.length > 0) {
+        // Preferences that did arrive are the base of the next merge, unless the user signed out meanwhile.
+        if (state.user?.id === uid) writeCloudMeta(s, { ...readCloudMeta(s), basePrefs: meta.basePrefs });
+        throw errors[0];
       }
 
       // `exEpoch` and the last study were stored during this sync: the copy read at its start would undo them.

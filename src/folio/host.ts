@@ -1,13 +1,11 @@
 // Hosts the Folio interface (plain scripts in public/folio/) inside the Next page.
 // It loads the saved study, injects the scripts in order, and exposes
 // `window.CernoApp`: start an analysis, follow its progress, open the result.
-import { DEFAULT_SETTINGS } from "@/core/analyze";
 import { IdbCache } from "@/core/browser";
 import { forgetMaiaFiles, stopPrefetch } from "@/core/maia-files";
 import { CARD_VERSION, cardFromFolio } from "@/core/card";
 import { planFromFolio, WORKBOOK_PLAN_VERSION } from "@/core/workbook-plan";
-import { buildFolioData, FOLIO_DATA_VERSION, ladderTargets, type FolioData, type FolioElo } from "@/core/folio-data";
-import { buildReport, type Report } from "@/core/report";
+import { FOLIO_DATA_VERSION, ladderTargets, type FolioData, type FolioElo } from "@/core/folio-data";
 import type { TimeClass } from "@/core/types";
 import { defaultPoolSize, type EnginePool, type LoadMode } from "@/core/engine";
 import { clearLocalCloudAndProgress } from "@/cloud/local-store";
@@ -252,7 +250,6 @@ function createApp() {
     board.set("fetch", "run");
     refresh();
     const source: SourceInput = input.src === "pgn" ? { kind: "pgn", text: input.pgn ?? "", player: input.user } : { kind: input.src, username: input.user };
-    let report: Report | undefined;
     let data: FolioData | undefined;
     try {
       const res = await runAnalysis(
@@ -293,9 +290,8 @@ function createApp() {
             emit();
           },
           // Build the report once to select the positions for the ladder.
-          ladder: (analyzed, peers) => {
-            report = buildReport(analyzed, input.user, DEFAULT_SETTINGS, peers);
-            data = buildFolioData(report, analyzed, peers?.decisions ?? []);
+          ladder: async (analyzed, peers) => {
+            data = await findings.study(analyzed, peers, ctl.signal);
             return ladderTargets(data);
           },
         },
@@ -314,11 +310,8 @@ function createApp() {
       board.skipWaiting("model", "pass1", "pass2", "maia", "cand", "ladder");
       board.set("book", "run");
       refresh();
-      if (!report || !data) {
-        report = buildReport(res.analyzed, input.user, DEFAULT_SETTINGS, res.peers);
-        data = buildFolioData(report, res.analyzed, res.peers?.decisions ?? []);
-      }
-      findings.stop();
+      data ??= await findings.study(res.analyzed, res.peers, ctl.signal);
+      if (!isShown()) return;
       live.findings = data.findings;
       live.final = { findings: data.findings, recommendations: data.recommendations, errors: data.errors, exercises: Object.values(data.exercises).flat().length };
       const study: SavedStudy = { version: FOLIO_DATA_VERSION, data, elo: res.ladder ?? EMPTY_ELO };

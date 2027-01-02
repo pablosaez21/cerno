@@ -11,6 +11,7 @@ import {
   mergePrefs,
   mergeStudyExercises,
   mergeWorkbookBand,
+  sameJson,
   sanitizePrefs,
   sanitizeWorkbookBandDoc,
   sha256Hex,
@@ -54,6 +55,37 @@ describe("scope and version guards", () => {
     expect(canWriteDoc(null)).toBe(true);
     expect(canWriteDoc({ v: SYNC_SCHEMA_VERSION })).toBe(true);
     expect(canWriteDoc({ v: SYNC_SCHEMA_VERSION + 1 })).toBe(false);
+  });
+});
+
+describe("sameJson", () => {
+  it("ignores the order of object keys at any depth, and nothing else", () => {
+    expect(sameJson({ v: 1, a: { x: 1, y: [1, { p: 1, q: 2 }] } }, { a: { y: [1, { q: 2, p: 1 }], x: 1 }, v: 1 })).toBe(true);
+    expect(sameJson({ a: 1, b: 2 }, { a: 1 })).toBe(false);
+    expect(sameJson({ a: 1 }, { a: 1, b: 2 })).toBe(false);
+    expect(sameJson({ a: 1 }, { b: 1 })).toBe(false);
+    expect(sameJson({ a: { x: 1 } }, { a: { x: 2 } })).toBe(false);
+  });
+
+  it("keeps arrays ordered and apart from objects", () => {
+    expect(sameJson([1, 2], [1, 2])).toBe(true);
+    expect(sameJson([1, 2], [2, 1])).toBe(false);
+    expect(sameJson([1], [1, 2])).toBe(false);
+    expect(sameJson([], {})).toBe(false);
+    expect(sameJson({ 0: "a" }, ["a"])).toBe(false);
+  });
+
+  it("treats undefined as absent, but null, types and inherited names as different", () => {
+    expect(sameJson({ a: 1, b: undefined }, { a: 1 })).toBe(true);
+    expect(sameJson({ a: undefined }, { b: undefined })).toBe(true);
+    expect(sameJson({ a: undefined, b: 1 }, { a: 1, b: 1 })).toBe(false);
+    expect(sameJson({ a: null }, {})).toBe(false);
+    expect(sameJson({ a: null }, { a: {} })).toBe(false);
+    expect(sameJson({ a: 1 }, { a: "1" })).toBe(false);
+    expect(sameJson({ a: 0 }, { a: false })).toBe(false);
+    expect(sameJson(JSON.parse('{"__proto__":{}}'), { a: {} })).toBe(false);
+    expect(sameJson(null, null)).toBe(true);
+    expect(sameJson(null, {})).toBe(false);
   });
 });
 

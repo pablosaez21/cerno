@@ -217,6 +217,23 @@ export function isSyncScope(v: unknown): v is SyncScope {
   return false;
 }
 
+/**
+ * Whether two values are the same JSON document, whatever the order of their object keys: Postgres jsonb stores
+ * them in its own order. Array order counts. A key set to `undefined` is an absent key, as in JSON; `null` is not.
+ */
+export function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameJson(x, b[i]));
+  }
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = (o: Record<string, unknown>) => Object.keys(o).filter((k) => o[k] !== undefined);
+  const mine = keys(x);
+  return mine.length === keys(y).length && mine.every((k) => Object.hasOwn(y, k) && sameJson(x[k], y[k]));
+}
+
 /** Never overwrite a cloud document created by a newer client schema version. */
 export function canWriteDoc(doc: { v?: unknown } | null | undefined): boolean {
   if (!doc || typeof doc !== "object") return true;

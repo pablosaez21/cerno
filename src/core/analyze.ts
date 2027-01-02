@@ -106,6 +106,8 @@ export interface AnalyzeDeps {
   settings?: AnalysisSettings;
   onProgress?: (p: Progress) => void;
   onGame?: (e: GameDone) => void;
+  /** Some game has no cached analysis. Called once, before reading the evaluations it could reuse: time to start the engines. */
+  onPending?: () => void;
   /** Each game when every position has its pass-1 eval, cached games included: the candidate stage starts from here. */
   onEvals?: (game: AnalyzedGame) => void;
   /** Filled with the pass-1 evaluations of the run, for the stages that run alongside. */
@@ -188,6 +190,7 @@ export async function analyzeGames(games: GameRecord[], deps: AnalyzeDeps): Prom
     pending.push({ game, parsed, fens, keys: fens.map((f) => evalKey(s, s.pass1Nodes, 1, f)), missing: 0 });
   });
   const cachedGames = results.size;
+  if (pending.length) deps.onPending?.();
   // Every eval this run could reuse is read now, before it writes any: what a task searches must
   // not depend on which other task finished first.
   const known = await readEvals(

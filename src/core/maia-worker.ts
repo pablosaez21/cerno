@@ -2,6 +2,7 @@
 // with onnxruntime-web: WebGPU when available, WASM otherwise.
 import * as ort from "onnxruntime-web/webgpu";
 import { keepOnly, loadPinned, MAIA_RUNTIME } from "./maia-files";
+import { hardwareGpu } from "./maia-gpu";
 import { MaiaRunner, type MaiaQuery } from "./maia-ort";
 
 export type MaiaWorkerIn =
@@ -18,14 +19,6 @@ export type MaiaWorkerOut =
 
 let runner: MaiaRunner | undefined;
 const post = (m: MaiaWorkerOut) => (self as unknown as Worker).postMessage(m);
-
-/** A real GPU adapter. Software adapters (SwiftShader) are far slower than WASM. */
-async function hardwareGpu(): Promise<boolean> {
-  const nav = navigator as unknown as { gpu?: { requestAdapter(): Promise<{ isFallbackAdapter?: boolean; info?: { architecture?: string } } | null> } };
-  const adapter = await nav.gpu?.requestAdapter().catch(() => null);
-  if (!adapter || adapter.isFallbackAdapter) return false;
-  return adapter.info?.architecture !== "swiftshader";
-}
 
 /**
  * WebGPU alone, then WASM: given both, onnxruntime falls back by itself and says nothing, and the

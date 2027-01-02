@@ -338,12 +338,18 @@ function goodMoves(g: AnalyzedGame, ply: number, decision: Decision | undefined)
   return { good: engine.filter((m) => best - m.win < LADDER_GOOD_LOSS).map((m) => m.uci), engine };
 }
 
+/** Ladders of earlier runs, by everything in the analysis that decides them (the model and the runtime are the store's part). */
+export interface StoredLadders {
+  get(input: string): Promise<FolioElo | undefined>;
+  set(input: string, ladder: FolioElo): Promise<void>;
+}
+
 /** Maia-3's distribution at each ladder rating (both sides at that rating) for the target positions. */
 export async function eloLadder(
   targets: { gameId: string; ply: number; why: "exercise" | "evidence" }[],
   analyzed: AnalyzedGame[],
   decisions: Decision[],
-  deps: { bothSides?: boolean; predict: (q: MaiaQuery[]) => Promise<MaiaPrediction[]>; model: string; batchSize?: number; signal?: AbortSignal; onProgress?: (done: number, total: number) => void },
+  deps: { bothSides?: boolean; predict: (q: MaiaQuery[]) => Promise<MaiaPrediction[]>; model: string; batchSize?: number; stored?: StoredLadders; signal?: AbortSignal; onProgress?: (done: number, total: number) => void },
 ): Promise<FolioElo> {
   const byId = new Map(analyzed.map((g) => [g.game.id, g]));
   const decisionAt = new Map(decisions.filter((d) => deps.bothSides || d.mover === "player").map((d) => [keyOf(d.gameId, d.ply), d]));
@@ -358,6 +364,19 @@ export async function eloLadder(
   }
   const queries: MaiaQuery[] = items.flatMap((it) => LADDER_MAIA_ELOS.map((elo) => ({ fens: it.fens, eloSelf: elo, eloOppo: elo })));
   const batch = deps.batchSize ?? 256;
+  const meta: FolioElo["meta"] = {
+    model: deps.model,
+    population: "Lichess blitz, both players at the same Elo",
+    maiaElos: LADDER_MAIA_ELOS,
+    note: `Good moves lose under ${LADDER_GOOD_LOSS} win % among the evaluated moves; moves not evaluated count as not good, so pGood is a lower bound.`,
+  };
+  // The whole list in its order: the batch a query travels in changes its probabilities (MAIA_BATCH in src/folio/run.ts).
+  const input = deps.stored && JSON.stringify([meta, batch, items.map((it) => [it, shownElo(0, it.source)])]);
+  const stored = input && (await deps.stored!.get(input));
+  if (stored) {
+    deps.onProgress?.(queries.length, queries.length);
+    return stored;
+  }
   const preds: MaiaPrediction[] = [];
   for (let i = 0; i < queries.length; i += batch) {
     if (deps.signal?.aborted) throw new DOMException("Aborted", "AbortError");
@@ -376,13 +395,7 @@ export async function eloLadder(
     });
     positions[it.key] = { why: it.why, played: it.played, good: it.good, engine: it.engine, curve };
   });
-  return {
-    meta: {
-      model: deps.model,
-      population: "Lichess blitz, both players at the same Elo",
-      maiaElos: LADDER_MAIA_ELOS,
-      note: `Good moves lose under ${LADDER_GOOD_LOSS} win % among the evaluated moves; moves not evaluated count as not good, so pGood is a lower bound.`,
-    },
-    positions,
-  };
+  const ladder = { meta, positions };
+  if (input) await deps.stored!.set(input, ladder);
+  return ladder;
 }

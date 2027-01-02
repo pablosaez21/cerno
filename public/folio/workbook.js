@@ -502,7 +502,15 @@
     const wire = (root) => {
       // the pieces of the next position, afloat; the printed diagram stays where there is no WebGL
       const sc = root.querySelector(".wbh-sc");
-      if (F.scene && F.scene.mount(sc, { fen: up.fen, orientation: orient })) sc.classList.add("on");
+      // ("soon": the diagram stands in the scene's own box until the scene is built, so nothing moves when it comes)
+      const show = (there) => {
+        const c = sc.classList, waited = c.contains("soon");
+        c.toggle("soon", there === "soon"); c.toggle("on", there === true);
+        if (there === "soon") setTimeout(() => c.add("late"), 200); // where the scene is built sooner than that, only the scene is seen
+        if (there !== true || !waited || !F.motionOK()) return;
+        c.add("soon"); setTimeout(() => c.remove("soon"), 320); // one fades into the other
+      };
+      if (F.scene) show(F.scene.mount(sc, { fen: up.fen, orientation: orient }, show));
       const rb = root.querySelector("[data-review]");
       rb && rb.addEventListener("click", () => { F.store.set("wb.revSnap." + band, due.map((x) => x.id)); location.hash = `#/workbook/${band}/review/1`; });
     };

@@ -36,6 +36,7 @@ vi.mock("@/core/browser", () => ({
         getEval: async () => undefined,
         setEval: async () => {},
         getGame: async () => undefined,
+        hasGames: async () => false,
         setGame: async () => {},
         getPeers: async (k: string) => fake.peers!.get(k),
         setPeers: async (k: string, v: unknown) => void fake.peers!.set(k, v),
@@ -71,7 +72,7 @@ vi.mock("@/core/maia-browser", () => {
       events.push("maia-end");
     }
   }
-  return { MAIA_MODELS: { "maia3-5m": { id: "maia3-5m", url: "", sha256: "", bytes: 1 } }, MaiaClient };
+  return { ORT_VERSION: "", MAIA_MODELS: { "maia3-5m": { id: "maia3-5m", url: "", sha256: "", bytes: 1 } }, MaiaClient };
 });
 
 const { runAnalysis } = await import("../run");
@@ -160,6 +161,24 @@ describe("peer comparison", () => {
     expect(stages).toEqual(["stockfish", "maia", "candidates", "report", "ladder", "report"]);
     expect(events.slice(-5)).toEqual(["engine-end", "engine-end", "maia-load", "maia-predict", "maia-end"]);
   }, 60_000);
+
+  it("waits for a report built elsewhere, and a run cancelled meanwhile ends without the ladder", async () => {
+    const ctl = new AbortController();
+    const targets = [{ gameId: "", ply: 2, why: "exercise" as const }];
+    const later = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
+    const whole = await runAnalysis({ ...input("p"), ladder: async ([g]) => (await later(), [{ ...targets[0], gameId: g.game.id }]) }, () => {});
+    expect(Object.keys(whole.ladder!.positions)).toHaveLength(1);
+    let predicted = 0;
+    const cancelled = runAnalysis({ ...input("p"), ladder: async ([g]) => {
+      await later();
+      predicted = events.filter((e) => e === "maia-predict").length;
+      ctl.abort();
+      return [{ ...targets[0], gameId: g.game.id }];
+    } }, () => {}, ctl.signal);
+    await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+    expect(events.filter((e) => e === "maia-predict")).toHaveLength(predicted);
+  }, 60_000);
+
   it("compares only the player's judged moves without WebGPU", async () => {
     fake.backend = "wasm";
     const res = await runAnalysis(input("p"), () => {});
