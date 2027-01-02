@@ -87,10 +87,7 @@
     "wb.does.head": "What the move does",
     "wb.repeat": "Repeat the series",
     "wb.fromStudy": (p) => `From your study: ${p.from}${p.via}.`,
-    "wb.via.chesscom_blitz": (p) => ` ≈ Chess.com rapid ${p.v} (ChessGoals table; half of players are more than ±${p.sp} away)`,
-    "wb.via.lichess_blitz": (p) => ` ≈ Chess.com rapid ${p.v} (ChessGoals table; half of players are more than ±${p.sp} away)`,
-    "wb.via.lichess_rapid": (p) => ` ≈ Chess.com rapid ${p.v} (ChessGoals table; half of players are more than ±${p.sp} away)`,
-    "wb.via.chesscom_rapid": () => "",
+    "wb.via": (p) => ` ≈ Chess.com rapid ${p.v} (ChessGoals table; half of players are more than ±${p.sp} away)`,
     "wb.rating.chesscom": (p) => `Chess.com ${p.tc} ${p.v}`, "wb.rating.lichess": (p) => `Lichess ${p.tc} ${p.v}`,
     "wb.whyBand": "Why this band?",
     "wb.plan.pos": "See positions",
@@ -100,8 +97,6 @@
     "wb.basisShort.confirmed_vs_opponents": "Confirmed against your opponents",
     "wb.basisShort.suggestive_vs_opponents": "Suggestive against your opponents",
     "wb.basisShort.level_typical": "Typical of your level",
-    "wb.basis.confirmed_vs_opponents": "Confirmed against your opponents",
-    "wb.basis.suggestive_vs_opponents": "Suggestive against your opponents",
     "wb.basis.level_typical": "Typical of your level (not a comparison with your opponents)",
     "wb.plan.gap": (p) => `Your opponents get ${p.gap} Elo on you (${p.lo} to ${p.hi}), grade ${p.grade}${p.d ? `, detectable ${p.d}` : ""}.`,
     "wb.plan.count": (p) => `${p.n} times in ${p.g} of ${p.N} games, ${p.w} win % lost per game.`,
@@ -207,10 +202,7 @@
     "wb.does.head": "Qué hace la jugada",
     "wb.repeat": "Repetir la serie",
     "wb.fromStudy": (p) => `Según tu estudio: ${p.from}${p.via}.`,
-    "wb.via.chesscom_blitz": (p) => ` ≈ rapid de Chess.com ${p.v} (tabla de ChessGoals; la mitad de los jugadores se aparta más de ±${p.sp})`,
-    "wb.via.lichess_blitz": (p) => ` ≈ rapid de Chess.com ${p.v} (tabla de ChessGoals; la mitad de los jugadores se aparta más de ±${p.sp})`,
-    "wb.via.lichess_rapid": (p) => ` ≈ rapid de Chess.com ${p.v} (tabla de ChessGoals; la mitad de los jugadores se aparta más de ±${p.sp})`,
-    "wb.via.chesscom_rapid": () => "",
+    "wb.via": (p) => ` ≈ rapid de Chess.com ${p.v} (tabla de ChessGoals; la mitad de los jugadores se aparta más de ±${p.sp})`,
     "wb.rating.chesscom": (p) => `${p.tc} de Chess.com ${p.v}`, "wb.rating.lichess": (p) => `${p.tc} de Lichess ${p.v}`,
     "wb.whyBand": "¿Por qué este tramo?",
     "wb.plan.pos": "Ver posiciones",
@@ -220,8 +212,6 @@
     "wb.basisShort.confirmed_vs_opponents": "Confirmado frente a tus rivales",
     "wb.basisShort.suggestive_vs_opponents": "Indicio frente a tus rivales",
     "wb.basisShort.level_typical": "Típico de tu nivel",
-    "wb.basis.confirmed_vs_opponents": "Confirmado frente a tus rivales",
-    "wb.basis.suggestive_vs_opponents": "Indicio frente a tus rivales",
     "wb.basis.level_typical": "Típico de tu nivel (no compara con tus rivales)",
     "wb.plan.gap": (p) => `Tus rivales te sacan ${p.gap} Elo (de ${p.lo} a ${p.hi}), nota ${p.grade}${p.d ? `, detectable ${p.d}` : ""}.`,
     "wb.plan.count": (p) => `${p.n} veces en ${p.g} de ${p.N} partidas, ${p.w} % de victoria perdido por partida.`,
@@ -308,7 +298,7 @@
   const wordAt = (k, i) => (I[F.state.lang][k] || I.en[k])[i];
   const rankName = (id) => wordAt("wb.rank", Math.max(0, bandNo(id)));
   const order = (file) => file.order || Object.keys(file.categories);
-  /** Bands below 1200 (regimes 1 and 2): theme shown before answering, series repeated until mastered (src/core/library.ts). */
+  /** Bands below 1200 (regimes 1 and 2): theme shown before answering, series repeated until mastered (WBData.MASTERY). */
   const lowBand = (band) => +String(band).split("-")[1] <= 1200;
 
   /* ---------- progress: the first attempt is what counts ---------- */
@@ -334,13 +324,13 @@
   }
   /** The exercises the analysis recommends (#/workbook/study/…) are pages of the study: its frame, under Exercises. */
   const studyMeta = (o) => Object.assign({ nav: "exercises", ribbon: "exercises", where: t("nav.exercises"), title: t("nav.exercises") }, o);
-  const frame = (study) => (study ? { meta: studyMeta, top: "" } : { meta, top: "" });
+  const metaOf = (study) => (study ? studyMeta : meta);
 
   function statePage(st, band, study) {
-    const { meta, top } = frame(study);
-    if (st === "loading") return meta({ html: `${top}<div class="page wb"><p class="lede faint">${t("wb.loading")}</p></div>` });
+    const meta = metaOf(study);
+    if (st === "loading") return meta({ html: `<div class="page wb"><p class="lede faint">${t("wb.loading")}</p></div>` });
     return meta({
-      html: `${top}<div class="page wb"><h1 class="title">${t("wb.loadErr")}</h1>
+      html: `<div class="page wb"><h1 class="title">${t("wb.loadErr")}</h1>
         <p class="lede">${t("wb.loadErrHint")}</p><div class="btnrow" style="margin-top:20px">${retryBtn(band)}</div></div>`,
     });
   }
@@ -579,7 +569,7 @@
     const g = studyBand(), out = [];
     if (g && fromStudy(band)) {
       const tc = g.from.timeClass === "rapid" ? "rapid" : "blitz";
-      out.push(t("wb.fromStudy", { from: t("wb.rating." + g.from.source, { tc, v: g.from.value }), via: t("wb.via." + g.via, { v: g.value, sp: g.spread }) }));
+      out.push(t("wb.fromStudy", { from: t("wb.rating." + g.from.source, { tc, v: g.from.value }), via: g.via === "chesscom_rapid" ? "" : t("wb.via", { v: g.value, sp: g.spread }) }));
     }
     return out.length ? `<details class="wb-how wb-from"><summary>${t("wb.whyBand")}</summary><p class="small muted">${out.join(" ")}</p></details>` : "";
   }
@@ -590,7 +580,7 @@
     const short = p.gap !== undefined ? t("wb.plan.shortGap", { gap: Math.abs(Math.round(p.gap)) }) : t("wb.plan.short", { n: p.occurrences, g: p.games, N: p.gamesAnalysed });
     const pos = (p.positions || []).map((e, i) => `<a class="link num" href="#/game/${encodeURIComponent(e.gameId)}/${+e.ply}">${i + 1}</a>`).join(" ");
     const nums = [whatOf(p) + "."];
-    if (p.basis) nums.push(t("wb.basis." + p.basis) + ".");
+    if (p.basis) nums.push(t(p.basis === "level_typical" ? "wb.basis.level_typical" : "wb.basisShort." + p.basis) + ".");
     nums.push(p.gap !== undefined
       ? t("wb.plan.gap", { gap: Math.abs(Math.round(p.gap)), lo: Math.round(-p.ci95[1]), hi: Math.round(-p.ci95[0]), grade: p.grade, d: p.detectableGap && Math.round(p.detectableGap) })
       : t("wb.plan.count", { n: p.occurrences, g: p.games, N: p.gamesAnalysed, w: (+p.impact).toLocaleString(F.state.lang) }));
@@ -700,7 +690,7 @@
   /* ---------- the trainer ---------- */
   const CATS = "(attack|defense|endgame|mixed|strategy|opening)";
   const ready = (band) => { const st = state(band); return st === "ready" ? null : statePage(st, band); };
-  const emptyPage = (study) => frame(study).meta({ html: `${frame(study).top}<div class="page wb"><h1 class="title">${t("wb.empty")}</h1><a class="more" href="#/workbook">${t("wb.back")}</a></div>` });
+  const emptyPage = (study) => metaOf(study)({ html: `<div class="page wb"><h1 class="title">${t("wb.empty")}</h1><a class="more" href="#/workbook">${t("wb.back")}</a></div>` });
   // a category, in series of ten
   F.route(new RegExp(`^/workbook/([\\d-]+)/${CATS}/(\\d+)$`), (band, cat, kStr) => {
     const w = ready(band); if (w) return w;
@@ -718,23 +708,15 @@
     const w = ready(band); if (w) return w;
     return doneCard(band, cat, WB.bands[band].categories[cat] || [], +s);
   });
-  // the missed positions of one series, again (practice: the first attempt stays as it was)
-  F.route(new RegExp(`^/workbook/([\\d-]+)/${CATS}/again/(\\d+)/(\\d+)$`), (band, cat, sStr, iStr) => {
+  // one series, again: its missed positions (practice)
+  // or, in bands below 1200, all of it until it is mastered (pass); the first attempt stays as it was
+  F.route(new RegExp(`^/workbook/([\\d-]+)/${CATS}/(again|pass)/(\\d+)/(\\d+)$`), (band, cat, kind, sStr, iStr) => {
     const w = ready(band); if (w) return w;
-    const s = +sStr, list = seriesItems(WB.bands[band].categories[cat] || [], s).filter(missed);
+    const pass = kind === "pass", s = +sStr, all = seriesItems(WB.bands[band].categories[cat] || [], s), list = pass ? all : all.filter(missed);
     const i = Math.max(1, +iStr);
     if (!list.length || i > list.length) { location.replace(`#/workbook/${band}/${cat}/done/${s}`); return emptyPage(); }
-    const base = `#/workbook/${band}/${cat}/again/${s}/`;
-    return trainer({ band, cat, mode: "practice", list, i, title: t("wb.againTitle", { k: s }), href: (j) => base + j, doneHref: `#/workbook/${band}/${cat}/done/${s}` }, list[i - 1]);
-  });
-  // bands below 1200: the whole series again, until it is mastered (the first attempt stays as it was)
-  F.route(new RegExp(`^/workbook/([\\d-]+)/${CATS}/pass/(\\d+)/(\\d+)$`), (band, cat, sStr, iStr) => {
-    const w = ready(band); if (w) return w;
-    const s = +sStr, list = seriesItems(WB.bands[band].categories[cat] || [], s);
-    const i = Math.max(1, +iStr);
-    if (!list.length || i > list.length) { location.replace(`#/workbook/${band}/${cat}/done/${s}`); return emptyPage(); }
-    const base = `#/workbook/${band}/${cat}/pass/${s}/`;
-    return trainer({ band, cat, mode: "pass", s, list, i, title: t("wb.passTitle", { k: s }), href: (j) => base + j, doneHref: `#/workbook/${band}/${cat}/done/${s}` }, list[i - 1]);
+    const base = `#/workbook/${band}/${cat}/${kind}/${s}/`;
+    return trainer({ band, cat, mode: pass ? "pass" : "practice", s, list, i, title: t(pass ? "wb.passTitle" : "wb.againTitle", { k: s }), href: (j) => base + j, doneHref: `#/workbook/${band}/${cat}/done/${s}` }, list[i - 1]);
   });
   // spaced review: the positions that are due, taken when the review started
   F.route(new RegExp(`^/workbook/([\\d-]+)/review/(\\d+)$`), (band, iStr) => {
@@ -788,9 +770,9 @@
     const p = { fen: it.fen, orientation: orient, turn: it.fen.split(" ")[1], key: it.id };
     const dia = F.diagram({ p, caption: false, number: false, draw: false, pencil: {}, aria: t("exercise") + " " + ctx.i });
     const choice = it.format === "choice";
-    const { meta, top } = frame(ctx.study);
+    const meta = metaOf(ctx.study);
     const crumb = ctx.study ? studyCrumb(ctx.study) : `<a class="wb-crumb" href="#/workbook">${t("wb.name")}</a><span class="wb-crumb-b"> · ${rankName(band)} ${range(band)}</span> · ${t("wb.cat." + cat)}`;
-    const html = `${top}<div class="spread wb-tr${ctx.mode === "first" ? " has-sheet" : ""}"><div class="row"><div class="v">
+    const html = `<div class="spread wb-tr${ctx.mode === "first" ? " has-sheet" : ""}"><div class="row"><div class="v">
       <div class="ex-head"><div><p class="kicker">${crumb}</p><p class="ex-no">${ctx.title}</p></div><p class="small muted num" style="text-align:right">${ctx.i} / ${list.length}</p></div>
       <p class="prose" style="margin-top:10px"><span class="sc">${prompt(it)}</span></p>
       ${lowBand(band) && cat !== "mixed" ? themeLine(it) : ""}
@@ -910,8 +892,8 @@
           b.pencil({}, {}); optArrows(false); b.highlight({});
           b._input && (b._input.disabled = false);
         };
-        const isMate = (f, u) => { const c = F.chess(CernoBoard.applyUci(f, u)); return !!(c && (c.in_checkmate ? c.in_checkmate() : c.isCheckmate && c.isCheckmate())); };
-        const isStalemate = (f, u) => { const c = F.chess(CernoBoard.applyUci(f, u)); return !!(c && (c.in_stalemate ? c.in_stalemate() : c.isStalemate && c.isStalemate())); };
+        const isMate = (f, u) => { const c = F.chess(CernoBoard.applyUci(f, u)); return !!(c && c.in_checkmate()); };
+        const isStalemate = (f, u) => { const c = F.chess(CernoBoard.applyUci(f, u)); return !!(c && c.in_stalemate()); };
         const onMove = async (uci) => {
           const v = WBJudge.judge(it, uci, step, fen, isMate);
           if (v === "off") { b.setFen(fen); optArrows(false); return; }

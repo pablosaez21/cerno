@@ -1,5 +1,5 @@
 /* Cerno-Folio workbook: the move judge. Mirrors judgeMove() and replyTo() in src/core/library.ts;
- * src/core/__tests__/library.test.ts runs both on every built position so they cannot drift.
+ * src/core/__tests__/workbook-ui.test.ts runs both on every built position so they cannot drift.
  * Pure: the caller passes the current FEN and an isMate(fen, uci) test. */
 (function (root) {
   const norm = (u) => (String(u).length === 4 ? String(u) : String(u).slice(0, 5).toLowerCase());

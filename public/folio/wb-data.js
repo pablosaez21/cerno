@@ -1,5 +1,5 @@
 /* Cerno-Folio workbook: loading the band files and the review schedule. Pure (no DOM), so
- * src/core/__tests__/workbook-data.test.ts can run it in Node. */
+ * src/core/__tests__/workbook-ui.test.ts can run it in Node. */
 (function (root) {
   /* ---------- loading: each file is "loading", "ready" or "error", never half ---------- */
   function createLoader(fetchJson) {
