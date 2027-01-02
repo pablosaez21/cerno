@@ -31,7 +31,7 @@ function openPage(lang: string, game?: SingleGame, study = false, seat?: string)
   }
   const session = new Map<string, string>();
   const location = { hash: "#/single", search: "?lang=" + lang, replace(hash: string) { this.hash = hash; } };
-  const app: Record<string, unknown> = {};
+  const app: Record<string, unknown> = { prepareReview() {}, dropReview() {} };
   const ctx: Record<string, unknown> = {
     CERNO_SINGLE: game, CERNO_DATA: study ? sampleStudy() : null, CernoApp: app, URLSearchParams, AbortController, scrollTo() {}, innerWidth: 1280, innerHeight: 800,
     history: { replaceState: (_: unknown, __: string, url: string) => { F.address = url; location.hash = url; } }, setTimeout, clearTimeout,
@@ -55,7 +55,7 @@ function openPage(lang: string, game?: SingleGame, study = false, seat?: string)
     lbl: (key: string) => string; render: () => void; chrome: (p: Page) => void;
     labelRows: (a: number[], b: number[], top: number, bottom: number) => [number, number]; chance: (p: number) => string;
     routes: [RegExp, (...args: string[]) => Page][]; boards: unknown[]; pending: Record<string, { orientation?: string; p: { orientation: string } }>; store: { get: (name: string) => unknown };
-    address?: string; coverState?: { user: string; n: number; src: string };
+    cleanups: (() => void)[]; address?: string; coverState?: { user: string; n: number; src: string };
   };
   // Only the rendered board and DOM are replaced. Use the actual routes, notation,
   // trainer move handling, chess.js, inspector and figure builder.
@@ -147,6 +147,30 @@ describe("standalone single-game pages", () => {
       expect(missing.html).toContain("data-paste");
       missing.after(at("main"));
       expect(location.hash).toBe("#/single");
+    });
+
+    it("announces a username or a pasted game, and that the person left the form, but not that it opened, in " + lang, () => {
+      const { page, at, F, app, location } = openPage(lang);
+      const calls: unknown[] = [];
+      app.prepareReview = (text = "username") => calls.push(text);
+      app.dropReview = () => calls.push("left");
+      const leave = () => F.cleanups.splice(0).forEach((fn) => fn());
+      F.render = () => { leave(); page("/single").after(at("main")); };
+      F.render();
+      expect(calls).toEqual([]);
+      for (const name of ["", "Bob"]) {
+        at("[name=username]").value = name;
+        at("[name=username]").oninput();
+      }
+      expect(calls.splice(0)).toEqual(["username"]);
+      at(".cover-paste").onclick();
+      at("#sg-pgn").value = SCORESHEET;
+      at("#sg-pgn").oninput();
+      F.render();
+      expect(calls).toEqual([SCORESHEET]);
+      location.hash = "#/workbook";
+      leave();
+      expect(calls).toEqual([SCORESHEET, "left"]);
     });
 
     it("keeps the name and PGN on toggle and passes the white fallback in " + lang, async () => {

@@ -182,6 +182,7 @@
     </div>`, (root) => {
       const back = root.querySelector("[data-back]");
       if (back) back.onclick = () => { form.error = ""; F.go("#/single"); };
+      F.onLeave(() => { if (!/^#\/single(?:\/games)?$/.test(location.hash)) app.dropReview(); });
       const switchMode = (showPaste, src = form.src) => {
         if (src !== form.src) { form.list = []; saveRecent(src, form.user, []); }
         form.src = src;
@@ -195,9 +196,12 @@
       const field = root.querySelector(paste ? "#sg-pgn" : "[name=username]");
       field.oninput = () => {
         if (form.error) { form.error = ""; root.querySelector(".formerr").remove(); }
-        if (paste) form.text = field.value;
-        else {
+        if (paste) {
+          form.text = field.value;
+          app.prepareReview(form.text);
+        } else {
           form.user = field.value;
+          if (form.user.trim()) app.prepareReview();
           form.list = [];
           saveRecent(form.src, form.user, []);
           root.querySelector("[data-found]").replaceChildren();
