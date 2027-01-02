@@ -7,6 +7,7 @@
 //      MAIA_MODEL (default public/models/maia3-5m.onnx).
 import fs from "node:fs";
 import path from "node:path";
+import "../background";
 import { fenOf, materialBalance, playLine, positionFromFen, sanOf } from "../../src/core/chess";
 import { bandById, bandForPuzzle, DIFFICULTY, DIFFICULTY_TARGET, maiaEloFor, isMateAfter, strategyTags, isFreeQuietMove, hitsWeakF, endgameAcceptCap, ACCEPT_TOLERANCE, STRATEGY_MAX_GAP, type LibraryTag } from "../../src/core/library";
 import { findFork, isBackRankMate, isDefended, settledBalance } from "../../src/core/tactics";

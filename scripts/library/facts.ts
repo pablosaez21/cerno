@@ -5,6 +5,7 @@
 // Usage: npx tsx scripts/library/facts.ts <out dir> [band ...]     (engine results are cached there)
 import fs from "node:fs";
 import path from "node:path";
+import "../background";
 import { attacks } from "chessops/attacks";
 import type { Chess } from "chessops/chess";
 import type { NormalMove, Role, Square } from "chessops/types";
