@@ -7,8 +7,27 @@ import { El } from "./mini-dom";
 
 const script = (name: string) => fs.readFileSync(path.resolve(__dirname, "../../../public/folio", name), "utf8");
 
-function mountWaitScreen(live: LiveState, lang: "es" | "en" = "es") {
-  let listener: (() => void) | undefined, cancelled = false;
+/** A picture-in-picture window as the wait uses it: a document, its own timer, `close` and `pagehide`. */
+function fakeMiniWindow() {
+  const pct = new El("b"), left = new El("span"), bar = new El("i"), gone: (() => void)[] = [];
+  const win = {
+    closed: false, pct, left, bar,
+    document: {
+      title: "", documentElement: { lang: "", style: { setProperty() {} } }, head: { append() {} }, body: { innerHTML: "" },
+      createElement: (tag: string) => new El(tag),
+      querySelector: (q: string) => (q === "[data-pct]" ? pct : q === "[data-left]" ? left : bar),
+    },
+    setInterval: () => 1,
+    addEventListener: (ev: string, fn: () => void) => ev === "pagehide" && gone.push(fn),
+    close: () => { win.closed = true; gone.splice(0).forEach((fn) => fn()); },
+  };
+  return win;
+}
+
+function mountWaitScreen(live: LiveState, lang: "es" | "en" = "es", requestWindow?: () => Promise<unknown>) {
+  const listeners = new Set<() => void>(), leaving: (() => void)[] = [];
+  const emit = () => [...listeners].forEach((fn) => fn());
+  let cancelled = false;
   const location = { hash: "#/analysing", search: "?lang=" + lang };
   const ctx: Record<string, unknown> = {
     CERNO_DATA: null, URLSearchParams, location, navigator: { language: lang }, addEventListener() {}, scrollTo() {}, innerWidth: 1280,
@@ -17,17 +36,20 @@ function mountWaitScreen(live: LiveState, lang: "es" | "en" = "es") {
     requestAnimationFrame: (fn: () => void) => { fn(); return 1; }, cancelAnimationFrame() {}, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
     CernoApp: {
       live,
-      onChange: (fn: () => void) => { listener = fn; return () => (listener = undefined); },
-      cancel: () => { cancelled = true; live.status = "cancelled"; listener?.(); },
+      onChange: (fn: () => void) => { listeners.add(fn); return () => listeners.delete(fn); },
+      cancel: () => { cancelled = true; live.status = "cancelled"; emit(); },
     },
+    getComputedStyle: () => ({ getPropertyValue: () => "" }), MutationObserver: class { observe() {} disconnect() {} },
+    ...(requestWindow && { documentPictureInPicture: { requestWindow } }),
   };
   ctx.window = ctx;
   vm.createContext(ctx);
   for (const f of ["labels.js", "board-folio.js", "i18n.js", "model.js", "core.js", "icons.js", "sieve.js", "cerno.js"]) vm.runInContext(script(f), ctx, { filename: f });
-  const F = ctx.F as { routes: [RegExp, () => { html: string; after?: (root: El) => void }][]; boards: unknown[]; go: (hash: string) => void; swapIn: () => void };
+  const F = ctx.F as { routes: [RegExp, () => { html: string; after?: (root: El) => void }][]; boards: unknown[]; go: (hash: string) => void; swapIn: () => void; onLeave: (fn: () => void) => void };
   F.boards.push({ setOrientation() {}, setFen() {}, highlight() {}, pencil() {} });
   const navigated: string[] = [];
   F.swapIn = () => {};
+  F.onLeave = (fn) => leaving.push(fn);
   F.go = (hash) => navigated.push(hash);
   const view = F.routes.find(([re]) => re.test("/analysing"))![1](), root = new El("main");
   root.innerHTML = view.html;
@@ -38,7 +60,10 @@ function mountWaitScreen(live: LiveState, lang: "es" | "en" = "es") {
     doneCta: $(".done-cta"), leaveBanner: $(".leave"), errBox: $("[data-err]"),
     stage: (k: string, q: string) => $(`[data-st="${k}"]`).querySelector(q)!.textContent,
     counter: (k: string) => $(`[data-k="${k}"]`).querySelector("b")!.textContent,
-    isCancelled: () => cancelled, redraw: () => listener?.(),
+    isCancelled: () => cancelled, redraw: emit, cleanup: () => leaving.splice(0).forEach((fn) => fn()),
+    miniBox: $("[data-minibox]"), miniHint: $("[data-minihint]"),
+    /** Click, and let the browser's answer (a promise) arrive. */
+    clickMini: async () => { $("[data-mini]").click(); await new Promise((ok) => setTimeout(ok)); },
   };
 }
 
@@ -209,5 +234,72 @@ describe("analysing wait screen (#/analysing)", () => {
     const afterCancel = mountWaitScreen(live, "es");
     expect(afterCancel.html).toContain("No hay ningún análisis");
     expect(afterCancel.html).not.toContain("data-cancel");
+  });
+});
+
+describe("small window of the wait (picture-in-picture)", () => {
+  const running = (over: Partial<LiveState> = {}): LiveState => ({ status: "running", startedAt: 1_000_000, progress: 0.25, stages: {}, byId: {}, ...over });
+
+  it("is offered only on a desktop whose browser has the API, and never opens by itself", () => {
+    let asked = 0;
+    const ask = async () => { asked++; return fakeMiniWindow(); };
+    expect(mountWaitScreen(running(), "en", ask).miniBox.hidden).toBe(false);
+    expect(mountWaitScreen(running(), "en").miniBox.hidden).toBe(true);
+    expect(mountWaitScreen(running({ small: true }), "en", ask).miniBox.hidden).toBe(true);
+    expect(mountWaitScreen(running({ status: "error", error: "x" }), "en", ask).miniBox.hidden).toBe(true);
+    expect(asked).toBe(0);
+  });
+
+  it.each([["en", "25%", "About 2:00 left"], ["es", "25\u00a0%", "Quedan unos 2:00"]] as const)("shows progress and time left in %s", async (lang, pct, left) => {
+    const win = fakeMiniWindow();
+    const ui = mountWaitScreen(running(), lang, async () => win);
+    await ui.clickMini();
+    // 40 s for a quarter of the work: 120 s left.
+    expect(win.pct.textContent).toBe(pct);
+    expect(win.left.textContent).toBe(left);
+    expect(win.bar.style.transform).toBe("scaleX(0.25)");
+    expect(win.document.documentElement.lang).toBe(lang);
+    expect(ui.miniBox.hidden).toBe(true);
+  });
+
+  it.each(["done", "error", "cancelled"] as const)("closes by itself when the analysis ends (%s), also after leaving the page", async (status) => {
+    const win = fakeMiniWindow();
+    const live = running();
+    const ui = mountWaitScreen(live, "en", async () => win);
+    await ui.clickMini();
+    ui.cleanup();
+    ui.redraw();
+    expect(win.closed).toBe(false);
+    live.status = status;
+    ui.redraw();
+    expect(win.closed).toBe(true);
+  });
+
+  it("closing it leaves the analysis running and offers it again", async () => {
+    const win = fakeMiniWindow();
+    const live = running();
+    const ui = mountWaitScreen(live, "en", async () => win);
+    await ui.clickMini();
+    win.close();
+    expect(live.status).toBe("running");
+    expect(ui.isCancelled()).toBe(false);
+    expect(ui.miniBox.hidden).toBe(false);
+  });
+
+  it("says so when the browser refuses, and the analysis goes on", async () => {
+    const live = running();
+    const ui = mountWaitScreen(live, "en", () => Promise.reject(new Error("NotAllowedError")));
+    await ui.clickMini();
+    expect(ui.miniHint.textContent).toBe("The browser did not open the window.");
+    expect(ui.miniBox.hidden).toBe(false);
+    expect(live.status).toBe("running");
+  });
+
+  it("closes a window that arrives after the analysis ended", async () => {
+    const win = fakeMiniWindow();
+    const live = running();
+    const ui = mountWaitScreen(live, "en", async () => { live.status = "error"; return win; });
+    await ui.clickMini();
+    expect(win.closed).toBe(true);
   });
 });

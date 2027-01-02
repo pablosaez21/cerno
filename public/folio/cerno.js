@@ -358,6 +358,10 @@
     "lvx.t.maia": "Asking <em>Maia</em> what players at your rating play.",
     "lvx.t.p2": "Checking the <em>costly moves</em>.",
     "lvx.gwaitPass1": "fast pass first; mistakes appear next",
+    "lvx.pip.hint": "The analysis can slow down if this tab is not in front.",
+    "lvx.pip.open": "Follow it in a small window",
+    "lvx.pip.no": "The browser did not open the window.",
+    "lvx.pip.left": "About {t} left",
     "lvx.noMaia": "Maia-3 did not run: no level labels. The rest is complete.",
     "lvx.whyWait": (p) => `${p.w} Stockfish workers take the games in order: a fast pass on every move, a deep one on the costly moves. Then Maia-3 looks at your mistakes. Each game is saved as soon as it is done.`,
     "lvx.done": (p) => (p.n ? `Sifted. <em>${["One", "Two", "Three", "Four", "Five"][p.n - 1] || p.n}</em> ${p.n === 1 ? "thing" : "things"} to train.` : "Sifted."),
@@ -369,11 +373,69 @@
     "lvx.t.maia": "Preguntando a <em>Maia</em> qué juegan los de tu Elo.",
     "lvx.t.p2": "Revisando a fondo las <em>jugadas caras</em>.",
     "lvx.gwaitPass1": "primera pasada; los errores salen después",
+    "lvx.pip.hint": "El análisis puede ir más lento si esta pestaña no está delante.",
+    "lvx.pip.open": "Seguirlo en una ventana pequeña",
+    "lvx.pip.no": "El navegador no ha abierto la ventana.",
+    "lvx.pip.left": "Quedan unos {t}",
     "lvx.noMaia": "Maia-3 no se ha ejecutado: sin etiquetas de nivel. Lo demás está completo.",
     "lvx.whyWait": (p) => `${p.w} procesos de Stockfish toman las partidas en orden: una pasada rápida en cada jugada y otra profunda en las caras. Después Maia-3 mira tus errores. Cada partida se guarda al terminar.`,
     "lvx.done": (p) => (p.n ? `Cribado. <em>${["Una", "Dos", "Tres", "Cuatro", "Cinco"][p.n - 1] || p.n}</em> ${p.n === 1 ? "cosa" : "cosas"} que entrenar.` : "Cribado."),
   });
   const fmt = (ms) => F.clockFmt(ms / 1000);
+  // Time left at the pace so far; none until there is enough progress to extrapolate.
+  const leftOf = (L) => {
+    const p = Math.min(1, L.progress || 0);
+    return L.status === "running" && p > 0.04 ? fmt(((Date.now() - L.startedAt) * (1 - p)) / p) : "";
+  };
+
+  /* Desktop Chromium lowers the priority of a tab's process, engines included, when none of its
+   * windows is visible (macOS: 47 to 4). A picture-in-picture window belongs to the same process
+   * and stays visible over other tabs. Opt-in, and it only reads the analysis. */
+  const mini = {
+    win: null, asking: false, refused: false, changed: null,
+    can: (L) => !L.small && !!window.documentPictureInPicture,
+    async open(app) {
+      if (mini.win || mini.asking) return;
+      mini.asking = true; mini.refused = false;
+      let w = null;
+      try { w = await window.documentPictureInPicture.requestWindow({ width: 280, height: 120 }); } catch (e) { mini.refused = true; }
+      mini.asking = false;
+      if (w && app.live.status !== "running") w.close();
+      else if (w) mini.mount(w, app);
+      mini.changed && mini.changed();
+    },
+    mount(w, app) {
+      const d = w.document, page = document.documentElement;
+      // Its own few rules, with the colours of the page (paint): nothing to download, so it looks right offline too.
+      const css = d.createElement("style");
+      css.textContent = `* { box-sizing: border-box; margin: 0; }
+        body { display: grid; align-content: center; min-height: 100vh; padding: 0 20px; background: var(--paper); color: var(--ink-2); font: 400 16px/1.4 var(--serif); font-variant-numeric: lining-nums tabular-nums; -webkit-font-smoothing: antialiased; }
+        p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+        b { font-weight: 400; font-size: 36px; line-height: 1.1; color: var(--ink); }
+        i { position: fixed; left: 0; right: 0; bottom: 0; height: 3px; background: var(--red); transform-origin: 0 50%; }`;
+      d.head.append(css);
+      const fonts = document.querySelector('link[href*="fonts.googleapis.com/css"]');
+      if (fonts) { const c = d.createElement("link"); c.rel = "stylesheet"; c.href = fonts.href; d.head.append(c); }
+      d.body.innerHTML = '<p><b data-pct></b> <span data-left></span></p><i aria-hidden="true"></i>';
+      const paint = () => {
+        const L = app.live, p = Math.min(1, L.progress || 0), left = leftOf(L);
+        d.title = t("lvx.title");
+        d.documentElement.lang = page.lang;
+        const now = getComputedStyle(page);
+        for (const k of ["--paper", "--ink", "--ink-2", "--red", "--serif"]) d.documentElement.style.setProperty(k, now.getPropertyValue(k));
+        d.querySelector("[data-pct]").textContent = F.pct(p);
+        d.querySelector("[data-left]").textContent = left ? t("lvx.pip.left", { t: left }) : "";
+        d.querySelector("i").style.transform = `scaleX(${p})`;
+      };
+      const off = app.onChange(() => { if (app.live.status !== "running") w.close(); });
+      const look = new MutationObserver(paint);
+      look.observe(page, { attributes: true, attributeFilter: ["lang", "data-theme"] });
+      w.setInterval(paint, 1000); // the window's own timer: the page's is throttled behind another tab
+      w.addEventListener("pagehide", () => { off(); look.disconnect(); mini.win = null; mini.changed && mini.changed(); });
+      mini.win = w;
+      paint();
+    },
+  };
   const STG = ["dl", "sf", "maia", "pat", "ex"];
   // A finished error (study data) or a live move, as a position the pencil and caption helpers take.
   const posOf = (e, gameId) => {
@@ -406,7 +468,7 @@
         },
       };
     }
-    if (!mem || mem.run !== L0.startedAt) mem = { run: L0.startedAt, lines: [], seen: new Set(), pats: new Set(), galley: null, galleyAt: 0, drawn: new Set(), final: false };
+    if (!mem || mem.run !== L0.startedAt) { mini.refused = false; mem = { run: L0.startedAt, lines: [], seen: new Set(), pats: new Set(), galley: null, galleyAt: 0, drawn: new Set(), final: false }; }
     const N = L0.max || 100;
     const ctr = (k) => `<div class="ctr" data-k="${k}"><b class="num">${k === "games" || k === "moves" ? "0" : "–"}</b><span>${t("sv.c." + k)}</span></div>`;
     const html = `<div class="sift"><div class="col col-l">
@@ -417,6 +479,7 @@
       </div>
       <div class="w-d"><ol class="stages">${STG.map((k) => `<li data-st="${k}"><span class="mk">○</span><span data-lb>${t("sv.s." + k)}</span><span class="ct num" data-ct></span></li>`).join("")}</ol>
         <div class="small faint leave">${t(L0.small ? "lvx.mobile" : "lvx.leave")} <span data-why></span></div>
+        <div class="minibox" data-minibox hidden><p class="small faint" data-minihint role="status"></p><button type="button" class="btn sm ghost" data-mini>${t("lvx.pip.open")}</button></div>
         <p class="small muted" data-nogpu hidden style="margin-top:8px">${t("lvx.noGpu")}</p>
         <div data-err></div></div>
       </div><div class="col col-c">
@@ -578,13 +641,16 @@
           stage("ex", L.final ? "done" : "", L.final ? String(L.final.exercises) : "–");
           $("[data-nogpu]").hidden = maiaOff || L.backend !== "wasm";
           $(".leave").hidden = !running;
+          $("[data-minibox]").hidden = !running || !!mini.win || !mini.can(L);
+          const hint = $("[data-minihint]"), say = t(mini.refused ? "lvx.pip.no" : "lvx.pip.hint");
+          if (hint.textContent !== say) hint.textContent = say;
           $("[data-diag]").hidden = running || L.status === "cancelled";
 
           // ---- lead, clock, progress
           const elapsed = (L.endedAt || Date.now()) - L.startedAt;
           $("[data-clk]").textContent = fmt(elapsed);
           const p = Math.min(1, L.progress || 0);
-          $("[data-eta]").textContent = L.status === "done" ? t("sv.cached") : running && p > 0.04 ? t("lvx.eta", { t: fmt((elapsed * (1 - p)) / p) }) : "";
+          $("[data-eta]").textContent = L.status === "done" ? t("sv.cached") : leftOf(L) ? t("lvx.eta", { t: leftOf(L) }) : "";
           $(".progressline").style.transform = `scaleX(${L.status === "done" ? 1 : p})`;
           if (L.status === "error") setLead(t("lvx.lead.error"));
           else if (L.status === "done") setLead(t("lvx.done", { n: L.final ? L.final.recommendations.length : 0 }));
@@ -641,7 +707,9 @@
 
         const off = app.onChange(() => { cancelAnimationFrame(tick); tick = requestAnimationFrame(draw); });
         const clock = setInterval(draw, 1000);
+        mini.changed = draw;
         draw();
+        $("[data-mini]").addEventListener("click", () => mini.open(app));
         $("[data-cancel]").addEventListener("click", () => { app.cancel(); F.go("#/"); });
         // Copied, never sent: the person pastes it where they choose.
         const dg = $("[data-diag]");
@@ -651,7 +719,7 @@
           navigator.clipboard.writeText(txt).then(() => { dg.textContent = t("lvx.diagDone"); setTimeout(() => dg.isConnected && (dg.textContent = t("lvx.diag")), 1600); }, () => {});
         });
         root.querySelectorAll("[data-open]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); app.openStudy(a.getAttribute("href")); }));
-        F.onLeave(() => { off(); clearInterval(clock); clearTimeout(drawT); cancelAnimationFrame(tick); });
+        F.onLeave(() => { off(); if (mini.changed === draw) mini.changed = null; clearInterval(clock); clearTimeout(drawT); cancelAnimationFrame(tick); });
       },
     };
   });
