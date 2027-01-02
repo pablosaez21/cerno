@@ -1,6 +1,7 @@
 // Web Worker that downloads Maia-3 (with progress and SHA-256 check) and runs it
 // with onnxruntime-web: WebGPU when available, WASM otherwise.
 import * as ort from "onnxruntime-web/webgpu";
+import { hardwareGpu } from "./maia-gpu";
 import { MaiaRunner, type MaiaQuery } from "./maia-ort";
 
 export type MaiaWorkerIn =
@@ -41,14 +42,6 @@ async function download(url: string, total: number): Promise<Uint8Array> {
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** A real GPU adapter. Software adapters (SwiftShader) are far slower than WASM. */
-async function hardwareGpu(): Promise<boolean> {
-  const nav = navigator as unknown as { gpu?: { requestAdapter(): Promise<{ isFallbackAdapter?: boolean; info?: { architecture?: string } } | null> } };
-  const adapter = await nav.gpu?.requestAdapter().catch(() => null);
-  if (!adapter || adapter.isFallbackAdapter) return false;
-  return adapter.info?.architecture !== "swiftshader";
 }
 
 /**

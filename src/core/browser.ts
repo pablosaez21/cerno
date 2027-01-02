@@ -150,6 +150,11 @@ export class IdbCache implements EvalCache {
     return request(this.db.transaction("games").objectStore("games").get(key));
   }
 
+  /** Some game was analysed here before. */
+  async hasGames(): Promise<boolean> {
+    return (await request(this.db.transaction("games").objectStore("games").getAllKeys(undefined, 1))).length > 0;
+  }
+
   async setGame(key: string, game: AnalyzedGame): Promise<void> {
     // Its evaluations go to the disk around the same time: a page killed half way keeps most of what it searched.
     void this.flush();

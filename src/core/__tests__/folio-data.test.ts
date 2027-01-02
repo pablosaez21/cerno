@@ -126,6 +126,29 @@ describe("eloLadder", () => {
     expect(pos.curve[20].top[0]).toEqual(["d2d4", 0.8]);
   });
 
+  it("reuses a stored ladder only for the same positions, in the same order and with the same good moves", async () => {
+    const kept = new Map<string, Awaited<ReturnType<typeof eloLadder>>>();
+    const stored = { get: async (k: string) => kept.get(k), set: async (k: string, v: Awaited<ReturnType<typeof eloLadder>>) => void kept.set(k, v) };
+    let asked = 0;
+    const predict = async (qs: MaiaQuery[]) => qs.map(() => (asked++, { policy: { d2d4: 0.5, a2a3: 0.5 }, wdl: [0.3, 0.4, 0.3] as [number, number, number] }));
+    const at = (...plies: number[]) => plies.map((ply) => ({ gameId: "C", ply, why: "exercise" as const }));
+    const ask = async (...args: [ReturnType<typeof at>, typeof decisions, number?]) => {
+      asked = 0;
+      await eloLadder(args[0], games, args[1], { predict, model: "m", batchSize: args[2], stored });
+      return asked;
+    };
+    const both = 2 * LADDER_MAIA_ELOS.length;
+    const first = await eloLadder(at(5, 3), games, decisions, { predict, model: "m", stored });
+    const seen: number[][] = [];
+    expect(await eloLadder(at(5, 3), games, decisions, { predict, model: "m", stored, onProgress: (...p) => seen.push(p) })).toEqual(first);
+    expect(seen).toEqual([[both, both]]);
+    expect(await ask(at(5, 3), decisions)).toBe(0);
+    expect(await ask(at(3, 5), decisions)).toBe(both);
+    expect(await ask(at(5, 3), decisions, 20)).toBe(both);
+    // Without the peer record the good moves are pass 2's.
+    expect(await ask(at(5, 3), [])).toBe(both);
+  });
+
   it("falls back to pass 2's lines when there is no peer record", async () => {
     const predict = async (qs: MaiaQuery[]) => qs.map(() => ({ policy: { d2d4: 0.5, a2a3: 0.5 }, wdl: [0.3, 0.4, 0.3] as [number, number, number] }));
     const ladder = await eloLadder([{ gameId: "C", ply: 5, why: "evidence" }], games, [], { predict, model: "m" });
