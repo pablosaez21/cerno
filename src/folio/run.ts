@@ -35,6 +35,8 @@ export type SourceInput =
   | { kind: "lichess"; username: string }
   | { kind: "pgn"; text: string; player: string };
 
+type LadderTargets = { gameId: string; ply: number; why: "exercise" | "evidence" }[];
+
 export interface RunInput {
   source: SourceInput;
   max: number;
@@ -53,7 +55,7 @@ export interface RunInput {
   /** Called when the Stockfish passes end, before the peer profile is complete. */
   onBase?: (analyzed: AnalyzedGame[], elapsedMs: number) => void;
   /** Positions that get Maia's Elo ladder, chosen from the finished analysis. */
-  ladder?: (analyzed: AnalyzedGame[], peers: PeerInput | undefined) => { gameId: string; ply: number; why: "exercise" | "evidence" }[];
+  ladder?: (analyzed: AnalyzedGame[], peers: PeerInput | undefined) => LadderTargets | Promise<LadderTargets>;
 }
 
 export interface RunTimings {
@@ -282,7 +284,7 @@ export async function runAnalysis(input: RunInput, onProgress: (p: RunProgress) 
     let ladderMs: number | undefined;
     if (maia && input.ladder) {
       const tl = performance.now();
-      const targets = input.ladder(analyzed, peers);
+      const targets = await input.ladder(analyzed, peers);
       try {
         if (targets.length && !candidates.recovered) {
           if (serial && !moves.size) input.onStage?.("ladder");
