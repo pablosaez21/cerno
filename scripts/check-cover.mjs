@@ -128,6 +128,11 @@ for (const engine of [chromium, webkit]) {
       const game = '[White "alice"]\n1. e4 {<b>comment</b>} e5 *';
       await pgn.fill(game);
       await full.click();
+      await expect(page.locator("dialog.xp-ask .xp-q")).not.toBeEmpty();
+      await page.locator("dialog button[value=no]").click();
+      await expect(page.locator("dialog.xp-ask")).toHaveCount(0);
+      await selected(soft);
+      await full.click();
       await selected(soft);
       await page.keyboard.press("Escape");
       await expect(page.locator("dialog.xp-ask")).toHaveCount(0);
@@ -154,6 +159,12 @@ for (const engine of [chromium, webkit]) {
       await drop("game.pgn");
       await expect(pgn).toHaveValue("1. d4 d5 *");
       await expect(page.locator(".formerr")).toBeHidden();
+      // "Flat out" is never remembered: a new visit starts at the default.
+      await full.click();
+      await page.locator("dialog button[value=yes]").click();
+      await selected(full);
+      await page.reload();
+      await selected(soft);
       expect(errors).toEqual([]);
       await page.close();
       console.log(`ok  ${engine.name()} · ${width}px`);
