@@ -59,7 +59,8 @@
     return out;
   }
   /* ---------- mastery (bands below 1200): a series is repeated until at least MASTERY.share of its
-   * positions are right at the first move within MASTERY.seconds, in one pass (src/core/library.ts) ---------- */
+   * positions are right at the first move within MASTERY.seconds, in one pass (research report: Heisman's
+   * criterion, 85% in 10-15 s; an opinion, not a finding) ---------- */
   const MASTERY = { share: 0.85, seconds: 15 };
   const pkey = (band, cat, s) => `wb.pass.${band}.${cat}.${s}`;
   const mkey = (band, cat, s) => `wb.mastered.${band}.${cat}.${s}`;

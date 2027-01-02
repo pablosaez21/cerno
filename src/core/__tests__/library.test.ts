@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { fenOf, playLine, positionFromFen, toStdUci } from "../chess";
+import { fenOf, playLine, positionFromFen } from "../chess";
+import { legalMoves } from "./legal-moves";
 import { CLASSIC_ENDGAMES, isMateTheme, isQuickestTheme } from "../../../scripts/library/classic-endgames";
 import { longestDefence, mateMoves } from "../../../scripts/library/mate-tables";
 import {
@@ -30,9 +31,7 @@ import {
   isOpenFileMove,
   isOutpostMove,
   isWorstPieceMove,
-  MASTERY,
   MIXED_FROM,
-  showsTheme,
   STRATEGY_MAX_GAP,
   worstPieceGain,
   fenKey,
@@ -68,12 +67,10 @@ describe("bands", () => {
     expect(categoriesFor(bandById("1000-1200"))).toContain("opening");
     expect(categoriesFor(bandById("1200-1400"))).toEqual(["attack", "defense", "endgame", "mixed", "strategy"]);
   });
-  it("no clue starts at 1000; the theme is shown and series are mastered below 1200", () => {
+  it("no clue starts at 1000", () => {
     expect(MIXED_FROM).toBe(1000);
     expect(categoriesFor(bandById("800-1000"))).toEqual(["attack", "defense", "endgame", "opening"]);
     expect(categoriesFor(bandById("1000-1200"))).toEqual(["attack", "defense", "endgame", "mixed", "opening"]);
-    expect(LIBRARY_BANDS.filter(showsTheme).map((b) => b.id)).toEqual(["600-800", "800-1000", "1000-1200"]);
-    expect(MASTERY).toEqual({ share: 0.85, seconds: 15 });
   });
   it("endgames: at most three moves and a quarter of the legal moves keep the verdict", () => {
     expect(endgameAcceptCap(4)).toBe(1);
@@ -281,16 +278,6 @@ describe("strategy theme rules", () => {
 /* ---------- the shipped data: every band file that exists ---------- */
 const DIR = path.join(process.cwd(), "public/folio/library");
 const files = fs.existsSync(DIR) ? fs.readdirSync(DIR).filter((f) => /^\d+-\d+\.json$/.test(f)) : [];
-
-function legalMoves(fen: string): string[] {
-  const pos = positionFromFen(fen);
-  const out: string[] = [];
-  for (const [from, ds] of pos.allDests()) for (const to of ds) {
-    const promo = pos.board.get(from)?.role === "pawn" && (to >> 3 === 7 || to >> 3 === 0);
-    for (const p of promo ? (["queen", "knight", "rook", "bishop"] as const) : [undefined]) out.push(toStdUci(pos, { from, to, promotion: p }));
-  }
-  return out;
-}
 
 describe("library data", () => {
   it("no position is in two bands, textbook endings included", () => {

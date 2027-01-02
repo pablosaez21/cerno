@@ -3,12 +3,12 @@
 // This module holds the bands, the item format, the answer check and the computed
 // motif rules. No browser APIs: it runs in the build scripts, in tests and in the page.
 import { Chess } from "chessops/chess";
-import { makeSquare, parseSquare } from "chessops/util";
+import { opposite, parseSquare, squareFile, squareRank } from "chessops/util";
 import { SquareSet } from "chessops/squareSet";
 import { attacks, pawnAttacks } from "chessops/attacks";
 import type { Role, Square } from "chessops/types";
 import { fenOf, materialBalance, playLine, positionFromFen } from "./chess";
-import { settledBalance } from "./tactics";
+import { attackersOf, settledBalance } from "./tactics";
 
 /** Band edges are Chess.com rapid ratings (Pablo, 2026-12-20). */
 export interface Band {
@@ -59,12 +59,16 @@ export const CHESSCOM_RAPID_TO_LICHESS_RAPID: [number, number][] = [
   [1995, 2165],
 ];
 
-export function lichessRapidFor(chesscomRapid: number): number {
-  const t = CHESSCOM_RAPID_TO_LICHESS_RAPID;
+/** Linear interpolation over (x, y) pairs sorted by x, extrapolated from the end segments. */
+export function interp(pairs: [number, number][], x: number): number {
   let i = 0;
-  while (i < t.length - 2 && chesscomRapid > t[i + 1][0]) i++;
-  const [x0, y0] = t[i], [x1, y1] = t[i + 1];
-  return Math.round(y0 + ((chesscomRapid - x0) * (y1 - y0)) / (x1 - x0));
+  while (i < pairs.length - 2 && x > pairs[i + 1][0]) i++;
+  const [x0, y0] = pairs[i], [x1, y1] = pairs[i + 1];
+  return Math.round(y0 + ((x - x0) * (y1 - y0)) / (x1 - x0));
+}
+
+export function lichessRapidFor(chesscomRapid: number): number {
+  return interp(CHESSCOM_RAPID_TO_LICHESS_RAPID, chesscomRapid);
 }
 
 /** Lichess rapid window whose games feed a band: both players inside it. */
@@ -129,14 +133,6 @@ export function categoriesFor(b: Band): LibraryCategory[] {
 }
 
 /**
- * Regimes 1 and 2 (bands below 1200): the theme is shown before answering and a series is
- * meant to be repeated until it is mastered: at least `share` of its positions right at the first
- * move within `seconds` (research report: Heisman's criterion, 85% in 10-15 s; an opinion, not a finding).
- */
-export const MASTERY = { share: 0.85, seconds: 15 } as const;
-export const showsTheme = (b: Band) => b.hi <= 1200;
-
-/**
  * How a move is judged.
  * - "line": a forced line; every move of the solver must be the line's move (or, for the last
  *   move, any move that mates). Opponent replies are played automatically.
@@ -191,10 +187,8 @@ export interface LibraryItem {
     | { kind: "puzzle"; id: string; rating: number; game?: string }
     | { kind: "game"; id: string; ply: number; elo: number; eloOppo: number }
     | { kind: "classic"; theme: string };
-  /** Difficulty evidence: Maia-3's probability that Lichess blitz players at the band's Elo find a right first move (population, not the user). */
+  /** Difficulty evidence: Maia-3's probability that Lichess blitz players at the band's Elo find a right first move (population, not the user); for a "line", the whole line. */
   maia?: { elo: number; pRight: number };
-  /** For "line": product over the solver's moves. */
-  maiaLine?: number;
   /** Endgames: the tablebase verdict before the move, for the side to move. */
   verdict?: "win" | "draw" | "loss";
   /** What the move played in the game allowed (engine line after it) and its computed tags. */
@@ -414,26 +408,13 @@ export function isMateAfter(fen: string, uci: string): boolean {
   return positions[positions.length - 1].isCheckmate();
 }
 
-/** Number of solver moves in a line item. */
-export function solverMoves(item: LibraryItem): number {
-  return item.format === "line" ? Math.ceil((item.line ?? []).length / 2) : 1;
-}
-
 /* ---------- computed strategy themes (rules, not votes) ---------- */
-
-const FILES = 8;
-function fileOf(sq: Square) {
-  return sq % FILES;
-}
-function rankOf(sq: Square) {
-  return Math.floor(sq / FILES);
-}
 
 /** "open": no pawns on the file; "half": no own pawns, some enemy pawns; "closed" otherwise. */
 export function fileState(pos: Chess, file: number, color: "white" | "black"): "open" | "half" | "closed" {
   let own = false, enemy = false;
   for (const sq of pos.board.pawn) {
-    if (fileOf(sq) !== file) continue;
+    if (squareFile(sq) !== file) continue;
     if (pos.board.white.has(sq) === (color === "white")) own = true;
     else enemy = true;
   }
@@ -447,8 +428,8 @@ export function isOpenFileMove(fen: string, uci: string): boolean {
   if (from === undefined || to === undefined) return false;
   const p = pos.board.get(from);
   if (!p || p.role !== "rook") return false;
-  if (fileOf(from) === fileOf(to)) return false;
-  return fileState(pos, fileOf(to), p.color) !== "closed" && fileState(pos, fileOf(from), p.color) === "closed";
+  if (squareFile(from) === squareFile(to)) return false;
+  return fileState(pos, squareFile(to), p.color) !== "closed" && fileState(pos, squareFile(from), p.color) === "closed";
 }
 
 /** A knight or bishop lands on a square in the opponent's half, defended by an own pawn, that no enemy pawn can ever attack. */
@@ -460,7 +441,7 @@ export function isOutpostMove(fen: string, uci: string): boolean {
   if (!p || (p.role !== "knight" && p.role !== "bishop")) return false;
   if (pos.board.get(to)) return false; // a capture is not a manoeuvre
   const white = p.color === "white";
-  const r = rankOf(to);
+  const r = squareRank(to);
   if (white ? r < 4 : r > 3) return false;
   const ownPawns = pos.board.pawn.intersect(white ? pos.board.white : pos.board.black);
   const enemyPawns = pos.board.pawn.intersect(white ? pos.board.black : pos.board.white);
@@ -468,10 +449,10 @@ export function isOutpostMove(fen: string, uci: string): boolean {
   if (!pawnAttacks(white ? "black" : "white", to).intersects(ownPawns)) return false;
   // no enemy pawn on an adjacent file that could still advance to attack it
   for (const sq of enemyPawns) {
-    const df = Math.abs(fileOf(sq) - fileOf(to));
+    const df = Math.abs(squareFile(sq) - squareFile(to));
     if (df !== 1) continue;
     // an enemy (black) pawn attacks downwards: it must be on a higher rank than the target
-    if (white ? rankOf(sq) > r : rankOf(sq) < r) return false;
+    if (white ? squareRank(sq) > r : squareRank(sq) < r) return false;
   }
   return true;
 }
@@ -520,11 +501,6 @@ export function worstPieceGain(fen: string, uci: string): [number, number] | nul
 
 const VALUE: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 100 };
 
-/**
- * A strategy answer must be a free choice: not a capture, not a check, and the moving piece is not
- * attacked by an enemy piece worth the same or less, nor attacked and undefended (then the move is
- * a forced retreat, not a manoeuvre).
- */
 /**
  * Safe opening: the opponent's moves in the first four plies of the refutation (after the natural
  * move) land on the mover's f7 (f2 for White). Only the opponent's plies count: the mover's own king
@@ -575,6 +551,11 @@ export function attackingMove(fen: string, uci: string, line: readonly string[])
   return undefined;
 }
 
+/**
+ * A strategy answer must be a free choice: not a capture, not a check, and the moving piece is not
+ * attacked by an enemy piece worth the same or less, nor attacked and undefended (then the move is
+ * a forced retreat, not a manoeuvre).
+ */
 export function isFreeQuietMove(fen: string, uci: string): boolean {
   const pos = positionFromFen(fen);
   const from = parseSquare(uci.slice(0, 2)), to = parseSquare(uci.slice(2, 4));
@@ -583,27 +564,9 @@ export function isFreeQuietMove(fen: string, uci: string): boolean {
   if (!p || pos.board.get(to) || (p.role === "pawn" && pos.epSquare === to) || pos.isCheck()) return false;
   const { positions, moves } = playLine(fen, [uci]);
   if (!moves.length || positions[1].isCheck()) return false;
-  const enemy = p.color === "white" ? pos.board.black : pos.board.white;
-  const own = p.color === "white" ? pos.board.white : pos.board.black;
-  const occ = pos.board.occupied;
-  let attacked = false;
-  for (const sq of enemy) {
-    const e = pos.board.get(sq)!;
-    const hits = e.role === "pawn" ? pawnAttacks(e.color, sq).has(from) : attacks(e, sq, occ).has(from);
-    if (!hits) continue;
-    attacked = true;
-    if (VALUE[e.role] <= VALUE[p.role]) return false;
-  }
-  if (attacked) {
-    let defended = false;
-    for (const sq of own) {
-      if (sq === from) continue;
-      const o = pos.board.get(sq)!;
-      if (o.role === "pawn" ? pawnAttacks(o.color, sq).has(from) : attacks(o, sq, occ).has(from)) defended = true;
-    }
-    if (!defended) return false;
-  }
-  return true;
+  const by = attackersOf(pos, from, opposite(p.color));
+  if (by.some((sq) => VALUE[pos.board.get(sq)!.role] <= VALUE[p.role])) return false;
+  return !by.length || attackersOf(pos, from, p.color).length > 0;
 }
 
 export function strategyTags(fen: string, uci: string): LibraryTag[] {
@@ -612,8 +575,4 @@ export function strategyTags(fen: string, uci: string): LibraryTag[] {
   if (isOutpostMove(fen, uci)) tags.push("outpost");
   if (isWorstPieceMove(fen, uci)) tags.push("worst_piece");
   return tags;
-}
-
-export function squareName(sq: Square): string {
-  return makeSquare(sq);
 }
