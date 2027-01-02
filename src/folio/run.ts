@@ -91,9 +91,14 @@ export type RunProgress =
 
 export async function fetchGames(input: RunInput, signal?: AbortSignal): Promise<GameRecord[]> {
   const opts = { max: input.max, timeClasses: input.timeClasses, signal };
-  if (input.source.kind === "chesscom") return fetchChesscomGames(input.source.username, opts);
-  if (input.source.kind === "lichess") return fetchLichessGames(input.source.username, opts);
-  return readPgnFile(input.source.text, input.source.player, opts);
+  if (input.source.kind === "pgn") return readPgnFile(input.source.text, input.source.player, opts);
+  const cache = await IdbCache.open();
+  try {
+    const fetchList = input.source.kind === "chesscom" ? fetchChesscomGames : fetchLichessGames;
+    return await fetchList(input.source.username, { ...opts, lists: cache?.gameLists });
+  } finally {
+    void cache?.close(); // Once its writes end, without holding the analysis.
+  }
 }
 
 const peerKey = (id: string) => `${PEER_VERSION}|${MODEL.id}|${gameKey(DEFAULT_SETTINGS, id)}`;
