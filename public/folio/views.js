@@ -26,7 +26,6 @@
   F.findingDesc = (f) => window.CERNO_LABELS.findingDesc(F.state.lang, f);
   const areaLabel = (a) => (a === "clock" ? t("interlude") + " · " + t("clk.title") : a === "profile" || a === "style" ? t("chapter") + " N · " + t("lv.title") : t("chapter") + " " + M.chapterNo[a] + " · " + F.catName(a));
   const areaUrl = (a) => (a === "clock" ? "#/clock" : a === "profile" || a === "style" ? "#/level" : "#/chapter/" + a);
-  F.areaUrl = areaUrl;
   const exStatus = (id) => F.store.get("ex." + id, null);
 
   /* =============== Cover / entry =============== */
@@ -240,7 +239,7 @@
         ${fp ? `<div style="margin-top:14px">${F.levelNote(fp)}</div>` : ""}
       </div></div>
       <div class="row"><div class="v">${pref}<h2 class="h2" style="margin:34px 0 14px">${t("toc.title")}</h2>${toc}</div>
-        <div class="r">${fp ? F.maiaFigure(fp, { dno: es() ? "el frontispicio" : "the frontispiece", fno: 2 }) : ""}</div></div>
+        <div class="r">${fp ? F.maiaFigure(fp, { fno: 2 }) : ""}</div></div>
     </div>`;
     return { html, nav: "contents", ribbon: "contents", where: t("toc.title"), title: t("toc.title") };
   });
@@ -257,7 +256,6 @@
     }
     return `#/position/${encodeURIComponent(p.gameId + "#" + p.ply)}`;
   }
-  F.trainHrefFor = trainHrefFor;
 
   /* =============== Preface: recommendations =============== */
   F.route(/^\/preface(?:#\w+)?$/, () => {
@@ -285,9 +283,8 @@
     }).join("");
     const html = `<div class="spread"><div class="row"><div class="v"><h1 class="title">${es() ? "Qué trabajar" : "What to work on"}</h1></div><div class="r"></div></div>${rows}<div class="row full"><div class="v"><a class="more" href="#/exercises">${t("ex.index")}</a></div></div></div>`;
     return {
-      html, nav: "contents", ribbon: "preface", where: t("nav.preface"), title: t("pre.title"),
-      after(root) {
-        Object.entries(F.pending).forEach(([id, o]) => { if (o.tools) F.wireDiaTools(root, id, o.p); });
+      html, nav: "contents", ribbon: "preface", where: t("nav.preface"), title: t("toc.preface"),
+      after() {
         const m = location.hash.match(/#(rec\d)$/); if (m) setTimeout(() => document.getElementById(m[1])?.scrollIntoView(), 30);
       },
     };
@@ -328,7 +325,6 @@
     return {
       html, nav: "contents", ribbon: "ch:" + area, where: `${t("chapter")} ${c.no} · ${F.catName(area)}`, title: F.catName(area),
       after(root) {
-        Object.entries(F.pending).forEach(([id, o]) => { if (o.tools) F.wireDiaTools(root, id, o.p); });
         root.querySelectorAll("[data-jump]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); document.getElementById(a.dataset.jump).scrollIntoView({ behavior: F.reduced() ? "auto" : "smooth" }); }));
         root.querySelectorAll("[data-fly]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); F.flyTo(a.getAttribute("href"), a.querySelector(".dia-board")); }));
         if (location.hash.endsWith("#repeated")) document.getElementById("repeated")?.scrollIntoView();
@@ -384,7 +380,7 @@
       <div class="figs"><div class="red"><b>${C.lostWithTimeLeft}</b><span>${es() ? "derrotas con medio reloj o más" : "losses with half the clock or more"}</span></div><div><b>${C.fastCriticalErrors}</b><span>${es() ? "errores críticos jugados demasiado rápido" : "critical errors played too fast"}</span></div><div><b>${C.lostOnTime}</b><span>${es() ? "perdidas por tiempo" : "lost on time"}</span></div></div>
     </div><div class="r">${clockScatter()}</div></div>
     ${secs.map((f) => sectionRow(f)).join("")}</div>`;
-    return { html, nav: "contents", ribbon: "clock", where: `${t("interlude")} · ${t("clk.title")}`, title: t("clk.title"), after(root) { Object.entries(F.pending).forEach(([id, o]) => { if (o.tools) F.wireDiaTools(root, id, o.p); }); } };
+    return { html, nav: "contents", ribbon: "clock", where: `${t("interlude")} · ${t("clk.title")}`, title: t("clk.title") };
   });
   function clockScatter() {
     const withClk = D.errors.filter((e) => e.clockBefore != null);
@@ -411,7 +407,6 @@
       return `<circle cx="${cx}" cy="${cy}" r="2.4" style="fill:var(--ink-detail);opacity:.5"/>`;
     };
     const other = D.errors.length - pts.length;
-    const tcLabel = (F.lbl("tc." + tc) === "tc." + tc ? tc : F.lbl("tc." + tc)).toLowerCase();
     const show30 = tc === "blitz" && 30 < XMAX;
     const bandW = x(30) - x(0);
     return `<figure class="fig"><div class="ft"><span class="fno">${t("figure")} I.1</span>${t("clk.fig")}</div>
@@ -423,7 +418,7 @@
       ${ticks.map((s) => `<text x="${x(s)}" y="${H - 14}" text-anchor="middle">${fmtTick(s)}</text>`).join("")}
       <text x="${W - R}" y="${H - 1}" text-anchor="end">${XMAX <= 200 ? t("clk.axisX") : t("clk.axisXMin")} →</text><text x="${L}" y="${T - 2}" text-anchor="start" dy="-2">↑ ${t("clk.axisY")}</text></g>
       <g class="wipe">${pts.map(mark).join("")}</g>
-      </svg><figcaption>${t("clk.figCap", { n: pts.length, tc: tcLabel })} ${F.why("clk.why", { tc: tcLabel, other, blitz: tc === "blitz" })}</figcaption></figure>`;
+      </svg><figcaption>${t("clk.figCap", { n: pts.length, tc })} ${F.why("clk.why", { tc, other, blitz: tc === "blitz" })}</figcaption></figure>`;
   }
 
   /* =============== Finding (section) =============== */
@@ -452,18 +447,17 @@
     </div><div class="r">${gamesFigure(f)}</div></div>
     <div class="row full"><div class="v"><div class="hatchrule" style="margin:8px 0 22px"></div><h2 class="h2">${t("f.evidence")}</h2>
       <p class="small muted" style="margin-top:6px">${t("f.evidenceLede", { k: ev.length, s: Math.min(show, ev.length) })}</p></div></div>`;
-    html += ev.slice(0, show).map((p, k) => {
+    html += ev.slice(0, show).map((p) => {
       const dh = F.diagram({ p, tools: F.diaTools(p, `<a href="${trainHrefFor(p)}" data-fly-train>${t("f.trainThis")}</a><a href="#/game/${encodeURIComponent(p.gameId)}/${p.ply}">${t("f.openGame")}</a>`) });
       const did = dh.match(/id="fig-(d\d+)"/)[1];
       return `<div class="row"><div class="v">${dh}</div>
-      <div class="r">${F.levelNote(p)}${p.curve ? `<div style="margin-top:20px">${F.maiaFigure(p, { dno: k + 1, dia: did })}</div>` : ""}</div></div>`;
+      <div class="r">${F.levelNote(p)}${p.curve ? `<div style="margin-top:20px">${F.maiaFigure(p, { dia: did })}</div>` : ""}</div></div>`;
     }).join("");
     if (ev.length > show) html += `<div class="row full"><div class="v"><button class="btn" data-more>${t("f.more", { k: Math.min(6, ev.length - show) })}</button></div></div>`;
     html += `<div class="row full"><div class="v"><hr class="rule"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">${prev ? `<a class="more" href="${findingUrl(prev)}">§${M.sectionNo[prev.id]} ${F.findingTitle(prev)}</a>` : "<span></span>"}${next ? `<a class="more" href="${findingUrl(next)}">§${M.sectionNo[next.id]} ${F.findingTitle(next)}</a>` : ""}</div></div></div></div>`;
     return {
       html, nav: "contents", ribbon: f.area === "clock" ? "clock" : f.area === "profile" || f.area === "style" ? "level" : "ch:" + f.area, where: `§${no} · ${F.findingTitle(f)}`, title: F.findingTitle(f),
       after(root) {
-        Object.entries(F.pending).forEach(([did, o]) => { if (o.tools) F.wireDiaTools(root, did, o.p); });
         const more = root.querySelector("[data-more]");
         more && more.addEventListener("click", () => { F._evShow = { id, k: show + 6 }; F._keepScroll = true; F.render(); });
         root.querySelectorAll("[data-fly-train]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); F.flyTo(a.getAttribute("href"), a.closest("figure").querySelector(".dia-board")); }));
@@ -496,7 +490,7 @@
     const byColor = (c) => M.record(D.games.filter((g) => g.color === c).map((g) => g.id));
     const rec = D.sample.results;
     const html = `<div class="spread"><div class="row"><div class="v">
-      <h1 class="title">${t("app.title", { n: M.N })}</h1>
+      <h1 class="title">${t("toc.appA", { n: M.N })}</h1>
       <div class="paren" role="group" aria-label="Filter" style="margin-top:14px">${[["", "all"], ["wins", "wins"], ["losses", "losses"], ["draws", "draws"]].map(([k, l]) => `<a href="#/appendix${k ? "/" + k : ""}" aria-current="${(filter || "") === k}">${t("app." + l)}</a>`).join("")}</div>
       <figure class="fig" style="margin-top:8px"><div class="grid-wrap big">${F.gameGrid({ link: true, hl })}</div>${F.gridLegend()}
 </figure>
@@ -507,7 +501,7 @@
       <table class="bk" style="margin-top:12px"><tbody>
         <tr><td>${t("white")}</td><td class="r">${t("record", byColor("white"))}</td></tr>
         <tr><td>${t("black")}</td><td class="r">${t("record", byColor("black"))}</td></tr>
-        ${Object.entries(D.sample.byTimeClass).map(([k, v]) => `<tr><td>${esc(F.lbl("tc." + k) === "tc." + k ? k : F.lbl("tc." + k))}</td><td class="r">${v}</td></tr>`).join("")}
+        ${Object.entries(D.sample.byTimeClass).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${v}</td></tr>`).join("")}
         ${(() => { const acc = D.games.filter((g) => g.accuracy != null); return acc.length ? `<tr><td>${es() ? "Precisión media" : "Mean accuracy"}</td><td class="r">${F.pctv(acc.reduce((s, g) => s + g.accuracy, 0) / acc.length, 1)}</td></tr>` : ""; })()}
       </tbody></table>
     </div></div>
@@ -519,7 +513,7 @@
       }).join("")}</ul>` : `<p class="muted">${t("app.none")}</p>`}
     </div></div></div>`;
     return {
-      html, nav: "games", ribbon: "games", where: `${t("appendix")} A · ${t("app.title", { n: M.N })}`, title: t("app.title", { n: M.N }),
+      html, nav: "games", ribbon: "games", where: `${t("appendix")} A · ${t("toc.appA", { n: M.N })}`, title: t("toc.appA", { n: M.N }),
       after(root) {
         const box = root.querySelector("[data-gprev]");
         if (!box || !matchMedia("(min-width: 1000px)").matches) { box && box.remove(); return; }
@@ -746,7 +740,7 @@
     const offsetNote = L.offsetWarning && shift != null
       ? `<aside class="note out" style="margin-top:14px"><span class="nt">${t("m.offsetWarnTitle")}</span>${t("m.offsetWarn", { shift: (shift > 0 ? "+" : "") + n(shift) })}</aside>` : "";
     const html = `<div class="spread"><div class="row"><div class="v">
-      <h1 class="title">${t("m.title")}</h1>
+      <h1 class="title">${t("toc.appB")}</h1>
       <h2 class="h3" style="margin-top:28px">${t("m.engine")}</h2><p class="prose" style="margin-top:6px">${t("m.engineBody", { p1: n(S.pass1Nodes), p2: n(S.pass2Nodes) })}</p>
       <h2 class="h3" style="margin-top:22px">${t("m.samples")}</h2><p class="prose" style="margin-top:6px">${t("m.samplesBody", { occ: S.minSample.occurrences, games: S.minSample.games, og: S.minSample.openingGames, rg: S.minSample.repeatedGames })}</p>
       <h2 class="h3" style="margin-top:22px">${t("m.maia")}</h2><p class="prose" style="margin-top:6px">${t("m.maiaBody", { scale, errors: L.scope.errors, inScope: L.scope.inScope, out: L.scope.errors - L.scope.inScope, share: F.pct(L.scope.outOfScopeShare, 1), clock: L.scope.outOfScope.clock || 0, tc: L.scope.outOfScope.time_class || 0, noRating: L.scope.outOfScope.no_rating || 0 })}</p>${offsetNote}
@@ -757,7 +751,7 @@
       <h2 class="h3">${t("m.phases")}</h2><p class="small muted" style="margin-top:6px">${t("m.phasesBody")}</p>
       ${forest()}
     </div></div></div>`;
-    return { html, nav: "contents", ribbon: "method", where: `${t("appendix")} B · ${t("m.title")}`, title: t("m.title") };
+    return { html, nav: "contents", ribbon: "method", where: `${t("appendix")} B · ${t("toc.appB")}`, title: t("toc.appB") };
   });
   // Per-phase gap against the opponents of the same games (peer profile), in Elo, with its 95% interval.
   function forest() {
@@ -821,11 +815,7 @@
           await window.CernoApp.forget();
         });
         root.querySelector("[data-reset]").addEventListener("click", () => {
-          if (window.CernoApp && window.CernoApp.cloud) {
-            window.CernoApp.cloud.notifyResetExercises();
-          } else {
-            try { Object.keys(localStorage).filter((k) => k.startsWith("cernod.ex.")).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
-          }
+          window.CernoApp.cloud.notifyResetExercises();
           F.toast(t("set.saved"));
         });
       },

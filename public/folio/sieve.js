@@ -7,26 +7,20 @@
 
   // ---------- data ----------
   const chron = [...D.games].reverse(); // game 1 (oldest) … 100
-  M.chron = chron;
   const myCurve = (g) => (g.color === "white" ? g.winCurve : g.winCurve.map((v) => 100 - v));
   const mistakes = D.errors.filter((e) => e.judgement !== "inaccuracy");
-  M.funnel = {
-    games: D.sample.games, moves: D.sample.playerMoves, judged: D.errors.length,
-    mistakes: mistakes.length, patterns: D.findings.length, train: D.recommendations.length,
-  };
 
   // ---------- one square per game ----------
   const curveCache = {};
-  function curvePath(g) {
-    if (curveCache[g.id]) return curveCache[g.id];
-    const c = myCurve(g), N = c ? c.length : 0;
-    if (N < 2) return (curveCache[g.id] = "");
-    const step = Math.max(1, Math.floor(N / 48)), W = 40, H = 40, P = 3;
+  // A win-% curve as a path of a 40×40 square.
+  F.winPath = (c) => {
+    const N = c.length, step = Math.max(1, Math.floor(N / 48)), W = 40, H = 40, P = 3;
+    if (N < 2) return "";
     let d = "";
     for (let i = 0; i < N; i += step) d += (d ? "L" : "M") + (P + (i / (N - 1)) * (W - 2 * P)).toFixed(1) + " " + (P + (1 - c[i] / 100) * (H - 2 * P)).toFixed(1);
-    d += "L" + (W - P) + " " + (P + (1 - c[N - 1] / 100) * (H - 2 * P)).toFixed(1);
-    return (curveCache[g.id] = d);
-  }
+    return d + "L" + (W - P) + " " + (P + (1 - c[N - 1] / 100) * (H - 2 * P)).toFixed(1);
+  };
+  const curvePath = (g) => (curveCache[g.id] ??= F.winPath(myCurve(g) || []));
   function pips(g) {
     return (M.errorsByGame[g.id] || [])
       .filter((e) => e.judgement !== "inaccuracy" && e.peer && (e.peer.level === "below_level" || e.peer.level === "hard"))
@@ -50,14 +44,14 @@
 
   // ---------- the sieve figure (Contents) ----------
   F.sieveFigure = (fno) => {
-    const f = M.funnel, max = Math.log10(Math.max(10, f.moves || 10));
+    const moves = D.sample.playerMoves, max = Math.log10(Math.max(10, moves || 10));
     const rows = [
-      [f.games, t("sv.l.games"), "#/appendix"],
-      [f.moves, t("sv.l.moves"), "#/appendix"],
-      [f.judged, t("sv.l.judged"), "#/method"],
-      [f.mistakes, t("sv.l.mistakes"), "#/method"],
-      [f.patterns, t("sv.l.patterns"), "#/contents#toc"],
-      [f.train, t("sv.l.train"), "#/preface"],
+      [D.sample.games, t("sv.l.games"), "#/appendix"],
+      [moves, t("sv.l.moves"), "#/appendix"],
+      [D.errors.length, t("sv.l.judged"), "#/method"],
+      [mistakes.length, t("sv.l.mistakes"), "#/method"],
+      [D.findings.length, t("sv.l.patterns"), "#/contents#toc"],
+      [D.recommendations.length, t("sv.l.train"), "#/preface"],
     ];
     const barW = (v) => (v > 0 ? Math.max(3, (Math.log10(v) / max) * 100).toFixed(1) : "0");
     return `<figure class="fig sieve"><div class="ft"><span class="fno">${t("figure")} ${fno}</span>${t("sv.fig")}</div>
@@ -179,7 +173,6 @@
           F.swapIn(gcap);
           return true;
         };
-        const fmt = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
         let lastTitle = "";
         const title = (k, p) => { if (lastTitle === k) return; const first = !lastTitle; lastTitle = k; lead.innerHTML = t("sv.t." + k, p); if (!first) F.swapIn(lead); };
         const stage = (k, cls, ct) => { const li = st[k]; li.className = cls || ""; li.querySelector(".mk").textContent = cls === "done" ? "✓" : cls === "run" ? "●" : "○"; if (ct != null) li.querySelector("[data-ct]").textContent = ct; };
@@ -223,8 +216,8 @@
           } else if (T >= P.maiaEnd) stage("maia", noMaia ? "" : "done", noMaia ? "–" : `${inScope}/${inScope}`); else stage("maia", "", noMaia ? "–" : `0/${inScope}`);
           if (T >= P.maiaEnd && T < P.patEnd) { stage("pat", "run", String(tot.pat)); title("pat"); } else if (T >= P.patEnd) stage("pat", "done", String(tot.pat)); else stage("pat", "", String(tot.pat));
           if (T >= P.patEnd && T < P.exEnd) stage("ex", "run", `${Math.floor(((T - P.patEnd) / (P.exEnd - P.patEnd)) * nEx)}/${nEx}`); else if (T >= P.exEnd) stage("ex", "done", String(nEx)); else stage("ex", "", "–");
-          clk.textContent = fmt(T);
-          eta.textContent = P.exEnd - T > 1 ? t("sv.eta", { t: fmt(P.exEnd - T) }) : "";
+          clk.textContent = F.clockFmt(T);
+          eta.textContent = P.exEnd - T > 1 ? t("sv.eta", { t: F.clockFmt(P.exEnd - T) }) : "";
           pl.style.transform = `scaleX(${Math.min(1, T / P.exEnd)})`;
           if (T >= P.exEnd && !finished) finish();
         };
@@ -244,7 +237,7 @@
           if (!noMaia) stage("maia", "done", `${inScope}/${inScope}`);
           lead.innerHTML = t("sv.t.done");
           F.swapIn(lead);
-          clk.textContent = fmt(P.exEnd); eta.textContent = t("sv.cached");
+          clk.textContent = F.clockFmt(P.exEnd); eta.textContent = t("sv.cached");
           pl.style.transform = "scaleX(1)";
           if (noMaia) line(t("sv.n.noMaia"), "pat");
           D.recommendations.slice().reverse().forEach((r) => line(t("sv.n.rec", { r: ["i", "ii", "iii"][r.rank - 1], f: window.FOLIO_I18N.recTitle[F.state.lang][M.findingById[r.findingId].key] || F.findingTitle(M.findingById[r.findingId]) }), "pat"));

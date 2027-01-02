@@ -37,7 +37,6 @@
     "toc.record": "Record",
 
     /* preface */
-    "pre.title": "Preface: what to work on",
     "pre.because": "Because",
     "pre.train": "Train",
     "pre.positions": "Your {n} positions for this",
@@ -118,7 +117,6 @@
     "g.var": "A better move was",
 
     /* method */
-    "m.title": "Method, scope and doubts",
     "m.engine": "The engine",
     "m.engineBody": (p) => `Stockfish 19 (lite) read every move with ${p.p1} nodes, then went back to the critical ones with ${p.p2}. A move is an inaccuracy if it loses 5 points of win probability or more, a mistake from 10, a blunder from 15 (Lichess’s published win % formula).`,
     "m.samples": "Minimum samples",
@@ -184,7 +182,6 @@
     "toc.frontispiece": "Frontispicio",
     "toc.record": "Resultado",
 
-    "pre.title": "Prefacio: qué trabajar",
     "pre.because": "Porque",
     "pre.train": "Entrena",
     "pre.positions": "Tus {n} posiciones para esto",
@@ -256,7 +253,6 @@
     "g.patterns": "Patrones en esta partida",
     "g.var": "Era mejor",
 
-    "m.title": "Método, alcance y dudas",
     "m.engine": "El motor",
     "m.engineBody": (p) => `Stockfish 19 (lite) leyó cada jugada con ${p.p1} nodos y volvió a las críticas con ${p.p2}. Una jugada es imprecisión si pierde 5 puntos de probabilidad de victoria o más, error desde 10 y error grave desde 15 (la fórmula publicada de Lichess).`,
     "m.samples": "Muestras mínimas",
@@ -317,7 +313,6 @@
     "ex.game": "{w}–{b}, {date}.",
     "clk.lede": (p) => `Short of time in ${p.trouble} moves: ${p.normal} → ${p.inTrouble} errors per 100.${p.hasFinding ? "" : " Too small to call a finding."}`,
     "clk.figCap": (p) => `${p.n} ${p.tc ? p.tc + " " : ""}errors. Red: below your level; hatched: hard.`,
-    "app.title": "The {n} games",
     "g.curveCap": "Red: your errors.",
     "foot.asciiCapBest": (p) => `Your best game, ${p.acc}`,
     "foot.asciiCap": "The end of this game",
@@ -378,7 +373,6 @@
     "ex.game": "{w}–{b}, {date}.",
     "clk.lede": (p) => `Justo de tiempo en ${p.trouble} jugadas: de ${p.normal} a ${p.inTrouble} errores por 100.${p.hasFinding ? "" : " Muy poco para llamarlo hallazgo."}`,
     "clk.figCap": (p) => `${p.n} errores${p.tc ? " de " + p.tc : ""}. Rojo: por debajo de tu nivel; rayado: difícil.`,
-    "app.title": "Las {n} partidas",
     "g.curveCap": "En rojo, tus errores.",
     "foot.asciiCapBest": (p) => `Tu mejor partida, ${p.acc}`,
     "foot.asciiCap": "El final de esta partida",

@@ -375,13 +375,6 @@
   });
   const fmt = (ms) => F.clockFmt(ms / 1000);
   const STG = ["dl", "sf", "maia", "pat", "ex"];
-  const pathOf = (c) => {
-    const N = c.length, step = Math.max(1, Math.floor(N / 48)), W = 40, H = 40, P = 3;
-    if (N < 2) return "";
-    let d = "";
-    for (let i = 0; i < N; i += step) d += (d ? "L" : "M") + (P + (i / (N - 1)) * (W - 2 * P)).toFixed(1) + " " + (P + (1 - c[i] / 100) * (H - 2 * P)).toFixed(1);
-    return d + "L" + (W - P) + " " + (P + (1 - c[N - 1] / 100) * (H - 2 * P)).toFixed(1);
-  };
   // A finished error (study data) or a live move, as a position the pencil and caption helpers take.
   const posOf = (e, gameId) => {
     const ref = e.refutationUci || e.refutation;
@@ -510,7 +503,7 @@
               else {
                 if (!mem.drawn.has(id)) {
                   mem.drawn.add(id);
-                  c.querySelector("path").setAttribute("d", pathOf(g.curve || []));
+                  c.querySelector("path").setAttribute("d", F.winPath(g.curve || []));
                   if (!rm && L.status === "running") { animUntil[id] = now + 1150; c.classList.remove("s-a"); void c.offsetWidth; }
                 }
                 s = animUntil[id] > now ? "s-a" : "s-d";
@@ -584,8 +577,7 @@
           stage("pat", bk.state === "done" ? "done" : running && bk.state === "run" ? "run" : "", ready.pat ? String(tot.pat) : "–");
           stage("ex", L.final ? "done" : "", L.final ? String(L.final.exercises) : "–");
           $("[data-nogpu]").hidden = maiaOff || L.backend !== "wasm";
-          const leaveEl = $(".leave");
-          if (leaveEl) leaveEl.hidden = !running;
+          $(".leave").hidden = !running;
           $("[data-diag]").hidden = running || L.status === "cancelled";
 
           // ---- lead, clock, progress

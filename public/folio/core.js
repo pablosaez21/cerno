@@ -40,7 +40,6 @@
   F.applySettings();
 
   /* ---------- i18n + formatting ---------- */
-  F.L = () => I[F.state.lang];
   F.t = (k, p) => { const s = I[F.state.lang][k] ?? I.en[k] ?? k; return I.fill(s, p); };
   F.lbl = (k, p) => LBL.t(F.state.lang, k, p);
   F.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -86,8 +85,7 @@
     });
     return out.join(" ") + (sans.length > max ? " …" : "");
   };
-  let ChessCtor = null;
-  F.chess = (fen) => { ChessCtor = ChessCtor || window.Chess; if (!ChessCtor) return null; try { const c = new ChessCtor(); return c.load(fen) ? c : new ChessCtor(fen); } catch (e) { return null; } };
+  F.chess = (fen) => { try { return new window.Chess(fen); } catch (e) { return null; } };
   const sanCache = {};
   F.uciSan = (fen, uci) => {
     const k = fen + uci;
@@ -125,7 +123,7 @@
     });
     document.querySelectorAll('.opt[data-k="theme"]').forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === theme));
   };
-  // paper ↔ night (and other whole-page setting changes): one soft crossfade of the whole screen
+  // language and other whole-page setting changes: one soft crossfade of the whole screen
   F.crossfade = (fn) => {
     if (!document.startViewTransition || !F.motionOK()) return fn();
     const h = document.documentElement;
@@ -170,7 +168,6 @@
    * Button opens a list; the chosen value carries the red pencil ring, redrawn on change.
    * Keys: arrows, Home and End move, Enter/Space choose, Esc/Tab close. Click outside closes. */
   F.picker = (el, onPick) => {
-    if (!el) return;
     const btn = el.querySelector(".pick-b"), list = el.querySelector(".pick-l"), hid = el.querySelector("input[type=hidden]");
     const opts = [...list.querySelectorAll("[role=option]")];
     let act = Math.max(0, opts.findIndex((o) => o.getAttribute("aria-selected") === "true"));
@@ -181,7 +178,7 @@
     const choose = (i) => {
       const v = +opts[i].dataset.v, was = hid.value;
       opts.forEach((o, j) => { o.setAttribute("aria-selected", j === i); const r = o.querySelector(".ring"); r.innerHTML = o.dataset.v + (j === i ? F.ringSvg(+o.dataset.v) : ""); r.classList.toggle("draw", j === i && String(v) !== was && !F.reduced()); });
-      hid.value = v; btn.querySelector(".pick-v").textContent = v; onPick && onPick(v);
+      hid.value = v; btn.querySelector(".pick-v").textContent = v; onPick(v);
       setTimeout(() => close(true), String(v) !== was && !F.reduced() ? 240 : 0);
     };
     btn.addEventListener("click", () => (el.classList.contains("open") ? close(true) : open()));
@@ -207,7 +204,6 @@
   F.go = (hash) => { if (location.hash === hash) F.render(); else location.hash = hash; };
   F.cleanups = [];
   F.onLeave = (fn) => F.cleanups.push(fn);
-  F.cur = { path: "", area: null };
   let waiting = null;
   F.render = () => {
     const path = decodeURIComponent((location.hash || "#/").slice(1)) || "/";
@@ -241,7 +237,6 @@
       if (waiting !== mine) return;
       waiting = null;
       main.innerHTML = html;
-      F.cur = { path, ...meta };
       F.chrome(meta);
       F.mountAll(main);
       F.flushAfter();
@@ -276,10 +271,10 @@
 
   /* ---------- chrome: running head, ribbon, dock ---------- */
   const DOCK = [
-    ["contents", "#/contents", "§"],
-    ["exercises", "#/exercises", "fgN"],
-    ["games", "#/appendix", "½"],
-    ["settings", "#/settings", "Aa"],
+    ["contents", "#/contents"],
+    ["exercises", "#/exercises"],
+    ["games", "#/appendix"],
+    ["settings", "#/settings"],
   ];
   F.langSwitch = () => `<div class="lang" role="group" aria-label="${F.t("nav.lang")}"><button type="button" data-lang="en" aria-pressed="${F.state.lang === "en"}">EN</button><span class="bar"></span><button type="button" data-lang="es" aria-pressed="${F.state.lang === "es"}">ES</button></div>`;
   F.chrome = (meta) => {
@@ -304,10 +299,9 @@
     // dock
     const dock = document.getElementById("dock");
     const di = DOCK.findIndex(([k]) => k === meta.nav), dFrom = F._dockIdx != null && F._dockIdx >= 0 ? F._dockIdx : di;
-    dock.innerHTML = DOCK.map(([k, h, ic]) => {
+    dock.innerHTML = DOCK.map(([k, h]) => {
       const on = meta.nav === k;
-      const icon = F.icon(k) || (ic === "fgN" ? `<i class="fg fg-N"></i>` : ic);
-      return `<a href="${h}" ${on ? 'aria-current="page"' : ""}><span class="dk-ic" aria-hidden="true">${icon}</span>${F.t("nav." + k)}</a>`;
+      return `<a href="${h}" ${on ? 'aria-current="page"' : ""}><span class="dk-ic" aria-hidden="true">${F.icon(k)}</span>${F.t("nav." + k)}</a>`;
     }).join("") + `<span class="dk-ind" aria-hidden="true" style="--i:${Math.max(0, dFrom)}${di < 0 ? ";opacity:0" : ""}"></span>`;
     // the red indicator slides from the previous item to this one
     if (di >= 0 && dFrom !== di) { const ind = dock.lastElementChild; void ind.offsetWidth; ind.style.setProperty("--i", di); }
@@ -408,13 +402,13 @@
       : `In game ${g.no} against ${opponent}${date ? ` (${date})` : ""}, this move cost you ${loss} points of win probability.`;
     return { text: F.capLine(p), src };
   };
-  /* opts: {p, mode, size:'small'|'', caption:true|string, tools:true, tap:fn, label, draw:true, interactive} */
+  /* opts: {p, mode, size:'small'|'', caption:true|string, number, tools:string, tap:fn, label, aria, draw:true, pencil, animMs} */
   F.diagram = (opts) => {
     const id = "d" + ++uid;
     const p = opts.p;
     const n = opts.number === false ? null : ++F.diaCount;
     F.pending[id] = opts;
-    const orient = opts.orientation || p.orientation || "white";
+    const orient = p.orientation || "white";
     const files = orient === "white" ? "abcdefgh" : "hgfedcba";
     const ranks = orient === "white" ? "87654321" : "12345678";
     let cap = "";
@@ -447,9 +441,8 @@
       const o = F.pending[el.dataset.dia];
       if (!o) return;
       const p = o.p;
-      const b = new CernoBoard(el, { pieces: F.piecePath(), orientation: o.orientation || p.orientation || "white", animMs: o.animMs ?? 220 });
-      b.setFen(o.fen || p.fen);
-      if (o.highlight) b.setBaseHighlight(o.highlight);
+      const b = new CernoBoard(el, { pieces: F.piecePath(), orientation: p.orientation || "white", animMs: o.animMs ?? 220 });
+      b.setFen(p.fen);
       const spec = o.pencil || F.pencilFor(p, o.mode);
       b.pencil(spec, { draw: false });
       el._board = b;
@@ -462,7 +455,7 @@
         el.addEventListener("click", fire);
         el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fire(e); } });
       }
-      o.onMount && o.onMount(b, el);
+      if (o.tools) F.wireDiaTools(root, el.dataset.dia, p);
     });
   };
   F.board = (id) => F.pending[id] && F.pending[id].board;
@@ -536,7 +529,7 @@
   };
   // Maia curve: % of Lichess blitz players at each Elo who find a good move; your move in red pencil.
   // The Elo axis is on the scale of the games' source (M.eloScale), as the data gives it.
-  F.maiaFigure = (p, { dno, fno, dia, scale = M.eloScale, mover } = {}) => {
+  F.maiaFigure = (p, { fno, dia, scale = M.eloScale, mover } = {}) => {
     if (!p.curve || !p.curve.curve || p.curve.curve.length < 2) return `<p class="small faint" style="margin-top:14px">${F.t("f.noCurve")}</p>`;
     const id = "mf" + ++uid;
     const n = fno || ++F.figCount;
@@ -706,16 +699,17 @@
     const own = !M.empty && !meta.standalone; // a standalone page closes with the classic game, not with the study
     const g = meta.footGame || (own ? M.bestGame : F.classicGame());
     if (meta.noFooter || (!g && !cover)) { ft.innerHTML = ""; return; }
-    if (cover) {
-      ft.innerHTML = `<div class="foot foot-cover">
+    const close = (cls, middle, classic) => {
+      ft.innerHTML = `<div class="foot${cls}">
       <div class="checker" aria-hidden="true">${"<i></i>".repeat(32)}</div>
+      ${middle}
       <div class="foot-end"><span>${F.t("foot.line")}</span><a href="#" data-top>${F.t("foot.top")}</a></div>
-      ${F.asciiTail ? F.asciiTail({ classic: true }) : ""}
+      ${F.asciiTail ? F.asciiTail({ classic }) : ""}
     </div>`;
       F.mountTail && F.mountTail(ft);
       ft.querySelector("[data-top]").addEventListener("click", (e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: F.reduced() ? "auto" : "smooth" }); });
-      return;
-    }
+    };
+    if (cover) return close(" foot-cover", "", true);
     const best = !meta.footGame && !g.classic;
     const last = g.plies[g.plies.length - 1];
     const fen = last.fen, hl = [last.uci.slice(0, 2), last.uci.slice(2, 4)];
@@ -725,13 +719,7 @@
       : best
       ? F.t("foot.asciiCapBest", { acc: F.pctv(g.accuracy, 1), mv: Math.ceil(g.plies.length / 2), w: F.esc(g.white.name), b: F.esc(g.black.name), date: F.date(g.endTime) })
       : F.t("foot.asciiCap", { w: F.esc(g.white.name), b: F.esc(g.black.name), date: F.date(g.endTime), res: resTxt });
-    ft.innerHTML = `<div class="foot">
-      <div class="checker" aria-hidden="true">${"<i></i>".repeat(32)}</div>
-      <div class="exlibris" role="button" tabindex="0" aria-label="${F.esc(cap.replace(/<[^>]+>/g, ""))}"><pre aria-hidden="true">${F.exLibris(g, fen, hl)}</pre><p class="cap">${cap}</p></div>
-      <div class="foot-end"><span>${F.t("foot.line")}</span><a href="#" data-top>${F.t("foot.top")}</a></div>
-      ${F.asciiTail ? F.asciiTail({ classic: !own }) : ""}
-    </div>`;
-    F.mountTail && F.mountTail(ft);
+    close("", `<div class="exlibris" role="button" tabindex="0" aria-label="${F.esc(cap.replace(/<[^>]+>/g, ""))}"><pre aria-hidden="true">${F.exLibris(g, fen, hl)}</pre><p class="cap">${cap}</p></div>`, !own);
     const ex = ft.querySelector(".exlibris"), pre = ex.querySelector("pre");
     let tok = 0;
     const replay = async () => {
@@ -754,6 +742,5 @@
       F.onLeave(() => io2.disconnect());
     }
     ex.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); replay(); } });
-    ft.querySelector("[data-top]").addEventListener("click", (e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: F.reduced() ? "auto" : "smooth" }); });
   };
 })();
