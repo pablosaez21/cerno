@@ -1,8 +1,16 @@
 name: CI
 
+# A branch with a PR is tested by the PR: testing every push too ran each commit twice.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+# A new push to a PR stops the run of the old one. Every commit of main is tested to the end.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
