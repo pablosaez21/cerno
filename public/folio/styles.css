@@ -1181,8 +1181,7 @@ dialog.xp::backdrop { background: oklch(0.21 0.012 260 / 0.35); }
 .pc-trace { fill: none; stroke: var(--red); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
 .pc-on .pc-trace { opacity: 1; stroke-dashoffset: 0; }
 html.mo .pc-on .pc-trace { stroke-dashoffset: 1; animation: penDraw 520ms cubic-bezier(.45,.05,.3,1) forwards; }
-.pc-you { fill: none; }
-.pc-you, .pc-edge, .pc-band, .pc-v, .pc-trace { pointer-events: none; }
+.pc-edge, .pc-band, .pc-v, .pc-trace { pointer-events: none; }
 .pc-refnote { margin-top: 10px; }
 .pc-refnote .nt { font-family: var(--serif); font-size: 17px; margin-bottom: 2px; }
 .pc-edge { stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; }
