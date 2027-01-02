@@ -1,6 +1,7 @@
 // Where the exercise-library scripts keep what is expensive to compute or download: engine lines,
 // tablebase answers and Maia policies. One folder for every band, worktree and session, outside
-// the temporary directories that the system empties.
+// the temporary directories that the system empties. Everything here can be computed again: to free
+// the space, delete the folder.
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -17,7 +18,12 @@ export function engineCacheFile(uciOutput: string, dir = cacheDir()): string {
   if (!name) throw new Error("the engine did not say its name");
   return path.join(dir, `engine-${slug(name)}.jsonl`);
 }
-export const engineCache = (bin: string) => engineCacheFile(spawnSync(bin, { input: "uci\nquit\n", encoding: "utf8", timeout: 10_000 }).stdout ?? "");
+/** Asks the engine its name. The WASM builds need stdin open while they start, hence the wait. */
+export function engineCache(bin: string): string {
+  const ask = (wait: number) => spawnSync("sh", ["-c", `(echo uci; sleep ${wait}; echo quit) | "$0"`, bin], { encoding: "utf8", timeout: 15_000 }).stdout ?? "";
+  const quick = ask(0);
+  return engineCacheFile(/^id name /m.test(quick) ? quick : ask(4));
+}
 
 export const tablebaseCache = (dir = cacheDir()) => path.join(dir, "tablebase.jsonl");
 /** One file per model file name. */

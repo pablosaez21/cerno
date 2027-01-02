@@ -1,6 +1,8 @@
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { afterAll, describe, expect, it } from "vitest";
 import { cacheDir, engineCacheFile, maiaCache } from "../../../scripts/library/cache-files";
 import { JsonlCache } from "../../../scripts/library/jsonl-cache";
@@ -31,6 +33,16 @@ describe("JsonlCache", () => {
     a.set("c", 4);
     const again = new JsonlCache<number>(shared);
     expect(["a", "b", "c", "old"].map((k) => again.get(k))).toEqual([2, 3, 4, undefined]);
+  });
+  it("loses nothing when several processes write at once", async () => {
+    const file = path.join(root, "busy.jsonl"), script = path.resolve("scripts/library/jsonl-cache.ts");
+    const write = (who: number) => `import(${JSON.stringify(script)}).then(({ JsonlCache }) => {
+      const c = new JsonlCache(${JSON.stringify(file)});
+      for (let i = 0; i < 2000; i++) c.set("${who}-" + i, "ñ".repeat(200 + (i % 700)));
+    })`;
+    await Promise.all([0, 1, 2].map((who) => promisify(execFile)(process.execPath, ["--import", "tsx", "-e", write(who)])));
+    const c = new JsonlCache<string>(file);
+    for (const who of [0, 1, 2]) for (let i = 0; i < 2000; i++) expect(c.get(`${who}-${i}`)).toBe("ñ".repeat(200 + (i % 700)));
   });
   it("loses only the line a crash cut short", () => {
     const file = path.join(root, "torn.jsonl");
