@@ -1418,8 +1418,15 @@ html.mo .wbp-rank .on .rkp.ink { transition: transform 620ms cubic-bezier(.32, .
 /* what the machine is, pencilled beside it while it is pointed at, and where to read its story */
 .wbh-stage { position: relative; container-type: inline-size; }
 .wbh-tag { display: none; opacity: 0; }
-.wbh-sc.on { margin: 0 -14px; }
-.wbh-stage:has(.wbh-sc.on) .wbh-tag { display: block; position: absolute; left: 0; top: 5%; width: 33%; margin: 0; font: 400 15px/1.3 var(--serif); color: var(--ink-2); }
+.wbh-sc:is(.on, .soon) { margin: 0 -14px; }
+/* until the scene is built, the diagram in the box the scene will take; then one fades into the other */
+.wbh-sc.soon { display: grid; place-items: center; aspect-ratio: 1 / .96; }
+.wbh-sc.soon .dia { width: calc(100% - 28px); }
+.wbh-sc.soon canvas { position: absolute; inset: 0; height: 100%; }
+html.mo .wbh-sc.soon.on canvas { animation: pageIn 300ms var(--ease-out) both; }
+html.mo .wbh-sc.soon:not(.late) .dia, html.mo .wbh-sc.soon.on .dia { opacity: 0; }
+html.mo .wbh-sc.soon .dia { transition: opacity 260ms var(--ease-out); }
+.wbh-stage:has(.wbh-sc:is(.on, .soon)) .wbh-tag { display: block; position: absolute; left: 0; top: 5%; width: 33%; margin: 0; font: 400 15px/1.3 var(--serif); color: var(--ink-2); }
 .wbh-tag b { display: block; font: 500 19px/1.2 var(--serif); color: var(--ink); margin-bottom: 4px; }
 .wbh-tag svg { position: absolute; left: calc(100% + 2px); top: 6px; width: 40px; height: 36px; overflow: visible; }
 .wbh-tag path { fill: none; stroke: var(--red); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
@@ -1428,7 +1435,7 @@ html.mo .wbh-tag { transition: opacity 260ms var(--ease-out); }
 .wbh-stage:hover .wbh-tag, .wbh-stage:has(:focus-visible) .wbh-tag { opacity: 1; }
 html.mo .wbh-stage:is(:hover, :has(:focus-visible)) .wbh-tag { transition-delay: 450ms; } /* once the pieces have left its place */
 html.mo .wbh-stage:is(:hover, :has(:focus-visible)) .wbh-tag path { stroke-dashoffset: 1; animation: penDraw 620ms cubic-bezier(.45,.05,.3,1) 620ms forwards; }
-.wbh-sc.on .dia { display: none; }
+.wbh-sc.on:not(.soon) .dia { display: none; }
 .wbh-sc canvas { display: block; width: 100%; aspect-ratio: 1 / .96; }
 .wbh-cap .btn { flex: none; }
 
@@ -1605,14 +1612,16 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
   .wbp-end { display: contents; }
   .wbp-ref { order: 3; grid-column: 1 / -1; margin-top: 8px; font-size: 14px; }
   .wbp-ref.off { display: none; }
-  .wbh-sc canvas { aspect-ratio: auto; height: clamp(210px, calc(100svh - var(--head-h) - var(--wb-rest)), 256px); }
+  .wbh-sc.soon, .wbh-sc canvas { aspect-ratio: auto; height: var(--wb-sc); }
+  .wbh-sc.soon { justify-items: start; }
+  .wbh-sc.soon .dia { width: min(100% - 10px, var(--wb-sc)); }
   /* the note stands beside the machine, never on it */
-  .wbh-stage:has(.wbh-sc.on) { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 6px; align-items: center; }
-  .wbh-stage:has(.wbh-sc.on) .wbh-tag { position: static; order: -1; width: auto; font-size: 14px; line-height: 1.25; }
+  .wbh-stage:has(.wbh-sc:is(.on, .soon)) { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 6px; align-items: center; }
+  .wbh-stage:has(.wbh-sc:is(.on, .soon)) .wbh-tag { position: static; order: -1; width: auto; font-size: 14px; line-height: 1.25; }
   .wbh-tag b { font-size: 16.5px; }
   .wbh-tag svg { display: none; }
-  .wbh-sc.on { margin: 0 -10px 0 0; }
-  .wbh { --wb-rest: 458px; }
+  .wbh-sc:is(.on, .soon) { margin: 0 -10px 0 0; }
+  .wbh { --wb-rest: 458px; --wb-sc: clamp(210px, calc(100svh - var(--head-h) - var(--wb-rest)), 256px); }
   .wbh-cap { margin-top: 8px; }
   /* an exercise: board, answer and buttons without scrolling */
   .wb-crumb-b { display: none; }
@@ -1630,6 +1639,7 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
 @media (max-width: 380px) { .wbp-me { font-size: 15px; } .wbp-me b { font-size: 18px; margin-right: 3px; } .wbp-l { font-size: 15px; } .wbp-src { gap: 0 6px; } .wbp-s { font-size: 18.5px; } .wbp-s > span { padding: 7px 8px; } }
 /* nothing to point with: the machine is named from the start */
 @media (hover: none) { .wbh-stage .wbh-tag { opacity: 1; } }
+.wbh-stage:has(.wbh-sc.soon:not(.on)) .wbh-tag { opacity: 0; visibility: hidden; } /* it speaks of a machine that is not there yet */
 /* =================== Reading the solution: the board stays in view =================== */
 @media (max-width: 999px) {
   .wb-tr .row > .v, .wb-tr .row > .r { display: contents; }

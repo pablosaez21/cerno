@@ -324,6 +324,88 @@ describe("wb-scene.js", () => {
   });
 });
 
+describe("wb-scene.js is built after the page is shown, a little each frame", () => {
+  type Answer = boolean | "soon";
+  const fen = "4k3/8/8/8/8/8/PP6/4K2R w - - 0 1", at = { fen, orientation: "white" };
+  /** The scene on a graphics context that accepts everything; frames run when the test says so, and each look at the clock is 5 ms. */
+  function stage(broken?: string) {
+    const frames: (() => void)[] = [], leave: (() => void)[] = [], made = { contexts: 0, meshes: 0 };
+    let clock = 0, reduced = false;
+    const gl = new Proxy({}, { get: (_, k: string) => {
+      if (k === k.toUpperCase()) return k;
+      if (k === "getProgramParameter") return (_p: unknown, what: string) => (what === "ACTIVE_UNIFORMS" ? 0 : true);
+      if (k === "getShaderParameter") return () => broken !== "shader";
+      if (k === "isContextLost") return () => broken === "lost";
+      if (k === "createVertexArray") return () => ++made.meshes;
+      return () => ({});
+    } });
+    const swatch = { fillRect() {}, getImageData: () => ({ data: [0, 0, 0, 255] }) };
+    class Watch { observe() {} }
+    const ctx: Record<string, unknown> = {
+      F: { reduced: () => reduced, onLeave: (f: () => void) => leave.push(f) }, console: { warn() {} }, performance: { now: () => (clock += 5) },
+      requestAnimationFrame: (f: () => void) => frames.push(f), setTimeout: (f: () => void) => f(), matchMedia: () => ({ matches: false }),
+      getComputedStyle: () => ({ getPropertyValue: () => "#000" }), MutationObserver: Watch, ResizeObserver: Watch, IntersectionObserver: Watch,
+      document: { documentElement: {}, addEventListener() {}, createElement: () => ({ clientWidth: 0, addEventListener() {}, getContext: (k: string) => (k === "2d" ? swatch : (made.contexts++, broken === "none" ? null : gl)) }) },
+    };
+    ctx.window = ctx;
+    for (const f of ["wb-scene.js", "turk.js"]) vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio", f), "utf8"), ctx);
+    const scene = (ctx.F as { scene: { mount: (el: unknown, p: unknown, then: (a: Answer) => void) => Answer } }).scene;
+    const box = () => { const el = { canvas: 0, closest: () => null, addEventListener() {}, matches: () => false, prepend: () => void el.canvas++ }; return el; };
+    const run = (n = Infinity) => { let i = 0; while (i < n && frames.length) { frames.shift()!(); i++; } return i; };
+    return { scene, box, made, run, frames, leave: () => leave.splice(0).forEach((f) => f()), still: () => void (reduced = true) };
+  }
+
+  it("does nothing heavy inside the page change, and then no more than a slice in a frame", () => {
+    const { scene, box, made, run } = stage(), el = box(), said: Answer[] = [];
+    expect(scene.mount(el, at, (a) => said.push(a))).toBe("soon");
+    expect([made.meshes, el.canvas]).toEqual([0, 0]);
+    let before = 0, n = 0;
+    while (run(1)) { n++; expect(made.meshes - before).toBeLessThanOrEqual(3); before = made.meshes; } // 8 ms at 5 ms a look: two parts, and the board's slab
+    expect(n).toBeGreaterThan(5);
+    expect([said, el.canvas]).toEqual([[true], 1]);
+    expect(scene.mount(box(), at, () => said.push("soon"))).toBe(true); // the next visit finds it built
+    expect(said).toEqual([true]);
+  });
+  it("stops when the page is left and goes on where it was on the next visit", () => {
+    const { scene, box, made, run, leave } = stage(), gone = box(), said: string[] = [];
+    scene.mount(gone, at, () => said.push("first"));
+    run(4); leave();
+    const built = made.meshes;
+    expect(built).toBeGreaterThan(0);
+    run();
+    expect([made.meshes, said, gone.canvas]).toEqual([built, [], 0]);
+    const el = box();
+    expect(scene.mount(el, at, () => said.push("second"))).toBe("soon");
+    run();
+    expect([said, el.canvas, gone.canvas, made.contexts]).toEqual([["second"], 1, 0, 1]);
+    const whole = stage(); whole.scene.mount(whole.box(), at, () => {}); whole.run();
+    expect(made.meshes).toBe(whole.made.meshes); // nothing built twice, nothing missing
+  });
+  it("another band chosen meanwhile takes the place of the first", () => {
+    const { scene, box, run } = stage(), el = box(), said: string[] = [];
+    scene.mount(el, at, () => said.push("old")); run(2);
+    scene.mount(el, { fen: "4k3/8/8/8/8/8/8/4K3 w - - 0 1", orientation: "white" }, () => said.push("new")); run();
+    expect([said, el.canvas]).toEqual([["new"], 1]);
+  });
+  it("with reduced motion it comes the same way and then draws no frame", () => {
+    const { scene, box, run, frames, still } = stage(), el = box(), said: Answer[] = [];
+    still();
+    scene.mount(el, at, (a) => said.push(a)); run();
+    expect([said, el.canvas, frames.length]).toEqual([[true], 1, 0]);
+  });
+  it("says at once that there is no WebGL2, and a scene that breaks half way leaves the diagram", () => {
+    const none = stage("none");
+    expect([none.scene.mount(none.box(), at, () => {}), none.frames.length]).toEqual([false, 0]);
+    expect([none.scene.mount(none.box(), at, () => {}), none.made.contexts]).toEqual([false, 1]); // asked once
+    for (const how of ["shader", "lost"]) {
+      const { scene, box, run } = stage(how), el = box(), said: Answer[] = [];
+      expect(scene.mount(el, at, (a) => said.push(a))).toBe("soon");
+      run();
+      expect([said, el.canvas, scene.mount(el, at, () => {})], how).toEqual([[false], 0, false]);
+    }
+  });
+});
+
 describe("turk.js, the machine under the board", () => {
   type Moment = { door: number; fright: number; hop: number };
   type Turk = { moment: (c: number) => Moment; tick: (c: number, dt: number, held: boolean) => number; pose: (T: number, m: Moment, look?: number[]) => [string, Float32Array, number][]; PARTS: Record<string, (m: number[]) => void>; TRAIN: { teeth: number; by: number }[]; CAUGHT: number; START_AT: number; LENGTH: number };
@@ -467,6 +549,25 @@ describe("core.js page changes", () => {
     queued.forEach((f) => f());
     expect(main.innerHTML).toBe("workbook");
     expect(scrolls).toEqual([0]); // a new page still starts at the top
+  });
+  it("the classic game is written as chess.js plays it", () => {
+    const g = (page().F.classicGame as () => { startFen: string; plies: { san: string; uci: string; fen: string }[] })();
+    const ctx: Record<string, unknown> = {};
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, "public/folio/vendor/chess.min.js"), "utf8"), ctx);
+    const game = new (ctx.Chess as new () => { fen: () => string; move: (san: string) => { san: string; from: string; to: string; promotion?: string } })();
+    expect(g.startFen).toBe(game.fen());
+    const played = "e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#"
+      .split(" ").map((san) => { const m = game.move(san); return { san: m.san, uci: m.from + m.to + (m.promotion ?? ""), fen: game.fen() }; });
+    expect(g.plies.map((p) => ({ ...p }))).toEqual(played);
+  });
+  it("dates read as a new formatter writes them, in either language and every shape the pages use", () => {
+    const { F } = page(), date = F.date as (ms: unknown, o?: Intl.DateTimeFormatOptions) => string;
+    const shapes: (Intl.DateTimeFormatOptions | undefined)[] = [undefined, { day: "numeric", month: "short" }, { day: "numeric", month: "long" }, { hour: "2-digit", minute: "2-digit" }];
+    for (let round = 0; round < 2; round++) for (const lang of ["en", "es"]) for (const o of shapes) for (const ms of [0, 1704067199000, 1719835200000, 1767225600000]) {
+      (F.state as { lang: string }).lang = lang;
+      expect(date(ms, o)).toBe(new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-GB", o ?? { day: "numeric", month: "short", year: "numeric" }).format(new Date(ms)));
+    }
+    expect([date(null), date(undefined), date("x")]).toEqual(["", "", ""]);
   });
   it("the three doors navigate directly to study, review and exercises, and scroll to top on the active root", () => {
     const { F, scrolls, on } = page();
