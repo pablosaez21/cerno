@@ -35,7 +35,7 @@
   function put(m, make, { rx = 0, ry = 0, rz = 0, at = [0, 0, 0], k = [1, 1, 1], as = 0 } = {}) {
     const from = m.length; make();
     const [cx, sx, cy, sy, cz, sz] = [Math.cos(rx), Math.sin(rx), Math.cos(ry), Math.sin(ry), Math.cos(rz), Math.sin(rz)];
-    // written out in numbers: it runs over every vertex of the cabinet, often twice, and an array for each was most of the scene's cost
+    // written out in numbers: it runs over every vertex of the cabinet, often twice, and an array for each was half of the cabinet's cost
     for (let i = from; i < m.length; i += 3) {
       const o = (i - from) % 9; // position, shading normal, outline normal
       let x = m[i], y = m[i + 1], z = m[i + 2];
