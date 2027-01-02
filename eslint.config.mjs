@@ -15,6 +15,9 @@ const eslintConfig = defineConfig([
     "playwright-report/**",
     "test-results/**",
     "next-env.d.ts",
+    // Local material next to the repo, not part of it.
+    "promo-video/**",
+    ".claude/**",
     // Stockfish builds, and where they are copied at build time.
     "engine/**",
     "public/engine/**",
