@@ -86,7 +86,6 @@ interface AxisScore {
   direction?: "high" | "low";
   z?: number;
   drivers: CardAxisDriver[];
-  games?: number;
 }
 
 export interface CardPerformance {
@@ -185,7 +184,6 @@ function isEffectiveTrait(t: StyleTrait): boolean {
 
 /** True when a style attribute's difference is driven only by opponents, not the player. */
 function isOpponentOnly(t: StyleTrait): boolean {
-  if (t.z === undefined || t.zOpponents === undefined) return false;
   if (Math.abs(t.zOpponents) < CARD_CONFIRMED_Z) return false;
   return !(Math.sign(t.controlled) === Math.sign(t.z) && Math.abs(t.z) >= CARD_SUGGESTIVE_Z);
 }
@@ -281,19 +279,17 @@ function performanceAxis(id: CardPerformanceAxisId, c: ProfileClass | undefined)
 function paceScore(paired: PairedStat[]): AxisScore {
   const byId = new Map(paired.map((x) => [x.id, x]));
   const entries: { signedZ: number; driver: CardAxisDriver }[] = [];
-  let maxGames = 0;
   for (const [metricId, sign] of PACE_AXIS_COMPONENTS) {
     const p = byId.get(metricId);
     if (!p) continue;
-    if (p.games > maxGames) maxGames = p.games;
     if (p.games < CARD_MIN_CLOCK_GAMES || p.se <= 0) continue;
     entries.push({
       signedZ: sign * p.z,
       driver: { id: metricId, more: p.mean >= 0, z: r2(p.z), mean: p.mean },
     });
   }
-  if (!entries.length) return { state: "insufficient", drivers: [], games: maxGames };
-  return { ...resolveAxisScore(entries), games: maxGames };
+  if (!entries.length) return { state: "insufficient", drivers: [] };
+  return resolveAxisScore(entries);
 }
 
 const SHAPE_AXES = CARD_AXES.filter((id): id is CardPerformanceAxisId => id !== "aggression");

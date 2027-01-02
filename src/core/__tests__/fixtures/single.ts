@@ -37,7 +37,7 @@ export function singlePeers(a: AnalyzedGame): PeerInput {
     const best = a.deep[p.ply].before.lines[0].pv[0], good = p.color === "white" ? 0.8 : 0.2;
     return finishDecision({
       ...p, engineBest: best, moves: [best, p.played], inSet: [true, true],
-      p: Array(5).fill([good, 1 - good]), mass: Array(5).fill(1), win: [50, 25], winPosition: 50,
+      p: Array(5).fill([good, 1 - good]), mass: Array(5).fill(1), win: [50, 25],
     });
   });
   return { decisions, model: "maia3-5m", mode: "reduced" };

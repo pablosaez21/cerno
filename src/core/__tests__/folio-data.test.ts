@@ -24,7 +24,7 @@ function decision(g: AnalyzedGame, ply: number, good: number): Decision {
   return finishDecision({
     gameId: g.game.id, ply, mover: "player", color: p.color, moveNumber: p.moveNumber, phase: "opening", inScope: true, elo: 1810, eloOpp: 1820,
     fen: p.fenBefore, played: p.uci, engineBest: "d2d4", moves: ["d2d4", p.uci], inSet: [true, true],
-    p: Array(5).fill(row), mass: Array(5).fill(0.95), win: [50, 28], winPosition: 50,
+    p: Array(5).fill(row), mass: Array(5).fill(0.95), win: [50, 28],
   });
 }
 const decisions = games.map((g) => decision(g, 5, 0.6));

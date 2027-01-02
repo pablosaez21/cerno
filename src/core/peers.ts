@@ -14,7 +14,6 @@ import { THRESHOLDS } from "./winprob";
 
 /** Elo levels (added to the mover's Elo only) at which Maia-3 is queried. */
 export const PEER_ELO_DELTAS = [-400, -200, 0, 200, 400] as const;
-export const DELTA_ZERO = 2;
 /**
  * Candidate set: per level, Maia's moves in decreasing probability until 80% of
  * the probability or 4 moves, united over levels, plus the engine's best move.
@@ -55,8 +54,6 @@ export interface Decision {
   mass: number[];
   /** Mover's win % after each move (pass-1 budget). */
   win: number[];
-  /** Mover's win % of the position (pass-1 eval). */
-  winPosition: number;
   // ---- derived by finishDecision
   winRef: number;
   loss: number[];
@@ -82,13 +79,13 @@ function ranked(policy: Record<string, number>): [string, number][] {
 }
 
 /** S: union over levels of the top moves to PEER_COVERAGE or PEER_MAX_MOVES, plus the engine best. */
-export function candidateSet(levels: MaiaPrediction[], engineBest: string | undefined, coverage = PEER_COVERAGE, maxMoves = PEER_MAX_MOVES): string[] {
+export function candidateSet(levels: MaiaPrediction[], engineBest: string | undefined): string[] {
   const out: string[] = [];
   for (const pred of levels) {
     let cov = 0;
     let n = 0;
     for (const [uci, p] of ranked(pred.policy)) {
-      if (cov >= coverage || n >= maxMoves) break;
+      if (cov >= PEER_COVERAGE || n >= PEER_MAX_MOVES) break;
       cov += p;
       n++;
       if (!out.includes(uci)) out.push(uci);

@@ -52,7 +52,7 @@ describe("style traits", () => {
         const played = idx < rate * 10 ? "a2a3" : "g1f3";
         const d = finishDecision({
           gameId: `g${g}`, ply: i + 1, mover, color: "white", moveNumber: 20, phase: "middlegame", inScope: true, elo: 1800, eloOpp: 1800, fen, played,
-          engineBest: "g1f3", moves: ["g1f3", "a2a3"], inSet: [true, true], p: preds.map(() => [0.5, 0.5]), mass: Array(5).fill(1), win: [50, 50], winPosition: 50,
+          engineBest: "g1f3", moves: ["g1f3", "a2a3"], inSet: [true, true], p: preds.map(() => [0.5, 0.5]), mass: Array(5).fill(1), win: [50, 50],
         });
         d.attr = styleAttr(fen, played, 20, preds);
         out.push(d);

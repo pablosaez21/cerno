@@ -69,7 +69,7 @@ function matingGame(knight: boolean) {
       gameId: game.id, ply: p.ply, mover: i ? "player" : "opponent", color: p.color, moveNumber: 28,
       phase: "middlegame", inScope: true, elo: 1600, eloOpp: 1600, fen: p.fenBefore, played: p.uci,
       engineBest, moves: [engineBest, i ? "c5c6" : "f3h3"], inSet: [true, true],
-      p: PEER_ELO_DELTAS.map(() => [0.6, 0.4]), mass: PEER_ELO_DELTAS.map(() => 1), win: [100, 0], winPosition: 100,
+      p: PEER_ELO_DELTAS.map(() => [0.6, 0.4]), mass: PEER_ELO_DELTAS.map(() => 1), win: [100, 0],
     });
   });
   return { analyzed, decisions };

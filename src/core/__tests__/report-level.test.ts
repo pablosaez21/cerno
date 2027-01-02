@@ -20,7 +20,7 @@ function decision(g: AnalyzedGame, good: number, goodPlus: number, inScope = tru
   return finishDecision({
     gameId: g.game.id, ply: 5, mover: "player", color: "white", moveNumber: 3, phase: "opening", inScope, elo: 1810, eloOpp: 1820,
     fen: ply.fenBefore, played: ply.uci, engineBest: "d2d4", moves: ["d2d4", ply.uci], inSet: [true, true],
-    p: [row(good), row(good), row(good), row(goodPlus), row(goodPlus)], mass: Array(5).fill(0.95), win: [50, 28], winPosition: 50,
+    p: [row(good), row(good), row(good), row(goodPlus), row(goodPlus)], mass: Array(5).fill(0.95), win: [50, 28],
   });
 }
 const decisions = [decision(games[0], 0.8, 0.9), decision(games[1], 0.9, 0.95), decision(games[2], 0.2, 0.45), decision(games[3], 0.5, 0.5, false)];

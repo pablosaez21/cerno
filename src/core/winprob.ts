@@ -10,8 +10,7 @@ const CP_CEILING = 1000;
 
 export function winningChances(cp: number): number {
   const capped = Math.max(-CP_CEILING, Math.min(CP_CEILING, cp));
-  const wc = 2 / (1 + Math.exp(MULTIPLIER * capped)) - 1;
-  return Math.max(-1, Math.min(1, wc));
+  return 2 / (1 + Math.exp(MULTIPLIER * capped)) - 1;
 }
 
 /** Win percentage in [0, 100] for White. */

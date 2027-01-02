@@ -79,7 +79,6 @@ export interface GameAnalysis {
   /** The player's move that decided a lost game (or a drawn won game), if any. */
   decisivePly?: number;
   accuracy?: number;
-  playerMoves: number;
 }
 
 function scoreOf(game: AnalyzedGame, positionIndex: number): Score {
@@ -254,7 +253,6 @@ export function classifyGame(a: AnalyzedGame): GameAnalysis {
     patterns,
     decisivePly,
     accuracy: acc,
-    playerMoves: moves.length,
   };
 }
 

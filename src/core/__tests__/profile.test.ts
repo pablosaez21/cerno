@@ -19,7 +19,7 @@ function decisions(): Decision[] {
           gameId: `g${String(g).padStart(3, "0")}`, ply: i + 1, mover: i % 2 ? "opponent" : "player", color: i % 2 ? "black" : "white",
           moveNumber: 10 + Math.floor(i / 2), phase: "middlegame", inScope: true, clockBefore: 100 - i, timeSpent: 2 + (i % 3), elo: 1800, eloOpp: 1800,
           fen: "4k3/8/8/8/8/8/8/4K2R w - - 0 1", played: pick < 0.7 ? "h1h8" : pick < 0.9 ? "h1h2" : "e1d1", engineBest: "h1h8", moves: ["h1h8", "h1h2", "e1d1"],
-          inSet: [true, true, true], p, mass: p.map((r) => r[0] + r[1] + r[2]), win: [60, 50, 40], winPosition: 60,
+          inSet: [true, true, true], p, mass: p.map((r) => r[0] + r[1] + r[2]), win: [60, 50, 40],
         }),
       );
     }
