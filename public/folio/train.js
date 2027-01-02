@@ -39,7 +39,7 @@
     const list = M.exSets[area] || [];
     return trainer({
       list, i: Math.max(0, +k - 1), base: `#/exercises/${area}/`,
-      setTitle: t("ex.title", { a: c.no + ".1", b: c.no + "." + list.length }), area,
+      setTitle: t("toc.exercises", { a: c.no + ".1", b: c.no + "." + list.length }), area,
       next: M.chapters[M.chapters.indexOf(c) + 1],
       where: `${t("chapter")} ${c.no} · ${t("exercises")}`,
     });

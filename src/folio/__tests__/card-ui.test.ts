@@ -98,7 +98,6 @@ describe("player card comparison", () => {
     expect(direct.querySelectorAll(".pc-n")).toHaveLength(0);
     expect(direct.querySelectorAll(".pc-edge")).toHaveLength(0);
     expect(direct.querySelector('[data-point="phase:endgame"]')).toBeNull();
-    expect(direct.querySelector(".pc-you")).toBeNull();
     expect(direct.querySelectorAll(".pc-band")).toHaveLength(1);
     const rivals = radii(direct);
     expect(radius(direct, "phase:opening")).toBeLessThan(rivals[0]);

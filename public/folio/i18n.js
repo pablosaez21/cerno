@@ -79,7 +79,6 @@
     "fig.maia.xAxis": "Rating on {site}", "fig.maia.xAxisBare": "Rating",
 
     /* exercises */
-    "ex.title": "Exercises {a}–{b}",
     "ex.recTitle": "Preface, recommendation {r}: {k} positions",
     "ex.right": "Yes. {move} is the engine’s move.",
     "ex.alsoGood": "Good enough: {move} keeps within 5 points of the engine’s best. The engine prefers {best}.",
@@ -219,7 +218,6 @@
     "fig.maia.yAxis": "% de jugadores que encuentra una buena jugada",
     "fig.maia.xAxis": "Elo en {site}", "fig.maia.xAxisBare": "Elo",
 
-    "ex.title": "Ejercicios {a}–{b}",
     "ex.recTitle": "Prefacio, recomendación {r}: {k} posiciones",
     "ex.right": "Sí. {move} es la jugada del motor.",
     "ex.alsoGood": "Vale: {move} se queda a menos de 5 puntos de la mejor. El motor prefiere {best}.",
