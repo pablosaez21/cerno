@@ -18,6 +18,9 @@ export const MAIA_MODELS: Record<"maia3-5m" | "maia3-23m", MaiaModelInfo> = {
   "maia3-23m": { id: "maia3-23m", url: "/models/maia3-23m.onnx", sha256: "4e33890fea9f813d44d0d38e9d01f9da725311469152eaa5f80e4d77ffeaf04b", bytes: 91_146_431 },
 };
 
+/** onnxruntime-web's version: another one may give other probabilities, so it is part of what identifies a stored prediction. */
+export const ORT_VERSION = "1.31.1";
+
 export interface MaiaLoadOptions {
   preferWebGpu?: boolean;
   singleThread?: boolean;

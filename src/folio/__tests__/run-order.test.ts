@@ -36,6 +36,7 @@ vi.mock("@/core/browser", () => ({
         getEval: async () => undefined,
         setEval: async () => {},
         getGame: async () => undefined,
+        hasGames: async () => false,
         setGame: async () => {},
         getPeers: async (k: string) => fake.peers!.get(k),
         setPeers: async (k: string, v: unknown) => void fake.peers!.set(k, v),
@@ -71,7 +72,7 @@ vi.mock("@/core/maia-browser", () => {
       events.push("maia-end");
     }
   }
-  return { MAIA_MODELS: { "maia3-5m": { id: "maia3-5m", url: "", sha256: "", bytes: 1 } }, MaiaClient };
+  return { ORT_VERSION: "", MAIA_MODELS: { "maia3-5m": { id: "maia3-5m", url: "", sha256: "", bytes: 1 } }, MaiaClient };
 });
 
 const { runAnalysis } = await import("../run");
