@@ -506,6 +506,7 @@
       const show = (there) => {
         const c = sc.classList, waited = c.contains("soon");
         c.toggle("soon", there === "soon"); c.toggle("on", there === true);
+        if (there === "soon") setTimeout(() => c.add("late"), 200); // where the scene is built sooner than that, only the scene is seen
         if (there !== true || !waited || !F.motionOK()) return;
         c.add("soon"); setTimeout(() => c.remove("soon"), 320); // one fades into the other
       };

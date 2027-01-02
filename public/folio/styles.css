@@ -1424,7 +1424,8 @@ html.mo .wbp-rank .on .rkp.ink { transition: transform 620ms cubic-bezier(.32, .
 .wbh-sc.soon .dia { width: calc(100% - 28px); }
 .wbh-sc.soon canvas { position: absolute; inset: 0; height: 100%; }
 html.mo .wbh-sc.soon.on canvas { animation: pageIn 300ms var(--ease-out) both; }
-html.mo .wbh-sc.soon.on .dia { opacity: 0; transition: opacity 300ms var(--ease-out); }
+html.mo .wbh-sc.soon:not(.late) .dia, html.mo .wbh-sc.soon.on .dia { opacity: 0; }
+html.mo .wbh-sc.soon .dia { transition: opacity 260ms var(--ease-out); }
 .wbh-stage:has(.wbh-sc:is(.on, .soon)) .wbh-tag { display: block; position: absolute; left: 0; top: 5%; width: 33%; margin: 0; font: 400 15px/1.3 var(--serif); color: var(--ink-2); }
 .wbh-tag b { display: block; font: 500 19px/1.2 var(--serif); color: var(--ink); margin-bottom: 4px; }
 .wbh-tag svg { position: absolute; left: calc(100% + 2px); top: 6px; width: 40px; height: 36px; overflow: visible; }
