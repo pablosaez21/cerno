@@ -3,38 +3,9 @@ import type { AnalyzedGame } from "../analyze";
 import { parseGameMoves } from "../game";
 import { buildReport } from "../report";
 import type { GameRecord, PositionEval } from "../types";
+import { blunderGame } from "./fixtures/blunder";
 
-/**
- * Builds an analysed game where the player (White) hangs a knight at `blunderPly`.
- * Evals are 0 before the blunder and -250 after it.
- */
-function game(id: string, moves: string, blunderPly: number, best: string[], refutation: string[]): AnalyzedGame {
-  const record: GameRecord = {
-    id,
-    source: "pgn",
-    pgn: `[White "alice"]\n[Black "bob"]\n[Result "0-1"]\n\n${moves} 0-1`,
-    white: { name: "alice" },
-    black: { name: "bob" },
-    playerColor: "white",
-    result: "loss",
-    termination: "resignation",
-    timeClass: "blitz",
-  };
-  const parsed = parseGameMoves(record);
-  const ev = (cp: number, pv: string[] = []): PositionEval => ({ lines: [{ score: { cp }, pv, depth: 10 }], score: { cp }, nodes: 1 });
-  const evals = [parsed.startFen, ...parsed.plies.map((p) => p.fenAfter)].map((_, i) => (i < blunderPly ? ev(0, ["a2a3"]) : ev(-250)));
-  return {
-    game: record,
-    parsed,
-    evals,
-    deep: {
-      [blunderPly]: {
-        before: { lines: [{ score: { cp: 0 }, pv: best, depth: 18 }, { score: { cp: -20 }, pv: ["a2a3"], depth: 18 }], score: { cp: 0 }, nodes: 1 },
-        after: ev(-250, refutation),
-      },
-    },
-  };
-}
+const game = (id: string, moves: string, ply: number, best: string[], refutation: string[]) => blunderGame(id, moves, { ply, best, refutation, source: "pgn", white: { name: "alice" }, black: { name: "bob" } });
 
 const games = [
   game("A", "1. Nc3 d5 2. Nxd5 Qxd5 3. e4 Qd8", 3, ["e2e4", "d5e4", "c3e4"], ["d8d5", "e2e4", "d5e4"]),

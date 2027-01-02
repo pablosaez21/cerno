@@ -1,22 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { analyzeGames, DEFAULT_SETTINGS, gameKey, type AnalyzedGame, type GameDone, type Progress } from "../analyze";
-import { EnginePool, type UciTransport } from "../engine";
+import { EnginePool } from "../engine";
 import type { GameRecord } from "../types";
+import { scriptedEngine } from "./fixtures/engine";
 
-function fakeTransport(positions: string[]): UciTransport {
-  let cb: (l: string) => void = () => {};
-  return {
-    send(cmd) {
-      if (cmd.startsWith("position fen ")) positions.push(cmd.slice(13));
-      const out = cmd === "uci" ? ["uciok"] : cmd === "isready" ? ["readyok"] : cmd.startsWith("go") ? ["info depth 5 multipv 1 score cp 10 nodes 10 pv e2e4", "bestmove e2e4"] : [];
-      queueMicrotask(() => out.forEach((l) => cb(l)));
-    },
-    onLine(f) {
-      cb = f;
-    },
-    terminate() {},
-  };
-}
+const fakeTransport = (positions: string[]) =>
+  scriptedEngine((fen) => (positions.push(fen), ["info depth 5 multipv 1 score cp 10 nodes 10 pv e2e4", "bestmove e2e4"]));
 
 const game = (id: string, moves: string): GameRecord => ({
   id, source: "pgn", pgn: `[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n${moves} 1-0`, white: { name: "a" }, black: { name: "b" },
@@ -54,24 +43,7 @@ describe("onGame", () => {
   });
 
   it("tells a game with pass-2 work once its deep evals are in", async () => {
-    // Every position after 2.Nc3 looks lost for White, so that move goes to pass 2.
-    const lossy = (): UciTransport => {
-      let cb: (l: string) => void = () => {};
-      let fen = "";
-      return {
-        send(cmd) {
-          if (cmd.startsWith("position fen ")) fen = cmd.slice(13);
-          const cp = fen.includes("2N5") ? 900 : 10;
-          const out = cmd === "uci" ? ["uciok"] : cmd === "isready" ? ["readyok"] : cmd.startsWith("go") ? [`info depth 5 multipv 1 score cp ${cp} nodes 10 pv e7e5`, "bestmove e7e5"] : [];
-          queueMicrotask(() => out.forEach((l) => cb(l)));
-        },
-        onLine(f) {
-          cb = f;
-        },
-        terminate() {},
-      };
-    };
-    const pool = new EnginePool(lossy, 2);
+    const pool = new EnginePool(() => knightLoses([]), 2);
     await pool.start();
     const seen: GameDone[] = [];
     const out = await analyzeGames([game("g2", "1. e4 e5 2. Nc3")], { pool, settings: DEFAULT_SETTINGS, onGame: (e) => seen.push(e) });
@@ -106,21 +78,11 @@ describe("onGame", () => {
 });
 
 /** Every position with White's knight on c3 looks lost for White: 2.Nc3 goes to pass 2. */
-function knightLoses(log: { fen: string; nodes: number }[]): UciTransport {
-  let cb: (l: string) => void = () => {};
-  let fen = "";
-  return {
-    send(cmd) {
-      if (cmd.startsWith("position fen ")) fen = cmd.slice(13);
-      if (cmd.startsWith("go nodes ")) log.push({ fen, nodes: Number(cmd.slice(9)) });
-      const cp = fen.includes("2N5") ? (fen.includes(" w ") ? -900 : 900) : 0;
-      const out = cmd === "uci" ? ["uciok"] : cmd === "isready" ? ["readyok"] : cmd.startsWith("go") ? [`info depth 5 multipv 1 score cp ${cp} nodes 10 pv e7e5`, "bestmove e7e5"] : [];
-      queueMicrotask(() => out.forEach((l) => cb(l)));
-    },
-    onLine: (f) => void (cb = f),
-    terminate() {},
-  };
-}
+const knightLoses = (log: { fen: string; nodes: number }[]) =>
+  scriptedEngine((fen, go) => {
+    log.push({ fen, nodes: Number(go.slice(9)) });
+    return [`info depth 5 multipv 1 score cp ${fen.includes("2N5") ? (fen.includes(" w ") ? -900 : 900) : 0} nodes 10 pv e7e5`, "bestmove e7e5"];
+  });
 
 describe("overlapping passes", () => {
   it("lets a finished game go to pass 2 while others are still in pass 1, and says when a pass has ended", async () => {

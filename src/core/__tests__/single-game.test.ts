@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { analyzeGames, DEFAULT_SETTINGS, evalKey, gameKey, reviewSettings, type AnalyzedGame } from "../analyze";
-import { EnginePool, type UciTransport } from "../engine";
+import { EnginePool } from "../engine";
 import { eloLadder } from "../folio-data";
 import { parseGameMoves } from "../game";
 import { GRADE_RULES, gradeOf, isRecapture, wantsCheck, type GradeEvidence } from "../grades";
@@ -10,7 +10,16 @@ import { buildSingleGame, SINGLE_VERSION, singleLadderTargets } from "../single-
 import { fetchLichessGame, lichessGameId, singlePgn, type FetchFn } from "../sources";
 import type { PositionEval, Score } from "../types";
 import { gameAccuracy, THRESHOLDS, winPercentWhite } from "../winprob";
+import { scriptedEngine } from "./fixtures/engine";
 import { SCORESHEET, singleFixture, singlePeers } from "./fixtures/single";
+
+function memoryCache() {
+  const games = new Map<string, AnalyzedGame>(), evals = new Map<string, PositionEval>();
+  return { games, evals, cache: {
+    getGame: async (k: string) => games.get(k), setGame: async (k: string, a: AnalyzedGame) => void games.set(k, a),
+    getEval: async (k: string) => evals.get(k), setEval: async (k: string, a: PositionEval) => void evals.set(k, a),
+  } };
+}
 
 describe("two-colour verification", () => {
   it("uses 500k nodes on both sides, with its own deep games and evaluations", async () => {
@@ -19,26 +28,8 @@ describe("two-colour verification", () => {
     const fens = [startFen, ...plies.map((p) => p.fenAfter)];
     const log: [number, number, number][] = [];
     // Side to move always has a big advantage, hence every move goes to pass 2.
-    function transport(): UciTransport {
-      let receive: (line: string) => void = () => {}, fen = "", pv = 1;
-      return {
-        onLine(f) { receive = f; },
-        send(cmd) {
-          if (cmd.startsWith("position fen ")) fen = cmd.slice(13);
-          if (cmd.startsWith("setoption name MultiPV")) pv = Number(cmd.split(" ").at(-1));
-          if (cmd.startsWith("go nodes ")) log.push([fens.indexOf(fen), Number(cmd.slice(9)), pv]);
-          const lines = cmd === "uci" ? ["uciok"] : cmd === "isready" ? ["readyok"] : cmd.startsWith("go")
-            ? ["info depth 5 multipv 1 score cp 300 nodes 20 pv d2d4", "bestmove d2d4"] : [];
-          queueMicrotask(() => lines.forEach(receive));
-        },
-        terminate() {},
-      };
-    }
-    const games = new Map<string, AnalyzedGame>(), evals = new Map<string, PositionEval>();
-    const cache = {
-      getGame: async (k: string) => games.get(k), setGame: async (k: string, a: AnalyzedGame) => void games.set(k, a),
-      getEval: async (k: string) => evals.get(k), setEval: async (k: string, a: PositionEval) => void evals.set(k, a),
-    };
+    const transport = () => scriptedEngine((fen, go, pv) => (log.push([fens.indexOf(fen), Number(go.slice(9)), pv]), ["info depth 5 multipv 1 score cp 300 nodes 20 pv d2d4", "bestmove d2d4"]));
+    const { games, evals, cache } = memoryCache();
     const pool = new EnginePool(transport, 3);
     await pool.start();
     try {
@@ -127,32 +118,16 @@ describe("a game with every grade", () => {
     const { startFen, plies } = parseGameMoves(game);
     const fens = [startFen, ...plies.map((p) => p.fenAfter)];
     const checked: [number, number][] = [];
-    function transport(): UciTransport {
-      let receive: (line: string) => void = () => {}, at = 0, pv = 1;
-      return {
-        onLine(f) { receive = f; },
-        send(cmd) {
-          if (cmd.startsWith("position fen ")) at = fens.indexOf(cmd.slice(13));
-          if (cmd.startsWith("setoption name MultiPV")) pv = Number(cmd.split(" ").at(-1));
-          if (cmd === "go nodes 250000") checked.push([at, pv]);
-          const lines = cmd === "uci" ? ["uciok"] : cmd === "isready" ? ["readyok"] : [];
-          if (cmd.startsWith("go")) {
-            const sign = at % 2 ? -1 : 1, s = SCORES[at], first = FIRST[at] ?? plies[at]?.uci ?? "e2e4";
-            const cp = "cp" in s ? s.cp : 0, score = "cp" in s ? `cp ${sign * s.cp}` : `mate ${sign * s.mate}`;
-            lines.push(`info depth 9 multipv 1 score ${score} nodes 20 pv ${first}`);
-            if (pv === 2) lines.push(`info depth 9 multipv 2 score cp ${at === 8 ? SECOND : sign * cp - 20} nodes 20 pv ${at === 8 ? "c4e2" : plies[at].uci}`);
-            lines.push(`bestmove ${first}`);
-          }
-          queueMicrotask(() => lines.forEach(receive));
-        },
-        terminate() {},
-      };
-    }
-    const games = new Map<string, AnalyzedGame>(), evals = new Map<string, PositionEval>();
-    const cache = {
-      getGame: async (k: string) => games.get(k), setGame: async (k: string, a: AnalyzedGame) => void games.set(k, a),
-      getEval: async (k: string) => evals.get(k), setEval: async (k: string, a: PositionEval) => void evals.set(k, a),
-    };
+    const transport = () => scriptedEngine((fen, go, pv) => {
+      const at = fens.indexOf(fen), lines: string[] = [];
+      if (go === "go nodes 250000") checked.push([at, pv]);
+      const sign = at % 2 ? -1 : 1, s = SCORES[at], first = FIRST[at] ?? plies[at]?.uci ?? "e2e4";
+      const cp = "cp" in s ? s.cp : 0, score = "cp" in s ? `cp ${sign * s.cp}` : `mate ${sign * s.mate}`;
+      lines.push(`info depth 9 multipv 1 score ${score} nodes 20 pv ${first}`);
+      if (pv === 2) lines.push(`info depth 9 multipv 2 score cp ${at === 8 ? SECOND : sign * cp - 20} nodes 20 pv ${at === 8 ? "c4e2" : plies[at].uci}`);
+      return [...lines, `bestmove ${first}`];
+    });
+    const { games, evals, cache } = memoryCache();
     const pool = new EnginePool(transport, 3);
     await pool.start();
     try {

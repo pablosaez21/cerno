@@ -1,27 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, evalKey, reviewSettings, type AnalyzedGame, type EvalCache } from "../analyze";
-import { EnginePool, type UciTransport } from "../engine";
+import { EnginePool } from "../engine";
 import { parseGameMoves } from "../game";
 import { maiaLegalMoves, type MaiaPrediction } from "../maia";
 import { EvalBoard } from "../eval-cache";
 import { evaluatePeers, PeerStage, predictPeers } from "../peer-analysis";
 import type { GameRecord, PositionEval } from "../types";
+import { scriptedEngine } from "./fixtures/engine";
 
 /** Engine that answers every search with +0.20 for the side to move. */
-function fakeTransport(log: string[]): UciTransport {
-  let cb: (l: string) => void = () => {};
-  return {
-    send(cmd) {
-      log.push(cmd);
-      const out = cmd === "uci" ? ["uciok"] : cmd === "isready" ? ["readyok"] : cmd.startsWith("go") ? ["info depth 5 multipv 1 score cp 20 nodes 10 pv e2e4", "bestmove e2e4"] : [];
-      queueMicrotask(() => out.forEach((l) => cb(l)));
-    },
-    onLine(f) {
-      cb = f;
-    },
-    terminate() {},
-  };
-}
+const fakeTransport = (log: string[]) => scriptedEngine(() => ["info depth 5 multipv 1 score cp 20 nodes 10 pv e2e4", "bestmove e2e4"], log);
 
 class MemCache implements EvalCache {
   evals = new Map<string, PositionEval>();

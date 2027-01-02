@@ -30,24 +30,11 @@ describe("move attributes", () => {
 
 describe("style traits", () => {
   const fen = "4k3/8/8/8/8/8/P7/4K1N1 w - - 0 1";
-  // Maia expects a pawn move half of the time; the player never plays it, the opponents follow Maia.
+  // Maia expects a pawn move half of the time.
   const preds = Array.from({ length: 5 }, () => ({ policy: { a2a3: 0.5, g1f3: 0.5 }, wdl: [0.3, 0.1, 0.6] as [number, number, number] }));
-  const decisions: Decision[] = [];
-  for (let g = 0; g < 40; g++) {
-    for (let i = 0; i < 20; i++) {
-      const mover = i % 2 ? "opponent" : "player";
-      const played = mover === "player" ? "g1f3" : i % 4 === 1 ? "a2a3" : "g1f3";
-      const d = finishDecision({
-        gameId: `g${g}`, ply: i + 1, mover, color: "white", moveNumber: 20, phase: "middlegame", inScope: true, elo: 1800, eloOpp: 1800, fen, played,
-        engineBest: "g1f3", moves: ["g1f3", "a2a3"], inSet: [true, true], p: preds.map(() => [0.5, 0.5]), mass: Array(5).fill(1), win: [50, 50], winPosition: 50,
-      });
-      d.attr = styleAttr(fen, played, 20, preds);
-      decisions.push(d);
-    }
-  }
 
   it("flags an attribute the player under-uses while the opponents do not", () => {
-    const pawn = styleTraits(decisions).find((t) => t.attribute === "pawn_move")!;
+    const pawn = styleTraits(buildSample(0, 0.5)).find((t) => t.attribute === "pawn_move")!;
     expect(pawn.observed).toBe(0);
     expect(pawn.expected).toBeCloseTo(0.5, 6);
     expect(pawn.zOpponents).toBeCloseTo(0, 6);
