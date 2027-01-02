@@ -5,9 +5,12 @@
 // (a fixed policy, so only the order can differ).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nodeTransport } from "../../../scripts/node-engine";
+import { replayTransport, type Recording } from "@/core/__tests__/fixtures/replay-engine";
 import { maiaLegalMoves, type MaiaPrediction } from "@/core/maia";
 
 const events: string[] = [];
+/** Every test analyses the same two games: each position is searched once and then replayed. */
+let recording: Recording = new Map();
 afterEach(() => vi.unstubAllGlobals());
 /** What the fake browser is like in each test. */
 const fake: { backend: "webgpu" | "wasm"; failAt?: number; peers?: Map<string, unknown> } = { backend: "webgpu" };
@@ -19,7 +22,8 @@ beforeEach(() => {
 vi.mock("@/core/browser", () => ({
   workerTransport: (url: string) => {
     events.push("engine-load");
-    const worker = nodeTransport(url.includes("lite-single") ? "lite-single" : "lite-relaxed");
+    const build = url.includes("lite-single") ? "lite-single" : "lite-relaxed";
+    const worker = replayTransport(nodeTransport(build), build, recording);
     return { ...worker, terminate() {
       events.push("engine-end");
       worker.terminate();
@@ -96,6 +100,8 @@ async function run(maiaAfterStockfish: boolean) {
 describe("Maia after Stockfish (phones)", () => {
   it("loads Maia only once the Stockfish passes are done, and gives the same result", async () => {
     const along = await run(false);
+    // Both orders search for real: this is the test that compares them.
+    recording = new Map();
     const after = await run(true);
     // Alongside, the model loads with the engines; after, not before pass 2 has ended.
     expect(along.order.indexOf("maia-load")).toBeLessThan(along.order.lastIndexOf("pass2-done"));
