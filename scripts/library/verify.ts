@@ -7,6 +7,7 @@
 // Usage: npx tsx scripts/library/verify.ts <band> [work dir] [--dry]
 import fs from "node:fs";
 import path from "node:path";
+import "../background";
 import { DEFAULT_SETTINGS } from "../../src/core/analyze";
 import { fenOf, playLine } from "../../src/core/chess";
 import { EnginePool } from "../../src/core/engine";
@@ -14,7 +15,7 @@ import { isMateAfter, LOSS_THRESHOLD, type LibraryBandFile, type LibraryItem } f
 import { winPercentFor } from "../../src/core/winprob";
 import type { PositionEval } from "../../src/core/types";
 import { nodeTransport } from "../node-engine";
-import { JsonlCache } from "./tools";
+import { JsonlCache } from "./jsonl-cache";
 
 const [bandId, ...rest] = process.argv.slice(2);
 const dry = rest.includes("--dry"), work = rest.find((x) => !x.startsWith("--"));

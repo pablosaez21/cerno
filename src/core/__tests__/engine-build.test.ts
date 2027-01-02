@@ -1,8 +1,10 @@
 // Our Stockfish build (engine/) must be the npm one, only faster: same tree, same lines. The cache
 // and the reports of both are shared because of this.
-import { expect, it } from "vitest";
+import { afterAll, expect, it } from "vitest";
 import { nodeTransport } from "../../../scripts/node-engine";
 import { BASE_BUILD, engineBuild, FAST_BUILD } from "../engine-build";
+import { EngineRunner, type UciTransport } from "../uci";
+import { replayTransport, type Recording } from "./fixtures/replay-engine";
 
 const FENS = [
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
@@ -40,4 +42,46 @@ it("searches exactly like the npm build", async () => {
   const [ours, npm] = await Promise.all([searches(FAST_BUILD), searches(BASE_BUILD)]);
   expect(ours.length).toBeGreaterThan(200);
   expect(ours).toEqual(npm);
+}, 60_000);
+
+/* ---------- the recording engine of other tests (fixtures/replay-engine.ts) gives what the real one gives ---------- */
+const A = { fen: "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3", nodes: 20_000, multiPv: 1 };
+const B = { fen: "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4", nodes: 20_000, multiPv: 2 };
+const C = { fen: "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R b KQkq - 0 4", nodes: 20_000, multiPv: 1 };
+const running: EngineRunner[] = [];
+afterAll(() => running.forEach((r) => r.terminate()));
+
+async function start(wrap: (t: UciTransport) => UciTransport) {
+  let searches = 0;
+  const real = nodeTransport();
+  const counted: UciTransport = { ...real, send: (c) => { if (c.startsWith("go ")) searches++; real.send(c); } };
+  const runner = new EngineRunner(wrap(counted));
+  running.push(runner);
+  await runner.init();
+  return { runner, searches: () => searches };
+}
+async function play(r: EngineRunner, games: (typeof A)[][]) {
+  const out = [];
+  for (const g of games) {
+    await r.newGame();
+    for (const req of g) out.push(await r.analyse(req));
+  }
+  return out;
+}
+
+it("replays a known search and searches the rest exactly like an engine that saw everything", async () => {
+  const recording: Recording = new Map();
+  const wrap = (t: UciTransport) => replayTransport(t, "test", recording);
+  const real = await start((t) => t), first = await start(wrap), second = await start(wrap);
+  const once = [[A, B], [C]];
+  expect(await play(first.runner, once)).toEqual(await play(real.runner, once));
+  expect(first.searches()).toBe(3);
+
+  expect(await play(second.runner, once)).toEqual(await play(real.runner, once));
+  expect(second.searches()).toBe(0);
+
+  // A new search after a replayed one: the engine first does what it skipped, because its hash counts.
+  const mixed = [[A, B, C], [C, A]];
+  expect(await play(second.runner, mixed)).toEqual(await play(real.runner, mixed));
+  expect(second.searches()).toBe(5);
 }, 60_000);
