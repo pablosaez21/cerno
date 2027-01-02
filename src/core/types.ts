@@ -45,7 +45,6 @@ export interface GameRecord {
   timeClass: TimeClass;
   /** Seconds. Absent for daily or unknown. */
   timeControl?: { base: number; increment: number };
-  rated?: boolean;
   /** Milliseconds since epoch. */
   endTime?: number;
   /** Accuracy reported by the source (Chess.com `accuracies`), if any. */

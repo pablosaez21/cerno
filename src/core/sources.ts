@@ -16,6 +16,8 @@ export interface FetchOptions {
 }
 
 const sameName = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
+/** The colour `user` played; White wins a tie. */
+const sideOf = (white: string | undefined, black: string | undefined, user: string): Color | undefined => (sameName(white, user) ? "white" : sameName(black, user) ? "black" : undefined);
 
 // ---------------------------------------------------------------- Chess.com
 
@@ -48,7 +50,6 @@ interface ChesscomGame {
   uuid?: string;
   time_control?: string;
   time_class?: string;
-  rated?: boolean;
   rules?: string;
   end_time?: number;
   initial_setup?: string;
@@ -80,11 +81,7 @@ const STANDARD_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 export function normalizeChesscomGame(g: ChesscomGame, username: string): GameRecord | undefined {
   if (g.rules !== "chess" || !g.pgn) return undefined;
   if (g.initial_setup && g.initial_setup !== STANDARD_FEN) return undefined;
-  const playerColor: Color | undefined = sameName(g.white.username, username)
-    ? "white"
-    : sameName(g.black.username, username)
-      ? "black"
-      : undefined;
+  const playerColor = sideOf(g.white.username, g.black.username, username);
   if (!playerColor) return undefined;
   const me = g[playerColor];
   const them = g[playerColor === "white" ? "black" : "white"];
@@ -105,7 +102,6 @@ export function normalizeChesscomGame(g: ChesscomGame, username: string): GameRe
     termination,
     timeClass,
     timeControl,
-    rated: g.rated,
     endTime: g.end_time ? g.end_time * 1000 : undefined,
     sourceAccuracy: g.accuracies
       ? {
@@ -152,7 +148,6 @@ function keepClass(g: GameRecord, classes: TimeClass[] | undefined): boolean {
 
 interface LichessGame {
   id: string;
-  rated?: boolean;
   variant: string;
   speed?: string;
   status: string;
@@ -177,11 +172,7 @@ function lichessTermination(status: string): Termination {
 export function normalizeLichessGame(g: LichessGame, username: string): GameRecord | undefined {
   if (g.variant !== "standard" || !g.pgn || g.initialFen) return undefined;
   const nameOf = (c: Color) => g.players[c].user?.name ?? (g.players[c].aiLevel ? `Stockfish ${g.players[c].aiLevel}` : "?");
-  const playerColor: Color | undefined = sameName(nameOf("white"), username)
-    ? "white"
-    : sameName(nameOf("black"), username)
-      ? "black"
-      : undefined;
+  const playerColor = sideOf(nameOf("white"), nameOf("black"), username);
   if (!playerColor) return undefined;
   if (["created", "started", "aborted", "noStart", "unknownFinish"].includes(g.status)) return undefined;
   const result: GameResult = !g.winner ? "draw" : g.winner === playerColor ? "win" : "loss";
@@ -201,7 +192,6 @@ export function normalizeLichessGame(g: LichessGame, username: string): GameReco
     termination: lichessTermination(g.status),
     timeClass,
     timeControl,
-    rated: g.rated,
     endTime: g.lastMoveAt ?? g.createdAt,
   };
 }
@@ -296,7 +286,7 @@ export function readPgnFile(text: string, player: string, opts: Pick<FetchOption
     if (variant !== "standard" || h.has("FEN") || h.get("SetUp") === "1") return;
     const white = h.get("White") ?? "?";
     const black = h.get("Black") ?? "?";
-    const playerColor: Color | undefined = sameName(white, player) ? "white" : sameName(black, player) ? "black" : undefined;
+    const playerColor = sideOf(white, black, player);
     if (!playerColor) return;
     const res = h.get("Result") ?? "*";
     if (res === "*") return;
@@ -394,7 +384,7 @@ export function singlePgn(text: string, username = "", side: Color = "white"): S
       const h = parsed.headers;
       if ((h.get("Variant") ?? "standard").toLowerCase() !== "standard" || (h.has("FEN") && h.get("FEN") !== STANDARD_FEN)) continue;
       const user = username.trim();
-      const color = user && sameName(h.get("White"), user) ? "white" : user && sameName(h.get("Black"), user) ? "black" : side;
+      const color = (user && sideOf(h.get("White"), h.get("Black"), user)) || side;
       try {
         const game = pgnRecord(h, makePgn(parsed), 0, color);
         const { plies } = parseGameMoves(game);

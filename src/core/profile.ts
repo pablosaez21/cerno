@@ -2,10 +2,11 @@
 // per-move Maia fields of judged errors.
 // Population: Lichess blitz players of the same Elo according to Maia-3.
 // Control: the player's opponents in the same games.
-import { ALL_CLASS, BOOTSTRAP_RESAMPLES, BOOTSTRAP_SEED, CLOCK_CLASSES, COMBINED_CLASSES, eloShift, PRIMARY_CLASSES, profileStats, SECONDARY_CLASSES, type ClassStat, type ProfileStats, type ShapeStat } from "./peer-stats";
+import { ALL_CLASS, BOOTSTRAP_RESAMPLES, BOOTSTRAP_SEED, CLOCK_CLASSES, COMBINED_CLASSES, eloShift, PRIMARY_CLASSES, profileStats, SECONDARY_CLASSES, type ClassStat, type ShapeStat } from "./peer-stats";
 import { PEER_COVERAGE, PEER_ELO_DELTAS, PEER_MAX_MOVES, type Decision } from "./peers";
 import type { Skill, SkillEvidence } from "./opportunities";
 import { repertoire, type RepertoireNode } from "./repertoire";
+import type { EvidenceRef } from "./reporting/types";
 import { styleTraits, type StyleTrait } from "./style";
 
 /** Index of the +200 and +400 levels in PEER_ELO_DELTAS. */
@@ -25,11 +26,6 @@ export const LEARNABILITY_TAG = 0.1;
 /** Level labels on normalised pGood. */
 export const LEVEL_THRESHOLDS = { belowLevel: 0.7, hard: 0.3 } as const;
 export const EVIDENCE_CAP = 50;
-
-export interface EvidenceRef {
-  gameId: string;
-  ply: number;
-}
 
 export interface ProfileClass extends ClassStat {
   nextLevel: { gainPerGame: number; share: number };
@@ -167,38 +163,23 @@ function paired(id: string, values: Map<string, { p?: number; o?: number }>): Pa
 
 /** Clock, descriptive: player minus opponent in the same game. A clock finding needs |z| >= 3. */
 export function pairedClock(decisions: Decision[]): PairedStat[] {
-  const out: PairedStat[] = [];
-  for (const n of [10, 20, 30, 40]) {
-    const m = new Map<string, { p?: number; o?: number }>();
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
+  const stat = (id: string, value: (d: Decision) => number | undefined) => {
+    const games = new Map<string, { p: number[]; o: number[] }>();
     for (const d of decisions) {
-      if (d.moveNumber !== n || d.clockBefore === undefined) continue;
-      const e = m.get(d.gameId) ?? {};
-      e[d.mover === "player" ? "p" : "o"] = d.clockBefore;
-      m.set(d.gameId, e);
+      const v = value(d);
+      if (v === undefined) continue;
+      const e = games.get(d.gameId) ?? { p: [], o: [] };
+      e[d.mover === "player" ? "p" : "o"].push(v);
+      games.set(d.gameId, e);
     }
-    out.push(paired(`clock_at_move_${n}`, m));
-  }
-  for (const phase of ["opening", "middlegame", "endgame"] as const) {
-    const acc = new Map<string, { p: number[]; o: number[] }>();
-    for (const d of decisions) {
-      if (d.phase !== phase || d.timeSpent === undefined) continue;
-      const e = acc.get(d.gameId) ?? { p: [], o: [] };
-      e[d.mover === "player" ? "p" : "o"].push(d.timeSpent);
-      acc.set(d.gameId, e);
-    }
-    const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
-    out.push(paired(`time_per_move_${phase}`, new Map([...acc].map(([g, v]) => [g, { p: mean(v.p), o: mean(v.o) }]))));
-  }
-  const fast = new Map<string, { p: number[]; o: number[] }>();
-  for (const d of decisions) {
-    if (d.timeSpent === undefined) continue;
-    const e = fast.get(d.gameId) ?? { p: [], o: [] };
-    e[d.mover === "player" ? "p" : "o"].push(d.timeSpent < 1.5 ? 1 : 0);
-    fast.set(d.gameId, e);
-  }
-  const share = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
-  out.push(paired("share_moves_under_1_5s", new Map([...fast].map(([g, v]) => [g, { p: share(v.p), o: share(v.o) }]))));
-  return out;
+    return paired(id, new Map([...games].map(([g, v]) => [g, { p: mean(v.p), o: mean(v.o) }])));
+  };
+  return [
+    ...[10, 20, 30, 40].map((n) => stat(`clock_at_move_${n}`, (d) => (d.moveNumber === n ? d.clockBefore : undefined))),
+    ...(["opening", "middlegame", "endgame"] as const).map((phase) => stat(`time_per_move_${phase}`, (d) => (d.phase === phase ? d.timeSpent : undefined))),
+    stat("share_moves_under_1_5s", (d) => (d.timeSpent === undefined ? undefined : d.timeSpent < 1.5 ? 1 : 0)),
+  ];
 }
 
 function withExtras(c: ClassStat, test: (d: Decision) => boolean, decisions: Decision[], games: number, judged: Set<string>, allClocks = false): ProfileClass {
@@ -225,8 +206,8 @@ export function buildProfile(
   decisions: Decision[],
   judged: Set<string> = new Set(),
   extras: { points?: Map<string, number>; judgedLoss?: Map<string, number> } = {},
-  stats: ProfileStats | undefined = profileStats(decisions),
 ): Profile | undefined {
+  const stats = profileStats(decisions);
   if (!stats) return undefined;
   const G = stats.games;
   const player = decisions.filter((d) => d.mover === "player" && d.inScope);
