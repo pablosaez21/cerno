@@ -53,6 +53,7 @@ Validation (measured, see REPORT.md): synthetic players with planted weaknesses 
 
 ```bash
 npm test           # unit tests, no network
+npm run test:fast  # the same without the four files that run the real engine: seconds
 npm run typecheck
 npm run lint
 npx tsx scripts/bench.ts <chesscom-games.json> <user> [workers] [pass1Nodes] [pass2Nodes]
