@@ -212,3 +212,28 @@ describe("the study recommends workbook exercises beside the player's own", () =
     expect(cta).not.toContain("lvx.");
   });
 });
+
+describe("games from a pasted PGN", () => {
+  const withIds = (...ids: string[]) => {
+    const data = JSON.parse(JSON.stringify(study)) as FolioData;
+    ids.forEach((id, i) => { data.games[i].id = id; });
+    return data;
+  };
+  const opens = (data: FolioData, route: string) => app(data).open(route).then((page) => page.html);
+
+  it("writes the id escaped in the games list and the grid", async () => {
+    const html = await opens(withIds('pgn:x:alice:bob" data-injected="1:0', 'pgn:x:alice:"><b data-injected>:1'), "/appendix");
+    expect(html).toContain("data-id=\"pgn:x:alice:bob&quot; data-injected=&quot;1:0\"");
+    expect(html).toContain("data-gid=\"pgn:x:alice:bob&quot; data-injected=&quot;1:0\"");
+    expect(html).not.toMatch(/" data-injected|<b data-injected/);
+  });
+
+  it("opens a game whose id holds the URL of its site, with and without a ply", async () => {
+    const lichess = "pgn:https://lichess.org/abcd1234:2026.12.01:10:00:00:alice:bob:0", live = "chesscom:https://www.chess.com/game/live/123456";
+    const data = withIds(lichess, live, "chesscom:plain");
+    for (const id of [lichess, live, "chesscom:plain"]) for (const ply of ["", "/3"]) {
+      expect(await opens(data, `/game/${id}${ply}`), id + ply).toContain('class="players"');
+    }
+    expect(await opens(data, "/game/unknown/3")).not.toContain('class="players"');
+  });
+});
