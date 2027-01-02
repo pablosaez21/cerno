@@ -2,7 +2,7 @@
 // each move of its line does, what the opponent threatens, what the tempting wrong moves lose and
 // what else the opponent could answer. Everything here is computed (rules on the board, native
 // Stockfish, the band file); the writer may only say what its sheet says, and why.ts checks it.
-// Usage: npx tsx scripts/library/facts.ts <out dir> [band ...]     (engine results are cached there)
+// Usage: npx tsx scripts/library/facts.ts <out dir> [band ...]     (engine results: see cache-files.ts)
 import fs from "node:fs";
 import path from "node:path";
 import { attacks } from "chessops/attacks";
