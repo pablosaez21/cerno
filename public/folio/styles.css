@@ -189,7 +189,6 @@ main { display: block; min-height: 60vh; }
 
 /* Typographic roles */
 .kicker { font-variant-caps: all-small-caps; letter-spacing: .07em; font-size: 15px; color: var(--ink-2); font-variant-numeric: lining-nums; }
-.kicker .red { color: var(--red); }
 .title { font: 400 38px/1.06 var(--serif); letter-spacing: -.018em; margin-top: 6px; }
 .title em { font-style: italic; }
 .chno { font: italic 300 64px/0.9 var(--serif); color: var(--ink); letter-spacing: -.03em; font-variant-numeric: lining-nums; }
@@ -528,7 +527,6 @@ html.mo .holdbtn.holding .fill { transition: transform 650ms linear; }
 .cover { max-width: 620px; margin: 0 auto; padding: 18px var(--gutter) 40px; }
 .cover .wm-big { font: italic 300 80px/0.9 var(--serif); letter-spacing: -.035em; margin-top: 22px; }
 .cover .rule2 { border: 0; border-top: 3px double var(--ink); margin: 22px 0; }
-.madlib { font: 400 25px/1.55 var(--serif); letter-spacing: -.008em; }
 /* Only the form follows the width of the left column (narrowest beside the tablet illustration). */
 .cover-form {
   container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
@@ -635,13 +633,9 @@ input::placeholder, textarea::placeholder { color: var(--ink-3); opacity: 1; }
 .pick-l li.act { background: var(--paper-2); }
 .pick-l:focus-visible li.act { box-shadow: inset 0 0 0 1px var(--ink-detail); }
 html:not(.mo) .pick-l, html:not(.mo) .pick-b svg { transition: none !important; }
-.cover-tools { display: none; }
 .formerr { margin-top: 18px; border-left: 2px solid var(--red); padding: 4px 0 4px 14px; }
 .formerr .et { font-size: 19px; color: var(--red); }
 .formerr p { font-size: 15.5px; color: var(--ink-2); margin-top: 4px; }
-.ed-sheet { border: 1px solid var(--ink); padding: 18px; margin-top: 18px; position: relative; }
-.ed-sheet + .ed-sheet { margin-top: 12px; }
-.ed-sheet.old { border-style: dashed; border-color: var(--rule); color: var(--ink-2); }
 
 /* ---------- Settings ---------- */
 .set-group { padding: 18px 0; border-top: 1px solid var(--rule); }
@@ -656,9 +650,6 @@ html:not(.mo) .pick-l, html:not(.mo) .pick-b svg { transition: none !important; 
 /* ---------- Errata ---------- */
 .state { border: 1px solid var(--rule); padding: 16px; margin-top: 14px; }
 .state > .lab { font-variant-caps: all-small-caps; letter-spacing: .06em; font-weight: 600; color: var(--ink-3); font-size: 14px; margin-bottom: 8px; }
-.skel { background: var(--paper-3); height: 14px; margin-top: 8px; }
-.skel.h { height: 26px; width: 70%; }
-.skel.b { aspect-ratio: 1; height: auto; width: 46%; }
 
 /* ---------- Forest plot ---------- */
 .forest text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: lining-nums tabular-nums; }
@@ -699,8 +690,6 @@ html.mo .ribbon { view-transition-name: ribbon; }
 html.vt-fade .dock, html.vt-fade .ribbon { view-transition-name: none; }
 html.vt-fade::view-transition-old(root) { animation: none; }
 html.vt-fade::view-transition-new(root) { animation: vtIn 440ms var(--ease-out) both; }
-html.vt-pick .wbp { view-transition-name: picker; }
-::view-transition-group(picker) { animation-duration: 520ms; animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
 ::view-transition-group(dia) { animation-duration: 460ms; animation-timing-function: cubic-bezier(.32,.72,0,1); }
 @media (prefers-reduced-motion: reduce) {
   main.fade { animation: none; }
@@ -780,8 +769,6 @@ html.rm .ring.draw > svg path, html.rm .paren > button.draw > svg path { animati
   .strip { grid-template-columns: repeat(4, 1fr); }
   .cover { max-width: 1180px; display: grid; grid-template-columns: 1.1fr .9fr; gap: 0 72px; padding: 56px var(--gutter) 60px; position: relative; }
   .cover .wm-big { font-size: 128px; margin-top: 30px; }
-  .madlib { font-size: 32px; }
-  .cover-tools { display: flex; align-items: center; gap: 2px; position: absolute; top: 14px; right: calc(var(--gutter) - 10px); z-index: 5; }
   .foot { max-width: 1180px; margin: 64px auto 0; padding: 0 var(--gutter) 30px; }
   .exlibris pre { font-size: 12.5px; }
   .toast { bottom: 24px; }
@@ -809,7 +796,6 @@ html.rm .ring.draw > svg path, html.rm .paren > button.draw > svg path { animati
 .cell.s-a path { stroke: var(--red); opacity: 1; stroke-width: 1.4; stroke-dasharray: 1; stroke-dashoffset: 1; animation: cellDraw var(--cell-ms, 1200ms) linear forwards; }
 .cell.s-a::after { content: ""; position: absolute; inset: 1px; box-shadow: inset 0 0 0 1.5px var(--red); }
 @keyframes cellDraw { to { stroke-dashoffset: 0; } }
-.cell.failed::after { content: ""; position: absolute; inset: 3px; border: 1px dashed var(--red); }
 .cell.dim { opacity: .2; }
 a.cell:hover { outline: 2px solid var(--red); outline-offset: -1px; z-index: 1; }
 .pips { position: absolute; left: 2px; bottom: 2px; display: flex; gap: 2px; transition: opacity var(--dur-slow); }
@@ -1035,10 +1021,6 @@ html.mo :is(.opt, .seg button, .themebtn, .lang button, .dots a, .paren > button
   .glist li a:hover::before, .pref li:has(> a):hover::before { opacity: 1; transition-duration: 200ms; }
   html:not(.mo) .glist li a::before, html:not(.mo) .pref li:has(> a)::before { transition: none; }
 }
-
-/* skeletons breathe while they wait */
-html.mo .skel { animation: breathe 1.6s ease-in-out infinite alternate; }
-@keyframes breathe { to { opacity: .55; } }
 
 /* ---------- theme switch (paper ↔ night), after pdepablo.com ----------
  * html.theming lives ~0.5s: the theme tokens ease in place on <html> and everything follows through var().
@@ -1428,10 +1410,6 @@ html.mo .wbp-tcs::after, html.mo .wbp-rank:not(.still)::before { transition: tra
 html.mo .wbp-rank .rkp { transition: transform 620ms cubic-bezier(.32, .72, 0, 1); }
 html.mo .wbp-rank .rkp.ink { transition: transform 620ms cubic-bezier(.32, .72, 0, 1), clip-path 380ms cubic-bezier(.4, 0, .2, 1); }
 html.mo .wbp-rank .on .rkp.ink { transition: transform 620ms cubic-bezier(.32, .72, 0, 1), clip-path 820ms cubic-bezier(.45, .05, .25, 1) 140ms; }
-/* leaving the cover: off until a level is chosen, then the one red thing in the box */
-.wbp-go { margin-top: 12px; min-width: 132px; }
-.btn.primary.wbp-go[disabled] { opacity: 1; background: transparent; border-color: var(--ink-detail); color: var(--ink-3); transform: none; }
-html.mo .wbp-go { transition: transform var(--dur-fast) var(--ease-out), background-color 260ms var(--ease-out) 180ms, border-color 260ms var(--ease-out) 180ms, color 200ms 180ms; }
 .wbp-me { margin-top: 14px; min-height: 36px; font-size: 18px; line-height: 1.35; }
 .wbp-me b { font: 500 25px/1 var(--serif); margin-right: 6px; }
 /* the bands are Chess.com rapid: on any other scale their numbers come from ChessGoals' table */
@@ -1635,14 +1613,13 @@ html.mo .wb-rank .no .rkp { animation: rkFall 900ms linear calc(120ms + var(--i)
   .wbp-src { gap: 0 8px; }
   .wbp-s { font-size: 20px; }
   .wbp-s > span { padding: 7px 9px; }
-  .wbp-tcs, .wbp.compact .wbp-tcs { margin: 6px 0 10px; }
-  .wbp-t, .wbp.compact .wbp-t { min-height: 54px; padding: 6px 10px !important; }
+  .wbp-tcs { margin: 6px 0 10px; }
+  .wbp-t { min-height: 54px; padding: 6px 10px !important; }
   .wbp-me { order: 1; margin: 0; min-height: 28px; font-size: 17px; text-align: right; }
   .wbp-me b { font-size: 21px; }
   .wbp-rank { order: 2; margin-top: 6px; }
   .wbp-end { display: contents; }
   .wbp-ref { order: 3; grid-column: 1 / -1; margin-top: 8px; font-size: 14px; }
-  .wbp-go { order: 4; grid-column: 1 / -1; width: 100%; }
   .wbp-ref.off { display: none; }
   .wbh-sc canvas { aspect-ratio: auto; height: clamp(210px, calc(100svh - var(--head-h) - var(--wb-rest)), 256px); }
   /* the note stands beside the machine, never on it */
