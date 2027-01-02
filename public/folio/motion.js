@@ -18,7 +18,7 @@
     [".toc .tl", "u", 40], [".toc .mag", "x", 40], [".pref > li", "u", 40], [".sv-rows > li", "u", 40],
     [".figs > div", "u", 50], [".strip > a", "u", 50], [".split", "u", 50],
     [".fig > .ft", "b", 50], [".fig > figcaption", "u", 50], [".dia", "u", 60],
-    ["hr.rule, hr.rule2, .hatchrule", "x", 50], [".set-group, .state, .ed-sheet", "u", 50],
+    ["hr.rule, hr.rule2, .hatchrule", "x", 50], [".set-group, .state", "u", 50],
     ["table.bk, .glist, .colhead", "u", 50], [".grid10", "g", 60],
   ];
   const FINE_SEL = FINE.map((f) => f[0]).join(", ");

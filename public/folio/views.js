@@ -1,4 +1,4 @@
-/* Cerno-Folio screens (except the typesetting and the exercises, see typeset.js and train.js). */
+/* Cerno-Folio screens (except the typesetting and the exercises, see sieve.js and train.js). */
 (function () {
   const F = window.F, M = F.M, D = M.D, I = window.FOLIO_I18N;
   const t = F.t, n = F.n, esc = F.esc;
@@ -31,14 +31,14 @@
 
   /* =============== Cover / entry =============== */
   F.route(/^\/?$/, () => cover());
-  F.route(/^\/cover\/?(error|down)?$/, (e) => cover(e));
-  function cover(err) {
+  F.route(/^\/cover\/?$/, () => cover());
+  function cover() {
     const last = F.store.get("lastInput", null);
     const cloud = window.CernoApp?.cloud?.state;
     const ch = (cloud?.enabled && cloud.handles) || {};
     const defSrc = last && ch[last.src] ? last.src : ch.chesscom ? "chesscom" : ch.lichess ? "lichess" : last?.src || "chesscom";
     const defUser = ch[defSrc] || last?.user || M.user;
-    const st = F.coverState || (F.coverState = { src: defSrc, user: defUser, n: (last && last.n) || window.CernoApp.defaultGames || 100, tc: (last && last.tc) || { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" });
+    const st = F.coverState || (F.coverState = { src: defSrc, user: defUser, n: (last && last.n) || window.CernoApp.defaultGames || 100, tc: (last && last.tc) || { bullet: false, blitz: true, rapid: true, daily: false }, load: null });
     if (st.useSavedHandles) {
       st.src = defSrc;
       st.user = defUser;
@@ -49,18 +49,8 @@
     const loadBtn = (k) => `<button type="button" data-load="${k}" aria-pressed="${st.load === k}">${t("cover.load." + k)}<span class="est" data-est="${k}">${loads[k].text}</span>${st.load === k ? F.ringSvg(k.length + 3) : ""}</button>`;
     // One worker count for both (small machines): nothing to choose.
     const loadHtml = loads.soft.workers === loads.full.workers ? "" : `<div class="loadrow paren" role="group" aria-label="${t("cover.load")}">${loadBtn("soft")}${loadBtn("full")}</div>`;
-    if (err === "error") st.err = "notfound";
-    if (err === "down") st.err = "down";
     const isPgn = st.src === "pgn";
     const srcBtn = (k, label) => `<button type="button" data-src="${k}" aria-pressed="${st.src === k}">${label}</button>`;
-    const srcName = { chesscom: "Chess.com", lichess: "Lichess", pgn: "PGN" }[st.src];
-    const errHtml = st.err === "notfound"
-      ? `<p class="et">${t("err.notfound.t", { user: esc(st.user), src: srcName })}</p><p>${t("err.notfound.b")}</p>`
-      : st.err === "run"
-        ? `<p class="et">${t("err.run.t")}</p><p>${esc(st.msg)}</p>`
-      : st.err === "down"
-        ? `<p class="et">${t("err.down.t")}</p><p>${t("err.down.b")}</p><div class="btnrow" style="margin-top:10px"><button class="btn sm" data-retry>${t("err.retry")}</button><button class="btn sm ghost" data-src="pgn">${t("err.usePgn")}</button></div>`
-        : "";
     const html = `<div class="cover">
       <div>
         <h1 class="wm-big">${F.mark("big")}Cerno</h1>
@@ -102,7 +92,7 @@
           </div>
         </form>
         ${window.CernoApp.stockfishOnly ? `<p class="small muted" style="margin-top:12px">${t("cover.stockfishOnly")}</p>` : ""}
-        <div class="formerr" role="alert" ${errHtml ? "" : "hidden"}>${errHtml}</div>
+        <div class="formerr" role="alert" hidden></div>
         ${M.empty ? "" : `<a class="cover-last" href="#/contents">
           <span>${F.icon("book")}${t("cover.open")}</span>
           <span class="num">${t("cover.last", { user: esc(M.user), n: M.N, date: F.date(D.sample.to) })}</span>
@@ -124,7 +114,7 @@
         const pgn = form.querySelector("#pgn");
         const rhythms = form.querySelector(".tcs");
         const error = root.querySelector(".formerr");
-        const clearError = () => { st.err = null; error.hidden = true; };
+        const clearError = () => { error.hidden = true; };
         const warn = (key, field) => {
           error.textContent = t(key);
           error.hidden = false;
@@ -187,15 +177,13 @@
             st.tc[e.target.value] = e.target.checked;
           }
         });
-        const retry = root.querySelector("[data-retry]");
-        retry && retry.addEventListener("click", () => { st.err = null; F._keepScroll = true; F.render(); });
         form.addEventListener("submit", (e) => {
           e.preventDefault();
           const u = form.user.value.trim();
           const text = st.src === "pgn" ? pgn.value : "";
           if (!u) return warn("err.noUser", form.user);
           if (st.src === "pgn" && !text.trim()) return warn("err.noPgn", pgn);
-          st.err = null; st.user = u;
+          st.user = u;
           F.store.set("lastInput", { src: st.src, user: u, n: st.n, tc: st.tc, load: st.load });
           const timeClasses = new FormData(form).getAll("tc");
           window.CernoApp.start({ src: st.src, user: u, n: st.n, timeClasses, pgn: text, load: st.load });
@@ -204,27 +192,6 @@
       },
     };
   }
-
-  /* =============== Second edition (returning visit, simulated) =============== */
-  F.route(/^\/cover\/second$/, () => {
-    const html = `<div class="cover"><div class="cover-tools">${F.langSwitch()}${F.themeBtn()}</div><div>
-      <p class="kicker"><span class="red">${t("ed2.kicker")}</span></p>
-      <h1 class="wm-big">${F.mark("big")}Cerno</h1>
-      <hr class="rule2">
-      <p class="madlib" style="font-size:inherit">${t("brand.sub", { n: M.N, user: `<i>${esc(M.user)}</i>` })}</p>
-      <div class="ed-sheet"><span class="demo-tag stamp" style="position:absolute;top:-10px;right:12px;background:var(--paper)">${t("demoTag")}</span>
-        <h2 class="h2">${t("ed2.title", { n: 12, date: F.date(D.sample.to, { day: "numeric", month: "long" }) })}</h2>
-        <p class="prose" style="margin-top:10px">${t("ed2.body", { old: M.N, total: M.N })}</p>
-        <div class="btnrow" style="margin-top:18px"><a class="btn primary" href="#/typesetting/second">${t("ed2.go")}</a></div>
-        <p class="small muted" style="margin-top:10px">${t("ed2.est")} <a class="link" href="#/typesetting">${t("ed2.full", { total: M.N })}</a></p>
-      </div>
-      <div class="ed-sheet old"><p class="kicker">${t("ed2.first")}</p>
-        <p class="small" style="margin-top:4px">${es() ? `Las ${M.N} partidas del ${F.date(D.sample.from)} al ${F.date(D.sample.to)} dieron lugar a ${D.findings.length} hallazgos y ${Object.values(D.exercises).flat().length} ejercicios.` : `The ${M.N} games from ${F.date(D.sample.from)} to ${F.date(D.sample.to)} yielded ${D.findings.length} findings and ${Object.values(D.exercises).flat().length} exercises.`}</p>
-        <a class="more" href="#/contents">${t("nav.contents")}</a></div>
-      <p class="small faint" style="margin-top:16px">${t("ed2.demo")}</p>
-    </div><div class="cover-r"><blockquote style="margin:34px 0 0;font:italic 400 21px/1.4 var(--serif);color:var(--ink-2)">${es() ? "Solo se leen las partidas nuevas. Lo demás ya está en tu estantería." : "Only the new games are read. The rest is already on your shelf."}</blockquote></div></div>`;
-    return { html, noDock: true, noRibbon: true, noHead: true, title: t("ed2.kicker") };
-  });
 
   /* =============== Contents (overview) =============== */
   F.route(/^\/contents$/, () => {
@@ -820,25 +787,6 @@
       ${ticks.map((v) => `<text x="${x(v)}" y="${H - 8}" text-anchor="middle" ${v === 0 ? 'style="fill:var(--red);font-style:italic"' : ""}>${v === 0 ? (es() ? "0 = mismo ajuste" : "0 = same adjustment") : sg(v)}</text>`).join("")}
       ${rows}</svg><figcaption>${t("m.phaseCap", { k: crossing, n: ph.length })}</figcaption></figure>`;
   }
-
-  /* =============== Errata: states =============== */
-  F.route(/^\/errata$/, () => {
-    const html = `<div class="page">
-      <p class="kicker">${t("toc.errata")}</p><h1 class="title">${t("er.title")}</h1><p class="lede">${t("er.lede")}</p>
-      <div class="state"><div class="lab">${t("er.notfound")}</div><div class="formerr" style="margin-top:0"><p class="et">${t("err.notfound.t", { user: "nobody", src: "Chess.com" })}</p><p>${t("err.notfound.b")}</p></div></div>
-      <div class="state"><div class="lab">${t("er.down")}</div><div class="formerr" style="margin-top:0"><p class="et">${t("err.down.t")}</p><p>${t("err.down.b")}</p><div class="btnrow" style="margin-top:10px"><button class="btn sm">${t("err.retry")}</button><button class="btn sm ghost">${t("err.usePgn")}</button></div></div></div>
-      <div class="state"><div class="lab">${t("er.empty")}</div><p class="prose">${t("er.emptyBody")}</p></div>
-      <div class="state"><div class="lab">${t("er.partial")}</div><p class="prose">${t("er.partialBody")}</p><button class="btn sm" style="margin-top:10px">${t("er.retry2")}</button></div>
-      <div class="state" aria-busy="true"><div class="lab">${t("er.loading")}</div><div class="skel h"></div><div class="skel"></div><div class="skel" style="width:86%"></div><div class="skel" style="width:60%"></div><div class="skel b" style="margin-top:16px"></div></div>
-      <div class="state"><div class="lab">${t("er.noEx")}</div><p class="prose">${t("er.noExBody")}</p></div>
-      <div class="state"><div class="lab">${t("er.scope")}</div>${F.levelNote({ outOfScope: "clock" })}</div>
-      <div class="state"><div class="lab">${t("er.inconclusive")}</div><p class="prose">${t("er.inconclusiveBody")}</p><a class="more" href="#/method">${t("toc.appB")}</a></div>
-      <div class="state"><div class="lab">${t("er.noSecond")}</div><p class="prose">${t("er.noSecondBody")}</p></div>
-      <div class="state"><div class="lab">${t("er.webgpu")}</div><p class="prose">${t("er.webgpuBody")}</p></div>
-      <div class="state"><div class="lab">${es() ? "Sin curva de Maia" : "No Maia curve"}</div><p class="prose">${t("f.noCurve")}</p></div>
-    </div>`;
-    return { html, nav: "settings", ribbon: "errata", where: t("toc.errata"), title: t("er.title") };
-  });
 
   /* =============== Settings =============== */
   F.route(/^\/settings$/, () => {

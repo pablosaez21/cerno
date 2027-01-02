@@ -25,7 +25,6 @@
     games: `<rect x="3.5" y="3.5" width="17" height="17" ${ink}/><path class="m" d="${fine}"/><rect class="rf" x="13.7" y="10.3" width="3.4" height="3.4"/>`,
     method: `<path d="M3.5 12h17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 1.6" stroke-linecap="round"/><circle cx="6.5" cy="7" r="1.2" fill="currentColor"/><circle cx="11" cy="5" r="1.2" fill="currentColor"/><circle cx="15" cy="8" r="1.2" fill="currentColor"/><circle cx="18" cy="5.5" r="1.2" fill="currentColor"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle class="rf" cx="13.5" cy="17.5" r="1.8"/>`,
     level: `<rect x="3.5" y="3.5" width="7.5" height="17" ${ink}/><rect x="13" y="3.5" width="7.5" height="17" ${red}/><path d="M5.5 14h3.5" ${ink}/><path d="M15 10h3.5" ${red}/>`,
-    errata: `<path d="M4 16h16" ${ink}/><path d="M4 12h16" ${ink} opacity=".45"/><path d="M8.5 20.5l3.5-5 3.5 5M6 12.4l12-.8" ${red}/>`,
     settings: `<path d="M4 7h16M4 12h16M4 17h16" ${ink}/><circle cx="8" cy="7" r="1.9" fill="var(--paper)" stroke="currentColor" stroke-width="1.4"/><circle cx="15.5" cy="12" r="1.9" fill="var(--paper)" stroke="currentColor" stroke-width="1.4"/><circle class="rf" cx="10.5" cy="17" r="2.1"/>`,
   };
   F.ICONS = ICONS;

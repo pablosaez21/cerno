@@ -424,7 +424,7 @@
         const name = g[side].name;
         const site = /^https?:\/\/(?:www\.)?(lichess\.org|chess\.com)\//i.exec(g.url || "")?.[1].toLowerCase();
         const src = g.source !== "pgn" ? g.source : site ? (site === "lichess.org" ? "lichess" : "chesscom") : form?.src || initialForm().src;
-        F.coverState = { src, user: name && name !== "?" ? name : "", n: 100, tc: { bullet: false, blitz: true, rapid: true, daily: false }, load: null, err: null, msg: "" };
+        F.coverState = { src, user: name && name !== "?" ? name : "", n: 100, tc: { bullet: false, blitz: true, rapid: true, daily: false }, load: null };
       };
       const columns = root.querySelector(".sg-columns");
       // A line being replayed never outlives the card it was started from.
