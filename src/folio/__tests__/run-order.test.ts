@@ -82,10 +82,13 @@ const PGN = [
   pgn("p", "b", "0-1", "2026.01.01", "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5 Qg5 5. Nxf7 Qxg2 6. Rf1 Qxe4+ 7. Be2 Nf3#"),
 ].join("\n");
 
-async function run(maiaAfterStockfish: boolean) {
+/** An Android phone that can run Maia: its plan is two engines and Maia after them. */
+const PHONE = { userAgent: "Android", deviceMemory: 8, hardwareConcurrency: 12 };
+
+async function run() {
   events.length = 0;
   const res = await runAnalysis(
-    { source: { kind: "pgn", text: PGN, player: "p" }, max: 10, timeClasses: ["blitz"], workers: 2, maiaAfterStockfish },
+    { source: { kind: "pgn", text: PGN, player: "p" }, max: 10, timeClasses: ["blitz"], workers: 2 },
     (p) => {
       if (p.phase === "pass2" && p.complete) events.push("pass2-done");
     },
@@ -95,8 +98,9 @@ async function run(maiaAfterStockfish: boolean) {
 
 describe("Maia after Stockfish (phones)", () => {
   it("loads Maia only once the Stockfish passes are done, and gives the same result", async () => {
-    const along = await run(false);
-    const after = await run(true);
+    const along = await run();
+    vi.stubGlobal("navigator", PHONE);
+    const after = await run();
     // Alongside, the model loads with the engines; after, not before pass 2 has ended.
     expect(along.order.indexOf("maia-load")).toBeLessThan(along.order.lastIndexOf("pass2-done"));
     expect(after.order.indexOf("maia-load")).toBeGreaterThan(after.order.lastIndexOf("pass2-done"));
@@ -112,8 +116,9 @@ describe("Maia after Stockfish (phones)", () => {
   }, 120_000);
 
   it("leaves Maia out when asked (a device where it did not fit)", async () => {
+    vi.stubGlobal("navigator", PHONE);
     events.length = 0;
-    const res = await runAnalysis({ source: { kind: "pgn", text: PGN, player: "p" }, max: 10, timeClasses: ["blitz"], workers: 1, level: false, maiaAfterStockfish: true }, () => {});
+    const res = await runAnalysis({ source: { kind: "pgn", text: PGN, player: "p" }, max: 10, timeClasses: ["blitz"], workers: 1, level: false }, () => {});
     expect(events).not.toContain("maia-load");
     expect(res.peers).toBeUndefined();
     expect(res.analyzed.length).toBe(2);
@@ -138,7 +143,7 @@ describe("peer comparison", () => {
   }, 60_000);
 
   it("stops candidate workers before reopening Maia for the ladder on capable Android devices", async () => {
-    vi.stubGlobal("navigator", { userAgent: "Android", deviceMemory: 8, hardwareConcurrency: 12 });
+    vi.stubGlobal("navigator", PHONE);
     const stages: string[] = [];
     const result = await runAnalysis({
       ...input("p"), workers: 11, onStage: (stage) => stages.push(stage),

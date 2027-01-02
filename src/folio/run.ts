@@ -44,9 +44,6 @@ export interface RunInput {
   onPool?: (pool: EnginePool) => void;
   /** Run Maia-3. Default true. */
   level?: boolean;
-  /** Load Maia-3 only once the Stockfish passes end, instead of alongside them (phones: both at once
-   *  do not fit in memory, see mobile.ts). Same queries and batches, so the same report. */
-  maiaAfterStockfish?: boolean;
   recovering?: boolean;
   onStage?: (stage: RunStage) => void;
   /** The games to analyse, once downloaded (for live views). */
@@ -70,8 +67,6 @@ export interface RunTimings {
   /** Maia's Elo ladder for the shown positions. */
   ladderMs?: number;
   totalMs: number;
-  /** When the base report (without the profile) was ready. */
-  baseReadyMs?: number;
   workers: number;
   /** Stockfish nodes searched in every stage, and the time with some engine searching (for the time estimate). */
   nodes: number;
@@ -122,7 +117,9 @@ export async function runAnalysis(input: RunInput, onProgress: (p: RunProgress) 
   signal?.addEventListener("abort", onAbort, { once: true });
 
   const plan = devicePlan(navigator, input.recovering);
-  const serial = plan.small || !!input.maiaAfterStockfish;
+  // Phones load Maia-3 only once the Stockfish passes end: both at once do not fit in memory (see
+  // mobile.ts). Same queries and batches, so the same report.
+  const serial = plan.small;
   const pool = browserPool(input.workers ?? defaultPoolSize(navigator.hardwareConcurrency), plan);
   const workers = pool.size;
   // The serial candidate pool allocates no workers until Maia has exited.
@@ -320,7 +317,6 @@ export async function runAnalysis(input: RunInput, onProgress: (p: RunProgress) 
         candidatesMs,
         ladderMs,
         totalMs: since(t0),
-        baseReadyMs: fetchMs + analysisMs,
         workers,
         nodes: pool.nodes + (serial ? candidates.nodes : 0),
         searchMs: Math.round(pool.activeMs + (serial ? candidates.activeMs : 0)),
