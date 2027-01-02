@@ -10,15 +10,12 @@ import fs from "node:fs";
 import * as ort from "onnxruntime-web";
 import { parseGameMoves } from "../../src/core/game";
 import { MaiaRunner, type MaiaQuery } from "../../src/core/maia-ort";
-import { normalizeChesscomGame } from "../../src/core/sources";
-import type { GameRecord } from "../../src/core/types";
+import { loadGames } from "../peers/build";
 
 const [file, user, model, mode, offsetsArg, out] = process.argv.slice(2);
 const offsets = offsetsArg.split(",").map(Number);
 const MIN_CLOCK = 30;
-const games = (JSON.parse(fs.readFileSync(file, "utf8")) as unknown[])
-  .map((g) => normalizeChesscomGame(g as never, user))
-  .filter((g): g is GameRecord => !!g && g.timeClass === "blitz");
+const games = loadGames("chesscom", file, user).filter((g) => g.timeClass === "blitz");
 
 interface Pos { fens: string[]; played: string; mover: "player" | "rival"; eloSelf: number; eloOppo: number; ply: number; game: string; clock: number }
 const positions: Pos[] = [];

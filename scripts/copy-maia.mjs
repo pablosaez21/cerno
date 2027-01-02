@@ -12,23 +12,18 @@ const ort = path.resolve("node_modules/onnxruntime-web/dist");
 fs.mkdirSync("public/ort", { recursive: true });
 for (const f of fs.readdirSync(ort)) if (/^ort-wasm-simd-threaded(\.[a-z]+)?\.(mjs|wasm)$/.test(f)) fs.copyFileSync(path.join(ort, f), path.join("public/ort", f));
 
-// The Maia worker is bundled here, not by Next: Turbopack emits `new URL("x.ts")` as a raw asset.
+// The workers are bundled here, not by Next: Turbopack emits `new URL("x.ts")` as a raw asset.
 await build({
-  entryPoints: ["src/core/maia-worker.ts"],
+  entryPoints: [
+    "src/core/maia-worker.ts",
+    // The wait screen's live findings, off the page's thread (src/folio/findings-worker.ts).
+    "src/folio/findings-worker.ts",
+  ],
   bundle: true,
   format: "esm",
   target: "es2022",
-  outfile: "public/maia-worker.js",
-  logLevel: "warning",
-  minify: true,
-});
-// The wait screen's live findings, off the page's thread (src/folio/findings-worker.ts).
-await build({
-  entryPoints: ["src/folio/findings-worker.ts"],
-  bundle: true,
-  format: "esm",
-  target: "es2022",
-  outfile: "public/findings-worker.js",
+  outdir: "public",
+  entryNames: "[name]",
   logLevel: "warning",
   minify: true,
 });

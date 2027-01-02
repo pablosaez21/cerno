@@ -16,16 +16,7 @@ function loadLocalStatus(): { API_URL: string; PUBLISHABLE_KEY: string; SECRET_K
   };
 }
 
-const localStatus =
-  process.env.SUPABASE_LOCAL_URL &&
-  process.env.SUPABASE_LOCAL_PUBLISHABLE_KEY &&
-  process.env.SUPABASE_LOCAL_SECRET_KEY
-    ? {
-        API_URL: process.env.SUPABASE_LOCAL_URL,
-        PUBLISHABLE_KEY: process.env.SUPABASE_LOCAL_PUBLISHABLE_KEY,
-        SECRET_KEY: process.env.SUPABASE_LOCAL_SECRET_KEY,
-      }
-    : loadLocalStatus();
+const localStatus = loadLocalStatus();
 
 const URL = localStatus.API_URL;
 const PUBLISHABLE_KEY = localStatus.PUBLISHABLE_KEY;
