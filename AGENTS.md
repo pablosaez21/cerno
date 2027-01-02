@@ -24,4 +24,6 @@ A browser-only app (Next.js static export) that analyses a player's recent games
 - Add or update tests for every behaviour change. Tests never use the network.
 - Do not weaken assertions or mock the logic under test to make a change pass.
 - Run `npm test`, `npm run typecheck` and `npm run lint`, and report the exact results.
+- While you iterate, run the test files you touched or `npm run test:fast`: everything except the four files that run the real engine, which take 90% of the CPU. Run the full `npm test` once, at the end.
+- This machine is shared with other threads. Before a full `npm test` or an engine run, look at `uptime`: with a load far above the number of cores, engine tests time out without a bug behind. Wait instead of retrying.
 - Performance claims need a measurement (`scripts/bench.ts`, `scripts/measure-browser.mjs`).
