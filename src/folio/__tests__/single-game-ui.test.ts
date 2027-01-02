@@ -8,7 +8,7 @@ import { GRADES, type MoveGrade } from "@/core/grades";
 import { buildSingleGame, type SingleGame, type SinglePly } from "@/core/single-game";
 import { lichessGameId, singlePgn } from "@/core/sources";
 import { eloLadder } from "@/core/folio-data";
-import { FOLIO_SCRIPTS } from "../files";
+import { FOLIO_SCRIPTS } from "../host";
 import { El } from "./mini-dom";
 
 const script = (name: string) => fs.readFileSync(path.resolve(__dirname, "../../../public/folio", name), "utf8");

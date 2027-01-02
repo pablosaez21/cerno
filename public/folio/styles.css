@@ -537,8 +537,8 @@ html.mo .holdbtn.holding .fill { transition: transform 650ms linear; }
 .cover-sites button { min-height: 54px; padding: 0 20px; }
 .cover-sites button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .cover-sites button::before { content: ""; width: 36px; height: 36px; }
-.cover-sites [data-src="chesscom"]::before { width: 40px; height: 40px; margin: 0 -3px 0 -5px; background: url(/folio/brands/chesscom.svg) center/contain no-repeat; }
-.cover-sites [data-src="lichess"]::before { background: currentColor; mask: url(/folio/brands/lichess.svg) center/contain no-repeat; }
+.cover-sites [data-src="chesscom"]::before { width: 40px; height: 40px; margin: 0 -3px 0 -5px; background: url(brands/chesscom.svg) center/contain no-repeat; }
+.cover-sites [data-src="lichess"]::before { background: currentColor; mask: url(brands/lichess.svg) center/contain no-repeat; }
 .cover-paste { font: 400 16px var(--sans); color: var(--ink-2); }
 .cover-paste[aria-expanded="true"] { color: var(--red); }
 .cover-user, .cover-pgn, .cover-scope, .cover-actions { grid-column: 1 / -1; }

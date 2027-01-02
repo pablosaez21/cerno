@@ -287,7 +287,6 @@
     if (S.key === key) return;
     S.key = key;
     const serif = getComputedStyle(document.documentElement).getPropertyValue("--serif");
-    await window.CERNO_FONTS; // until they are declared, fonts.load() finds none and the letters would be cut in the fallback
     const [sheet] = await Promise.all([pieceSheet(path), ...["500", "600", "700"].map((k) => document.fonts.load(`${k} 46px ${serif}`, "9…b5 ??").catch(() => 0))]);
     if (S.key !== key) return;
     (S.tex || []).forEach((t) => gl.deleteTexture(t));
