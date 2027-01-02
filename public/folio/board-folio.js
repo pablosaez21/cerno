@@ -1,4 +1,4 @@
-/* Cerno-Folio board. Fork of shared/board.js (same API) plus:
+/* Cerno-Folio board. Fork of shared/board.js plus:
  *   - pencil(spec, {draw})  : red-pencil marginalia (hand-drawn ring, wobbly arrow) and ink arrows, drawn in with stroke-dashoffset
  *   - input({ turn, dests(sq)->[sq], onMove(from,to) })  : drag-to-move and tap-tap with legal dots
  *   - coordinates are drawn OUTSIDE the board by the diagram frame (see app), so opts.coords defaults to false
@@ -12,7 +12,6 @@
 .cb-sq.l{background:var(--cb-light,#eee)}.cb-sq.d{background:var(--cb-dark,#999)}
 .cb-hl{position:absolute;width:12.5%;height:12.5%;pointer-events:none}
 .cb-hl-last{background:var(--cb-hl-last,rgba(0,0,0,.08))}
-.cb-hl-bad{background:var(--cb-hl-bad,rgba(200,40,30,.16))}
 .cb-hl-tone{background:color-mix(in srgb,var(--pen-red) 26%,transparent)}
 .cb-hl-trail{background:color-mix(in srgb,var(--pen-red) 13%,transparent)}
 .cb-hl-sel{background:var(--cb-hl-sel,rgba(0,0,0,.14))}
@@ -22,7 +21,7 @@
   transition:transform var(--cb-anim,220ms) cubic-bezier(.77,0,.175,1),opacity 160ms ease}
 .cb-pc.cb-fade{opacity:0}
 .cb-pc.cb-drag{transition:none;z-index:5;filter:drop-shadow(0 6px 6px rgba(0,0,0,.18))}
-.cb-svg,.cb-pencil{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.cb-pencil{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .cb-pencil path,.cb-pencil line{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .cb-pencil .pd{stroke-dasharray:1;stroke-dashoffset:0}
 .cb-pencil.draw .pd{stroke-dashoffset:1;animation:cbDraw var(--d,420ms) cubic-bezier(.45,.05,.3,1) forwards;animation-delay:var(--dl,0ms)}
@@ -125,18 +124,11 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       this.sqLayer = document.createElement("div");
       this.hlLayer = document.createElement("div");
       this.pcLayer = document.createElement("div");
-      this.svg = document.createElementNS(NS, "svg");
-      this.svg.setAttribute("viewBox", "0 0 800 800");
-      this.svg.setAttribute("class", "cb-svg");
       this.pen = document.createElementNS(NS, "svg");
       this.pen.setAttribute("viewBox", "0 0 800 800");
       this.pen.setAttribute("class", "cb-pencil");
       this.pen.setAttribute("aria-hidden", "true");
-      el.append(this.sqLayer, this.hlLayer, this.pcLayer, this.svg, this.pen);
-      el.addEventListener("click", (e) => {
-        if (!this.onSquareClick || this._input) return;
-        this.onSquareClick(this.squareFromPoint(e.clientX, e.clientY));
-      });
+      el.append(this.sqLayer, this.hlLayer, this.pcLayer, this.pen);
       this._drawSquares();
     }
     squareFromPoint(cx, cy) {
@@ -166,10 +158,6 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       el.dataset.code = code;
       this._place(el, sq);
       return el;
-    }
-    setPieces(path) {
-      this.opts.pieces = path;
-      for (const el of Object.values(this.pieceEls)) el.style.backgroundImage = `url(${path}/${el.dataset.code}.svg)`;
     }
     setFen(fen, { uci, animate = !!uci } = {}) {
       const { map } = parseFen(fen);
@@ -207,7 +195,6 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       this.pieceEls = next; this.map = map; this.fen = fen;
       return this;
     }
-    move(uci) { const fen = applyUci(this.fen, uci); this.setFen(fen, { uci }); return fen; }
     async playLine(fen, ucis, { stepMs = 650, startDelay = 250, onStep, fens } = {}) {
       this.setFen(fen);
       const tok = (this._lineToken = Symbol());
@@ -237,11 +224,6 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
         }
       }
       this._hl = obj;
-      return this;
-    }
-    arrows(list = []) { // kept for API compatibility: plain arrows
-      this.svg.innerHTML = "";
-      list.forEach((a) => this._inkArrow(this.svg, a.from, a.to, a.color || "var(--ink)", false, 0));
       return this;
     }
     _c(sq) { const [x, y] = this.xy(sq); return [x * 100 + 50, y * 100 + 50]; }
@@ -425,12 +407,10 @@ html.rm .cb-pencil.draw .pd{animation:none;stroke-dashoffset:0}html.rm .cb-penci
       this._drawSquares();
       for (const [sq, el] of Object.entries(this.pieceEls)) this._place(el, sq);
       this.highlight(this._hl || {});
-      this.svg.innerHTML = "";
       this.redrawPencil(false);
       return this;
     }
     flip() { return this.setOrientation(this.orientation === "white" ? "black" : "white"); }
-    destroy() { this.stopLine(); this.el.innerHTML = ""; this.el.classList.remove("cb"); }
   }
   function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
   CernoBoard.parseFen = parseFen;

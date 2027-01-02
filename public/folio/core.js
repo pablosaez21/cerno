@@ -214,7 +214,7 @@
     // Without a saved analysis only the cover, the wait, the workbook, the single-game review, the account and the settings exist.
     if (M.empty && !/^\/(?:$|cover|analysing|settings|account|profile|workbook|single)/.test(path)) { F.go("#/"); return; }
     F.cleanups.splice(0).forEach((fn) => { try { fn(); } catch (e) {} });
-    F.boards.forEach((b) => b.destroy && b.stopLine && b.stopLine());
+    F.boards.forEach((b) => b.stopLine());
     F.boards = [];
     F.pending = {};
     F.diaCount = 0; F.figCount = 0; F._after = [];
