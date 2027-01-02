@@ -3,6 +3,7 @@ import type { AnalyzedGame } from "./analyze";
 import { EngineError, type UciTransport } from "./engine";
 import { engineBuild } from "./engine-build";
 import type { EvalCache } from "./eval-cache";
+import type { GameListStore } from "./game-lists";
 import type { Decision } from "./peers";
 import type { PositionEval } from "./types";
 
@@ -91,6 +92,8 @@ function request<T>(r: IDBRequest<T>): Promise<T> {
 
 /** Evaluations per write: one transaction per position would dominate the run time. */
 const EVAL_BATCH = 200;
+/** Game lists kept per source: up to 0.6 MB each for Lichess, a few kB for Chess.com. */
+const GAME_LISTS = 8;
 
 /**
  * The browser's cache. Evaluations are written in batches of EVAL_BATCH, and with each finished
@@ -175,11 +178,13 @@ export class IdbCache implements EvalCache {
     this.db.close();
   }
 
-  private put(store: string, entries: Iterable<[string, unknown]>): Promise<void> {
+  private put(store: string, entries: Iterable<[string, unknown]>, then?: (store: IDBObjectStore) => Promise<void>): Promise<void> {
     const write = (async () => {
       const tx = this.db.transaction(store, "readwrite");
+      const finished = done(tx);
       for (const [k, v] of entries) tx.objectStore(store).put(v, k);
-      await done(tx);
+      then?.(tx.objectStore(store)).catch(() => {}); // The transaction says how it ended.
+      await finished;
     })();
     this.writing.add(write);
     const ended = () => void this.writing.delete(write);
@@ -203,6 +208,18 @@ export class IdbCache implements EvalCache {
   async setMeta(key: string, value: unknown): Promise<void> {
     await this.put("meta", [[key, value]]);
   }
+
+  /** Game lists live among the small values; each write drops the expired ones of its source and the oldest over GAME_LISTS. */
+  readonly gameLists: GameListStore = {
+    get: (key) => this.getMeta(key),
+    set: (key, value) => this.put("meta", [[key, value]], async (store) => {
+      const prefix = key.slice(0, key.indexOf("|", key.indexOf("|") + 1) + 1);
+      const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`);
+      const [keys, values] = await Promise.all([request(store.getAllKeys(range)), request<{ expires: number }[]>(store.getAll(range))]);
+      const others = keys.map((k, i) => ({ k, expires: values[i].expires })).filter((e) => e.k !== key).sort((a, b) => b.expires - a.expires);
+      others.forEach((e, i) => (i >= GAME_LISTS - 1 || e.expires <= Date.now()) && store.delete(e.k));
+    }),
+  };
 }
 
 function done(tx: IDBTransaction): Promise<void> {

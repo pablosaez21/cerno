@@ -2,6 +2,7 @@
 // All three normalise to GameRecord. Network calls take an injectable fetch.
 import { makePgn, parsePgn } from "chessops/pgn";
 import { parseGameMoves } from "./game";
+import { chesscomMonths, lichessList, type GameListStore, type LichessRow } from "./game-lists";
 import type { Color, GameRecord, GameResult, Termination, TimeClass } from "./types";
 
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
@@ -13,6 +14,8 @@ export interface FetchOptions {
   fetchFn?: FetchFn;
   signal?: AbortSignal;
   onProgress?: (found: number) => void;
+  /** What earlier downloads left, to ask only for what can have changed. Same games with or without it. */
+  lists?: GameListStore;
 }
 
 const sameName = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
@@ -78,6 +81,9 @@ export function timeClassFromControl(tc: GameRecord["timeControl"]): TimeClass {
 
 const STANDARD_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
+const chesscomTimeClass = (g: ChesscomGame): TimeClass =>
+  (["bullet", "blitz", "rapid", "daily"] as const).find((t) => t === g.time_class) ?? timeClassFromControl(parseTimeControl(g.time_control));
+
 export function normalizeChesscomGame(g: ChesscomGame, username: string): GameRecord | undefined {
   if (g.rules !== "chess" || !g.pgn) return undefined;
   if (g.initial_setup && g.initial_setup !== STANDARD_FEN) return undefined;
@@ -89,7 +95,7 @@ export function normalizeChesscomGame(g: ChesscomGame, username: string): GameRe
     me.result === "win" ? "win" : CHESSCOM_DRAW.has(me.result) ? "draw" : "loss";
   const termination = chesscomTermination(result === "win" ? them.result : me.result);
   const timeControl = parseTimeControl(g.time_control);
-  const timeClass = (["bullet", "blitz", "rapid", "daily"] as const).find((t) => t === g.time_class) ?? timeClassFromControl(timeControl);
+  const timeClass = chesscomTimeClass(g);
   return {
     id: `chesscom:${g.uuid ?? g.url}`,
     source: "chesscom",
@@ -114,7 +120,8 @@ export function normalizeChesscomGame(g: ChesscomGame, username: string): GameRe
 
 /**
  * Walks the monthly archives backwards, one request at a time (Chess.com asks
- * clients to avoid parallel requests), until `max` games are collected.
+ * clients to avoid parallel requests), until `max` games are collected. Closed months known to have
+ * no game of the time classes asked for are skipped (see game-lists.ts).
  */
 export async function fetchChesscomGames(username: string, opts: FetchOptions): Promise<GameRecord[]> {
   const f = opts.fetchFn ?? fetch;
@@ -123,12 +130,16 @@ export async function fetchChesscomGames(username: string, opts: FetchOptions): 
   if (res.status === 404) throw new SourceError("not_found", `Chess.com: no existe el usuario ${username}`);
   if (!res.ok) throw new SourceError("http", `Chess.com respondió ${res.status}`);
   const { archives } = (await res.json()) as { archives: string[] };
+  const known = await chesscomMonths(opts.lists, username, archives);
   const out: GameRecord[] = [];
   for (const url of [...archives].reverse()) {
+    if (known.without(url, opts.timeClasses)) continue;
+    const asked = Date.now();
     const r = await f(url, { signal: opts.signal });
     if (r.status === 429) throw new SourceError("rate_limited", "Chess.com limita las peticiones; espera un minuto");
     if (!r.ok) throw new SourceError("http", `Chess.com respondió ${r.status}`);
     const { games } = (await r.json()) as { games: ChesscomGame[] };
+    known.learn(url, asked, games.map(chesscomTimeClass));
     const month = games
       .map((g) => normalizeChesscomGame(g, username))
       .filter((g): g is GameRecord => !!g && keepClass(g, opts.timeClasses))
@@ -205,7 +216,7 @@ const LICHESS_PERF: Partial<Record<TimeClass, string>> = {
   daily: "correspondence",
 };
 
-export function lichessUrl(username: string, max: number, timeClasses?: TimeClass[]): string {
+export function lichessUrl(username: string, max: number, timeClasses?: TimeClass[], since?: number): string {
   const params = new URLSearchParams({
     max: String(max),
     clocks: "true",
@@ -214,27 +225,43 @@ export function lichessUrl(username: string, max: number, timeClasses?: TimeClas
   });
   const perfs = (timeClasses ?? []).map((t) => LICHESS_PERF[t]).filter(Boolean);
   if (perfs.length) params.set("perfType", perfs.join(","));
+  if (since !== undefined) params.set("since", String(since));
   return `https://lichess.org/api/games/user/${encodeURIComponent(username.trim())}?${params}`;
 }
 
+/**
+ * The newest `max` games. With a stored list, asks only for the games since a little before its newest
+ * one; if the two pieces are not certain to add up to the full answer, it asks for that (see game-lists.ts).
+ */
 export async function fetchLichessGames(username: string, opts: FetchOptions): Promise<GameRecord[]> {
   const f = opts.fetchFn ?? fetch;
   // Ask for a margin: variants and unfinished games are filtered out client-side.
-  const res = await f(lichessUrl(username, Math.ceil(opts.max * 1.2) + 5, opts.timeClasses), {
-    headers: { Accept: "application/x-ndjson" },
-    signal: opts.signal,
-  });
-  if (res.status === 404) throw new SourceError("not_found", `Lichess: no existe el usuario ${username}`);
-  if (res.status === 429) throw new SourceError("rate_limited", "Lichess limita las peticiones; espera un minuto");
-  if (!res.ok) throw new SourceError("http", `Lichess respondió ${res.status}`);
-  const text = await res.text();
-  const out: GameRecord[] = [];
-  for (const line of text.split("\n")) {
-    if (!line.trim()) continue;
-    const g = normalizeLichessGame(JSON.parse(line) as LichessGame, username);
-    if (g && keepClass(g, opts.timeClasses)) out.push(g);
-    if (out.length >= opts.max) break;
+  const asked = Math.ceil(opts.max * 1.2) + 5;
+  const download = async (since?: number): Promise<LichessRow[]> => {
+    const res = await f(lichessUrl(username, asked, opts.timeClasses, since), {
+      headers: { Accept: "application/x-ndjson" },
+      signal: opts.signal,
+    });
+    if (res.status === 404) throw new SourceError("not_found", `Lichess: no existe el usuario ${username}`);
+    if (res.status === 429) throw new SourceError("rate_limited", "Lichess limita las peticiones; espera un minuto");
+    if (!res.ok) throw new SourceError("http", `Lichess respondió ${res.status}`);
+    const text = await res.text();
+    return text.split("\n").filter((line) => line.trim()).map((line) => {
+      const g = JSON.parse(line) as LichessGame;
+      const game = normalizeLichessGame(g, username);
+      return { id: g.id, createdAt: g.createdAt, lastMoveAt: g.lastMoveAt, game: game && keepClass(game, opts.timeClasses) ? game : undefined };
+    });
+  };
+  const usable = (rows: LichessRow[]) => rows.slice(0, asked).flatMap((r) => r.game ?? []).slice(0, opts.max);
+
+  const list = await lichessList(opts.lists, username, opts.timeClasses, opts.max);
+  let rows = list?.since === undefined ? undefined : list.join(await download(list.since));
+  // Fewer games than asked for: only the full answer says whether there are more.
+  if (!rows || usable(rows).length < opts.max) {
+    rows = await download();
+    list?.replace(rows);
   }
+  const out = usable(rows);
   opts.onProgress?.(out.length);
   return out;
 }
