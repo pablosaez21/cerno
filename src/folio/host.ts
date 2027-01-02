@@ -15,8 +15,10 @@ import { keepScreenAwake } from "./awake";
 import { calibrateRamp } from "./calibrate";
 import { Diag } from "./diag";
 import { selectedBuild } from "./engines";
+import { FOLIO_SCRIPTS, folioUrl, FONTS_URL } from "./files";
 import { liveDone, livePass1, type LiveGame } from "./live";
 import { LiveFindings } from "./live-findings";
+import { loadFonts, loadScripts } from "./load";
 import { blockMaia, clearRun, devicePlan, maiaBlocked, markRun, markStage, takeCrash, unblockMaia, type RunStage } from "./mobile";
 import { calibrated, current, DEFAULT_LOAD, estimates, formatSecs, learn, workersFor, type Pace } from "./pace";
 import { hasPressure, watchPressure } from "./pressure";
@@ -25,8 +27,6 @@ import { gamesToReview, prepareReview, readSingle, reviewSingle } from "./single
 import { runAnalysis, type RunProgress, type SourceInput } from "./run";
 
 export const FOLIO_KEY = "folio";
-/** Load order matters: each script reads the globals the previous ones set. */
-export const FOLIO_SCRIPTS = ["vendor/chess.min.js", "labels.js", "board-folio.js", "i18n.js", "model.js", "core.js", "icons.js", "motion.js", "views.js", "train.js", "single.js", "wb-judge.js", "wb-data.js", "wb-art.js", "wb-scene.js", "turk.js", "opera.js", "column.js", "workbook.js", "sieve.js", "cerno.js", "card.js", "ascii.js", "export.js", "account.js"];
 
 export interface SavedStudy {
   version: number;
@@ -98,16 +98,6 @@ const storage = (k: "sessionStorage" | "localStorage"): Storage | undefined => {
 };
 
 const EMPTY_ELO: FolioElo = { meta: { model: "", population: "", maiaElos: [], note: "" }, positions: {} };
-function loadScript(src: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = src;
-    s.async = false;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error(`No se pudo cargar ${src}`));
-    document.body.appendChild(s);
-  });
-}
 
 export async function readStudy(): Promise<SavedStudy | undefined> {
   const cache = await IdbCache.open();
@@ -129,7 +119,7 @@ async function writeStudy(study: SavedStudy): Promise<void> {
   }
 }
 
-export async function bootFolio(base = "folio/"): Promise<void> {
+export async function bootFolio(): Promise<void> {
   initAnalytics();
   const w = window as unknown as Record<string, unknown>;
   const [saved, single] = await Promise.all([readStudy(), readSingle()]);
@@ -140,7 +130,8 @@ export async function bootFolio(base = "folio/"): Promise<void> {
   w.CernoApp = app;
   // A run the browser killed: open on the page that explains it, wherever the reload landed.
   if (app.live.status === "crashed") location.hash = "#/analysing";
-  for (const s of FOLIO_SCRIPTS) await loadScript(base + s);
+  w.CERNO_FONTS = loadFonts(FONTS_URL);
+  await loadScripts(FOLIO_SCRIPTS.map(folioUrl));
   const F = w.F as { render: () => void };
   window.addEventListener("hashchange", () => F.render());
   F.render();
