@@ -4,7 +4,9 @@
  * Drawn as an engraver would: hatch and one red pencil.
  * Plain WebGL2, no library: turned pieces, printed hatch for the shade.
  * One canvas for the whole visit: the page is redrawn on every choice, the scene is moved, not restarted.
- * Without WebGL2 F.scene.mount returns false and the page keeps its printed diagram. */
+ * Without WebGL2 F.scene.mount returns false and the page keeps its printed diagram.
+ * The first time the scene is built a few milliseconds a frame, after the page is on screen: meanwhile mount
+ * returns "soon", the page shows the printed diagram, and the call it was given says when the scene is there. */
 (function () {
   const F = window.F;
   const TAU = Math.PI * 2;
@@ -249,14 +251,41 @@
   /* ---------- the scene ---------- */
   const FLOAT = 9.5, REST = 4.5, FALL = 1.5, STAGGER = 0.9, REGROUP = 1.1; // seconds
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-  let S = null, dead = false;
+  const SLICE = 8; // ms of building in each frame: an old phone still answers between two of them
+  let S = null, dead = false, work = null, asked = 0;
 
-  function create() {
-    const g = context();
-    if (!g) return null;
-    const { cv, gl } = g, M = {};
-    for (const k of Object.keys(MAKE)) M[k] = mesh(gl, MAKE[k]);
-    return { cv, gl, M, slab: mesh(gl, (m) => box(m, [0, -0.17, 0], [4.27, 0.17, 4.27])), piece: program(gl, VS, FS), floor: program(gl, VS, FLOOR), turk: Object.fromEntries(Object.entries(F.turk.PARTS).map(([k, make]) => [k, mesh(gl, make)])), wood: program(gl, VS, F.turk.FS), pieces: [], t: 0, play: F.turk.START_AT, want: 0, clock: 0, hold: false, look: [0, 0], aim: [0, 0], col: null };
+  /** Every mesh and shader of the scene, one at each step; the value it ends with is the scene. */
+  function* create({ cv, gl }) {
+    const M = {}, turk = {};
+    for (const k of Object.keys(SHELL)) { M[k] = mesh(gl, MAKE[k]); yield; }
+    for (const [k, make] of Object.entries(F.turk.PARTS)) { turk[k] = mesh(gl, make); yield; }
+    const slab = mesh(gl, (m) => box(m, [0, -0.17, 0], [4.27, 0.17, 4.27]));
+    const piece = program(gl, VS, FS); yield;
+    const floor = program(gl, VS, FLOOR); yield;
+    const wood = program(gl, VS, F.turk.FS); yield;
+    if (gl.isContextLost()) throw new Error("context lost");
+    return { cv, gl, M, slab, piece, floor, turk, wood, pieces: [], t: 0, play: F.turk.START_AT, want: 0, clock: 0, hold: false, look: [0, 0], aim: [0, 0], col: null };
+  }
+  const fail = (e) => { console.warn("scene", e); dead = true; S = work = null; return false; };
+  /** Goes on with the scene, a slice after each painted frame, until it is whole or the page is left. What is
+   *  built stays for the next visit, and a later call (another band, another visit) takes the place of this one. */
+  function build(done) {
+    const mine = ++asked;
+    const slice = () => {
+      if (mine !== asked) return;
+      try {
+        const end = performance.now() + SLICE;
+        let r;
+        do r = work.next(); while (!r.done && performance.now() < end);
+        if (!r.done) return next();
+        S = r.value; work = null;
+        S.wake = stage(S.cv, { step, draw, paint: () => (S.col = colours()), lost: () => (dead = true) });
+      } catch (e) { fail(e); }
+      done();
+    };
+    const next = () => requestAnimationFrame(() => setTimeout(slice, 0));
+    F.onLeave(() => { if (mine === asked) asked++; });
+    next();
   }
 
   /** The page's own colours, whatever the theme (oklch included), as 0..1 triples. */
@@ -341,15 +370,16 @@
     S.want = want; S.clock = 0;
     S.pieces.forEach((p) => (p.wait = (p.radius / 6) * STAGGER));
   }
-  function mount(el, { fen, orientation }) {
+  /** True: the scene is in `el`. False: there will be none. "soon": it is being built, and `then` gets one of the other two. */
+  function mount(el, { fen, orientation }, then) {
     if (dead) return false;
-    try {
-      if (!S) {
-        S = create();
-        if (!S) { dead = true; return false; }
-        S.wake = stage(S.cv, { step, draw, paint: () => (S.col = colours()), lost: () => (dead = true) });
-      }
-    } catch (e) { console.warn("scene", e); dead = true; S = null; return false; }
+    if (!S) {
+      try {
+        if (!work) { const g = context(); if (!g) { dead = true; return false; } work = create(g); }
+      } catch (e) { return fail(e); }
+      build(() => then(mount(el, { fen, orientation })));
+      return "soon";
+    }
     const key = fen + orientation;
     if (S.key !== key) {
       S.pieces = regroup(S.pieces, place(fen, orientation), S.t);
@@ -367,6 +397,7 @@
       all.addEventListener("pointerenter", (e) => e.pointerType !== "touch" && hold(true));
       all.addEventListener("pointerleave", (e) => { S.aim = [0, 0]; if (e.pointerType !== "touch") hold(false); });
       all.addEventListener("focusin", (e) => e.target.matches(":focus-visible") && hold(true)); all.addEventListener("focusout", () => hold(false));
+      if (matchMedia("(hover: hover)").matches && all.matches(":hover")) hold(true); // it was pointed at before the scene came
       all.addEventListener("pointermove", (e) => { const r = S.cv.getBoundingClientRect(); S.aim = [((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1]; });
     }
     return true;

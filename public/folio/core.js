@@ -49,7 +49,8 @@
   // A population's share: a rare move is not one that nobody plays, nor a frequent one unanimous.
   F.chance = (p) => F.pct(p, (p > 0 && p < 0.01) || (p > 0.99 && p < 1) ? 1 : 0);
   F.pctv = (x100, d = 0) => (x100 == null || !Number.isFinite(+x100) ? "–" : F.state.lang === "es" ? F.n(+x100, d) + "\u00a0%" : F.n(+x100, d) + "%");
-  F.date = (ms, o = { day: "numeric", month: "short", year: "numeric" }) => (ms == null || !Number.isFinite(+ms) ? "" : new Intl.DateTimeFormat(F.state.lang === "es" ? "es-ES" : "en-GB", o).format(new Date(+ms)));
+  const df = {}; // a formatter costs far more than a date: one for each language and shape, as with nf
+  F.date = (ms, o = { day: "numeric", month: "short", year: "numeric" }) => { if (ms == null || !Number.isFinite(+ms)) return ""; const k = F.state.lang + JSON.stringify(o); df[k] = df[k] || new Intl.DateTimeFormat(F.state.lang === "es" ? "es-ES" : "en-GB", o); return df[k].format(new Date(+ms)); };
   F.dateShort = (ms) => F.date(ms, { day: "numeric", month: "short" });
   F.clockFmt = (s) => { if (s == null || !Number.isFinite(+s)) return "–"; s = Math.max(0, Math.round(+s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
   F.catName = (a) => F.lbl("cat." + a);
@@ -684,13 +685,47 @@
   };
   // Before any study is saved (the cover on a first visit) the footer's ex libris and lettering use a
   // classic game in the public domain: Morphy's "Opera game", Paris 1858, mate on move 17.
-  const OPERA = "e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#".split(" ");
+  // Written out move by move (move, squares, position after it): playing it again took an old phone 60 ms of the page change. A test plays it.
+  const OPERA = [
+    "e4 e2e4 rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+    "e5 e7e5 rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2",
+    "Nf3 g1f3 rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+    "d6 d7d6 rnbqkbnr/ppp2ppp/3p4/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+    "d4 d2d4 rnbqkbnr/ppp2ppp/3p4/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq d3 0 3",
+    "Bg4 c8g4 rn1qkbnr/ppp2ppp/3p4/4p3/3PP1b1/5N2/PPP2PPP/RNBQKB1R w KQkq - 1 4",
+    "dxe5 d4e5 rn1qkbnr/ppp2ppp/3p4/4P3/4P1b1/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 4",
+    "Bxf3 g4f3 rn1qkbnr/ppp2ppp/3p4/4P3/4P3/5b2/PPP2PPP/RNBQKB1R w KQkq - 0 5",
+    "Qxf3 d1f3 rn1qkbnr/ppp2ppp/3p4/4P3/4P3/5Q2/PPP2PPP/RNB1KB1R b KQkq - 0 5",
+    "dxe5 d6e5 rn1qkbnr/ppp2ppp/8/4p3/4P3/5Q2/PPP2PPP/RNB1KB1R w KQkq - 0 6",
+    "Bc4 f1c4 rn1qkbnr/ppp2ppp/8/4p3/2B1P3/5Q2/PPP2PPP/RNB1K2R b KQkq - 1 6",
+    "Nf6 g8f6 rn1qkb1r/ppp2ppp/5n2/4p3/2B1P3/5Q2/PPP2PPP/RNB1K2R w KQkq - 2 7",
+    "Qb3 f3b3 rn1qkb1r/ppp2ppp/5n2/4p3/2B1P3/1Q6/PPP2PPP/RNB1K2R b KQkq - 3 7",
+    "Qe7 d8e7 rn2kb1r/ppp1qppp/5n2/4p3/2B1P3/1Q6/PPP2PPP/RNB1K2R w KQkq - 4 8",
+    "Nc3 b1c3 rn2kb1r/ppp1qppp/5n2/4p3/2B1P3/1QN5/PPP2PPP/R1B1K2R b KQkq - 5 8",
+    "c6 c7c6 rn2kb1r/pp2qppp/2p2n2/4p3/2B1P3/1QN5/PPP2PPP/R1B1K2R w KQkq - 0 9",
+    "Bg5 c1g5 rn2kb1r/pp2qppp/2p2n2/4p1B1/2B1P3/1QN5/PPP2PPP/R3K2R b KQkq - 1 9",
+    "b5 b7b5 rn2kb1r/p3qppp/2p2n2/1p2p1B1/2B1P3/1QN5/PPP2PPP/R3K2R w KQkq b6 0 10",
+    "Nxb5 c3b5 rn2kb1r/p3qppp/2p2n2/1N2p1B1/2B1P3/1Q6/PPP2PPP/R3K2R b KQkq - 0 10",
+    "cxb5 c6b5 rn2kb1r/p3qppp/5n2/1p2p1B1/2B1P3/1Q6/PPP2PPP/R3K2R w KQkq - 0 11",
+    "Bxb5+ c4b5 rn2kb1r/p3qppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/R3K2R b KQkq - 0 11",
+    "Nbd7 b8d7 r3kb1r/p2nqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/R3K2R w KQkq - 1 12",
+    "O-O-O e1c1 r3kb1r/p2nqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR3R b kq - 2 12",
+    "Rd8 a8d8 3rkb1r/p2nqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR3R w k - 3 13",
+    "Rxd7 d1d7 3rkb1r/p2Rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2K4R b k - 0 13",
+    "Rxd7 d8d7 4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2K4R w k - 0 14",
+    "Rd1 h1d1 4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 1 14",
+    "Qe6 e7e6 4kb1r/p2r1ppp/4qn2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 2 15",
+    "Bxd7+ b5d7 4kb1r/p2B1ppp/4qn2/4p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 0 15",
+    "Nxd7 f6d7 4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16",
+    "Qb8+ b3b8 1Q2kb1r/p2n1ppp/4q3/4p1B1/4P3/8/PPP2PPP/2KR4 b k - 1 16",
+    "Nxb8 d7b8 1n2kb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2KR4 w k - 0 17",
+    "Rd8# d1d8 1n1Rkb1r/p4ppp/4q3/4p1B1/4P3/8/PPP2PPP/2K5 b k - 1 17",
+  ];
   let classic = null;
   F.classicGame = () => {
-    if (classic || !window.Chess) return classic;
-    const ch = new window.Chess(), startFen = ch.fen();
-    const plies = OPERA.map((san) => { const m = ch.move(san); return { san: m.san, uci: m.from + m.to + (m.promotion || ""), fen: ch.fen() }; });
-    return (classic = { id: "classic:opera-1858", classic: true, startFen, plies, color: "white", result: "win", white: { name: "Morphy" }, black: { name: "Brunswick, Isouard" } });
+    if (classic) return classic;
+    const plies = OPERA.map((row) => { const [san, uci, ...fen] = row.split(" "); return { san, uci, fen: fen.join(" ") }; });
+    return (classic = { id: "classic:opera-1858", classic: true, startFen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", plies, color: "white", result: "win", white: { name: "Morphy" }, black: { name: "Brunswick, Isouard" } });
   };
   F.footer = (meta) => {
     const ft = document.getElementById("colophon");

@@ -35,11 +35,16 @@
   function put(m, make, { rx = 0, ry = 0, rz = 0, at = [0, 0, 0], k = [1, 1, 1], as = 0 } = {}) {
     const from = m.length; make();
     const [cx, sx, cy, sy, cz, sz] = [Math.cos(rx), Math.sin(rx), Math.cos(ry), Math.sin(ry), Math.cos(rz), Math.sin(rz)];
-    const turn = (x, y, z) => { [y, z] = [y * cx - z * sx, y * sx + z * cx]; [x, y] = [x * cz - y * sz, x * sz + y * cz]; return [x * cy + z * sy, y, z * cy - x * sy]; };
-    for (let i = from; i < m.length; i += 9) for (const o of [0, 3, 6]) {
-      const was = m.slice(i + o, i + o + 3), len = o === 3 ? as || Math.hypot(...was) : 1;
-      const p = o ? norm(turn(was[0] / k[0], was[1] / k[1], was[2] / k[2])).map((v) => v * len) : turn(was[0] * k[0], was[1] * k[1], was[2] * k[2]).map((v, q) => v + at[q]);
-      for (let q = 0; q < 3; q++) m[i + o + q] = p[q];
+    // written out in numbers: it runs over every vertex of the cabinet, often twice, and an array for each was most of the scene's cost
+    for (let i = from; i < m.length; i += 3) {
+      const o = (i - from) % 9; // position, shading normal, outline normal
+      let x = m[i], y = m[i + 1], z = m[i + 2];
+      const len = o === 3 ? as || Math.hypot(x, y, z) : 1;
+      if (o) { x /= k[0]; y /= k[1]; z /= k[2]; } else { x *= k[0]; y *= k[1]; z *= k[2]; }
+      const y1 = y * cx - z * sx, z1 = y * sx + z * cx, x2 = x * cz - y1 * sz, y2 = x * sz + y1 * cz;
+      x = x2 * cy + z1 * sy; y = y2; z = z1 * cy - x2 * sy;
+      if (o) { const l = Math.hypot(x, y, z) || 1; m[i] = (x / l) * len; m[i + 1] = (y / l) * len; m[i + 2] = (z / l) * len; }
+      else { m[i] = x + at[0]; m[i + 1] = y + at[1]; m[i + 2] = z + at[2]; }
     }
   }
   const rod = (m, r, a, b, seg = 24) => lathe(m, [[0, a], [r, a], [r, b], [0, b]], seg);
