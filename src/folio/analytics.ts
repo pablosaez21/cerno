@@ -18,15 +18,8 @@ const WB_MODES = new Set(["first", "study", "review", "practice", "pass"]);
 const WB_OUTCOMES = new Set(["right", "wrong", "revealed"]);
 const WB_BANDS = new Set(["600-800", "800-1000", "1000-1200", "1200-1400", "1400-1600", "1600-1800", "1800-2000"]);
 const STATIC_HASH_ROUTES = new Set([
-  "card",
-  "contents",
-  "clock",
-  "level",
-  "analysing",
-  "method",
-  "errata",
-  "settings",
-  "exercises",
+  "cover", "preface", "card", "contents", "clock", "level", "analysing", "method", "settings",
+  "appendix", "game", "position", "finding", "train",
 ]);
 
 /** Reduces any pathname + Folio hash to a low-cardinality route with no game IDs or untrusted text. */
@@ -39,15 +32,8 @@ export function normalizeRoute(pathname: string, hash: string): string {
   const parts = withoutAnchor.replace(/^\/+/, "").split("/");
   const head = parts[0];
   if (!head) return "/";
-  if (head === "cover") return "/#/cover";
-  if (head === "preface") return "/#/preface";
-  if (head === "appendix") return "/#/appendix";
   if (head === "typesetting" || head === "sift") return "/#/sift";
   if (head === "single") return parts[1] === "train" ? "/#/single/train" : "/#/single";
-  if (head === "game") return "/#/game";
-  if (head === "position") return "/#/position";
-  if (head === "finding") return "/#/finding";
-  if (head === "train") return "/#/train";
   if (head === "chapter") return parts[1] && AREAS.has(parts[1]) ? `/#/chapter/${parts[1]}` : "/#/chapter";
   if (head === "exercises") return parts[1] && AREAS.has(parts[1]) ? `/#/exercises/${parts[1]}` : "/#/exercises";
   if (head === "workbook") {
@@ -77,7 +63,6 @@ export function classifyError(err: unknown): ErrorBucket {
 }
 
 let activeClient: PostHogClient | undefined;
-let initialized = false;
 let lastRoute: string | undefined;
 
 export interface InitOptions {
@@ -87,7 +72,7 @@ export interface InitOptions {
 }
 
 export function initAnalytics(opts: InitOptions = {}): boolean {
-  if (initialized) return true;
+  if (activeClient) return true;
   if (!opts.client && typeof window === "undefined") return false;
   const key = (opts.key ?? process.env.NEXT_PUBLIC_POSTHOG_KEY ?? "").trim();
   if (!key) return false;
@@ -107,7 +92,6 @@ export function initAnalytics(opts: InitOptions = {}): boolean {
       advanced_disable_feature_flags_on_first_load: true,
     });
     activeClient = client;
-    initialized = true;
     return true;
   } catch {
     return false;
@@ -115,7 +99,7 @@ export function initAnalytics(opts: InitOptions = {}): boolean {
 }
 
 export function track(event: string, properties?: Record<string, unknown>): void {
-  if (!initialized || !activeClient) return;
+  if (!activeClient) return;
   try {
     activeClient.capture(event, properties);
   } catch {
@@ -123,17 +107,14 @@ export function track(event: string, properties?: Record<string, unknown>): void
   }
 }
 
-export function trackPageview(pathname?: string, hash?: string, origin?: string): void {
-  if (!initialized || !activeClient) return;
-  const p = pathname ?? (typeof window !== "undefined" ? window.location.pathname : "/");
-  const h = hash ?? (typeof window !== "undefined" ? window.location.hash : "");
-  const o = origin ?? (typeof window !== "undefined" ? window.location.origin : "");
-  const route = normalizeRoute(p, h);
+export function trackPageview(pathname: string, hash: string, origin: string): void {
+  if (!activeClient) return;
+  const route = normalizeRoute(pathname, hash);
   if (route === lastRoute) return;
   lastRoute = route;
   track("$pageview", {
     route,
-    ...(o ? { $current_url: `${o}${route}` } : {}),
+    ...(origin ? { $current_url: `${origin}${route}` } : {}),
   });
 }
 
@@ -158,6 +139,5 @@ export function trackFolioEvent(event: string, properties?: Record<string, unkno
 
 export function resetAnalyticsForTest(): void {
   activeClient = undefined;
-  initialized = false;
   lastRoute = undefined;
 }
