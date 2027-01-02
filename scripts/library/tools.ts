@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as ort from "onnxruntime-web";
 import { MaiaRunner } from "../../src/core/maia-ort";
+import { positionFromFen } from "../../src/core/chess";
 import type { MaiaPrediction } from "../../src/core/maia";
 import { winPercentFor } from "../../src/core/winprob";
 import type { Score } from "../../src/core/types";
@@ -169,17 +170,14 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
 /* ---------- Lichess tablebase (build time only) ---------- */
 export interface TbMove {
   uci: string;
-  san: string;
   /** Category for the side to move AFTER the move (the opponent). */
   category: string;
-  dtz?: number | null;
   dtm?: number | null;
 }
 export interface TbResult {
   /** Distance to mate in plies, when the server has it (five pieces or fewer). */
   dtm?: number;
   category: string;
-  dtz?: number | null;
   moves: TbMove[];
 }
 
@@ -220,8 +218,8 @@ export class Tablebase {
         }
         throw new Error(`tablebase ${res.status} for ${fen}`);
       }
-      const j = (await res.json()) as { category: string; dtz?: number; dtm?: number; moves: TbMove[] };
-      const out: TbResult = { category: j.category, dtz: j.dtz, dtm: j.dtm, moves: j.moves.map((m) => ({ uci: m.uci, san: m.san, category: m.category, dtz: m.dtz, dtm: m.dtm })) };
+      const j = (await res.json()) as { category: string; dtm?: number; moves: TbMove[] };
+      const out: TbResult = { category: j.category, dtm: j.dtm, moves: j.moves.map((m) => ({ uci: m.uci, category: m.category, dtm: m.dtm })) };
       this.cache.set(fen, out);
       return out;
     }
@@ -248,12 +246,10 @@ export class Maia {
   }
   /** Policy (top moves to 99.5% mass) for Lichess blitz players at `elo` (both sides). */
   async policy(history: string[], elo: number): Promise<Record<string, number>> {
-    const fen = history[history.length - 1];
     const key = `${history.slice(-8).join("/")}|${elo}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
     const [p]: MaiaPrediction[] = await this.runner.predict([{ fens: history.slice(-8), eloSelf: elo, eloOppo: elo }]);
-    void fen;
     const ranked = Object.entries(p.policy).sort((a, b) => b[1] - a[1]);
     const out: Record<string, number> = {};
     let acc = 0;
@@ -267,11 +263,16 @@ export class Maia {
   }
 }
 
-/* ---------- shared by analyse.ts and select.ts ---------- */
+/* ---------- shared by the scripts of the library ---------- */
 export function hash(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
+}
+export function legalCount(fen: string): number {
+  let n = 0;
+  for (const [, dests] of positionFromFen(fen).allDests()) n += dests.size();
+  return n;
 }
 /** Regime 1 (600-800): one-move tactics, a quarter of two-move ones; above: two moves or more, a quarter of one-move ones. */
 export function fitsRegime(regime: number, id: string, line: string[]): boolean {

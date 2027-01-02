@@ -1,6 +1,8 @@
 // Stage 3 of the exercise library: picks the final positions of a band from the qualified ones,
 // re-checks each with a deeper search, and writes public/folio/library/<band>.json.
-// Usage: npx tsx scripts/library/select.ts <band> <work dir> [--dump "<dump names>"]
+// Usage: npx tsx scripts/library/select.ts <band> <work dir>
+// Env: PUZZLE_CSV (the .csv.zst puzzle file: without it puzzles are not traced to their game),
+//      PUZZLE_DUMP and GAME_DUMP (the dump names written in the band file).
 // Deterministic: ties are broken by a hash of the position id.
 import fs from "node:fs";
 import path from "node:path";
@@ -13,7 +15,7 @@ import {
 } from "../../src/core/library";
 import { CLASSIC_ENDGAMES, isMateTheme, isQuickestTheme } from "./classic-endgames";
 import { longestDefence, mateMoves } from "./mate-tables";
-import { EnginePoolNative, fitsRegime, flip, hash, Maia, practical, Tablebase } from "./tools";
+import { EnginePoolNative, fitsRegime, flip, hash, legalCount, Maia, practical, Tablebase } from "./tools";
 import { writeIndex } from "./write-index";
 
 const [bandId, work] = process.argv.slice(2);
@@ -27,12 +29,6 @@ const tb = new Tablebase(path.join(work, "cache", "tablebase-select.jsonl"));
 const PUZZLE_CSV = process.env.PUZZLE_CSV ?? "";
 const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 const turn = (fen: string) => fen.split(" ")[1];
-const legalCount = (fen: string) => {
-  const pos = positionFromFen(fen);
-  let n = 0;
-  for (const [, d] of pos.allDests()) n += d.size();
-  return n;
-};
 const inWindow = (p: number) => p >= DIFFICULTY.min && p <= DIFFICULTY.max;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- loose JSONL rows from analyse.ts; the built file is typed (LibraryItem) and checked by the data tests
 type Q = Record<string, any> & { id: string };
@@ -81,8 +77,7 @@ async function deepChoice(x: Q): Promise<{ ok: boolean; evals: Record<string, nu
   const gaps = Object.entries(evals).filter(([u]) => u !== x.best).map(([, w]) => best - w);
   const why = gaps.some((g) => g < DIFFICULTY.choiceGap) ? "gap_under_8_at_depth" : gaps.some((g) => g > STRATEGY_MAX_GAP) ? "gap_over_15_at_depth" : "kept";
   choiceChecks[why] = (choiceChecks[why] ?? 0) + 1;
-  const ok = Object.entries(evals).every(([u, w]) => u === x.best || (best - w >= DIFFICULTY.choiceGap && best - w <= STRATEGY_MAX_GAP));
-  return { ok, evals };
+  return { ok: why === "kept", evals };
 }
 
 /* ---------- every other legal move of an "accept" item: near (< LOSS_THRESHOLD) or loses, with its line ---------- */

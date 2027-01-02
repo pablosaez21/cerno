@@ -16,6 +16,7 @@ import { parseSan } from "chessops/san";
 import { fenOf, toStdUci } from "../../src/core/chess";
 import { bandById, lichessWindow } from "../../src/core/library";
 import { winPercentWhite } from "../../src/core/winprob";
+import { hash } from "./tools";
 
 const [dump, bandId, outFile] = process.argv.slice(2);
 if (!dump || !bandId || !outFile) {
@@ -54,13 +55,6 @@ function emit(rec: Record<string, unknown>) {
 
 function pieces(fen: string): number {
   return fen.split(" ")[0].replace(/[^a-zA-Z]/g, "").length;
-}
-
-// Deterministic per-game sampler (no Math.random: the build must be reproducible).
-function hash(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
 }
 
 function processGame() {
@@ -114,7 +108,8 @@ function processGame() {
   const clockBefore = (i: number) => (i >= 2 ? rows[i - 2].clock : undefined);
   const base = Number((header("TimeControl") ?? "0+0").split("+")[0]);
   const h = hash(gameId);
-  // Up to four level positions per game (plies chosen by a hash of the game id).
+  // Up to four level positions per game (plies chosen by a hash of the game id, not
+  // Math.random: the build must be reproducible).
   const span = Math.min(50, rows.length - 16);
   const quietPicks = new Set(rows.length > 30 ? [0, 1, 2, 3].map((k) => 14 + ((h >>> (k * 7)) % span)) : []);
   for (let i = 0; i < rows.length; i++) {
@@ -140,7 +135,7 @@ function processGame() {
     if (loss >= 15 && before >= 30 && before <= 85) emit({ kind: "defense", ...rec });
     // A capture or check that cost 10+ in a level position: "nothing there" candidate.
     else if (loss >= 10 && (r.capture || r.check) && before >= 35 && before <= 70) emit({ kind: "quiet_trap", ...rec });
-    // One level position per game, away from captures: strategy / quiet candidate.
+    // Up to four level positions per game, away from captures: strategy / quiet candidate.
     if (quietPicks.has(i) && before >= 30 && before <= 70 && !r.capture && !(i > 0 && rows[i - 1].capture) && !(i > 0 && rows[i - 1].check)) emit({ kind: "quiet", ...rec });
   }
 }
