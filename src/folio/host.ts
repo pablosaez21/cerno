@@ -9,6 +9,7 @@ import { buildFolioData, FOLIO_DATA_VERSION, ladderTargets, type FolioData, type
 import { buildReport, type Report } from "@/core/report";
 import type { TimeClass } from "@/core/types";
 import { defaultPoolSize, type EnginePool, type LoadMode } from "@/core/engine";
+import { clearLocalCloudAndProgress } from "@/cloud/local-store";
 import { createCloudController, type CloudController } from "@/cloud/sync";
 import { classifyError, initAnalytics, track, trackFolioEvent } from "./analytics";
 import { keepScreenAwake } from "./awake";
@@ -393,6 +394,11 @@ function createApp() {
   async function wipeLocalDevice(): Promise<void> {
     abort?.abort();
     calibrating?.abort.abort();
+    const clearProgress = () => {
+      const local = storage("localStorage");
+      if (local) clearLocalCloudAndProgress(local);
+    };
+    clearProgress();
     await new Promise<void>((resolve) => {
       const req = indexedDB.deleteDatabase("cerno");
       req.onsuccess = req.onerror = () => resolve();
@@ -400,14 +406,8 @@ function createApp() {
       // one closes, but the page does not wait for it forever.
       req.onblocked = () => setTimeout(resolve, 3000);
     });
-    try {
-      Object.keys(localStorage)
-        .filter((k) => k.startsWith("cernod.ex.") || k.startsWith("cernod.wb.") || k === "cernod.lastInput" || k.startsWith("cerno.cloud."))
-        .forEach((k) => localStorage.removeItem(k));
-      unblockMaia(localStorage);
-    } catch {
-      // Storage blocked: nothing to delete.
-    }
+    clearProgress(); // Again: what a sync in flight wrote meanwhile.
+    unblockMaia(storage("localStorage"));
     location.hash = "#/";
     location.reload();
   }
