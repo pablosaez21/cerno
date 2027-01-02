@@ -2,14 +2,12 @@
 import { abortError } from "./async";
 import { workerDeadline } from "./browser";
 import type { MaiaPrediction } from "./maia";
+import { joinPrefetch, prefetching, type PinnedFile } from "./maia-files";
 import type { MaiaQuery } from "./maia-ort";
 import type { MaiaWorkerIn, MaiaWorkerOut } from "./maia-worker";
 
-export interface MaiaModelInfo {
+export interface MaiaModelInfo extends PinnedFile {
   id: string;
-  url: string;
-  sha256: string;
-  bytes: number;
 }
 
 /** Models exported from the official weights by scripts/maia/export.py. */
@@ -21,7 +19,8 @@ export const MAIA_MODELS: Record<"maia3-5m" | "maia3-23m", MaiaModelInfo> = {
 export interface MaiaLoadOptions {
   preferWebGpu?: boolean;
   singleThread?: boolean;
-  onProgress?: (loaded: number, total?: number) => void;
+  /** Bytes of the model and its runtime, together. */
+  onProgress?: (loaded: number, total: number) => void;
   /** Owns the worker throughout loading, inference and release. */
   signal?: AbortSignal;
 }
@@ -71,6 +70,7 @@ export class MaiaClient {
 
   static async load(model: MaiaModelInfo, opts: MaiaLoadOptions = {}): Promise<MaiaClient> {
     if (opts.signal?.aborted) return Promise.reject(abortError());
+    if (prefetching()) await joinPrefetch(model, opts.onProgress, opts.signal);
     // Built by scripts/copy-maia.mjs from src/core/maia-worker.ts.
     const worker = new Worker("/maia-worker.js", { type: "module" });
     return new Promise((resolve, reject) => {
@@ -87,7 +87,7 @@ export class MaiaClient {
         const m = e.data;
         if (m.type === "progress") {
           deadline.reset();
-          opts.onProgress?.(m.loaded, m.total ?? model.bytes);
+          opts.onProgress?.(m.loaded, m.total);
         } else if (m.type === "ready") {
           deadline.stop();
           opts.signal?.removeEventListener("abort", onAbort);

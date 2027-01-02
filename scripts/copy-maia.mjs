@@ -8,6 +8,8 @@ import { build } from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
 
+const sha = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
+
 // The workers are bundled here, not by Next: Turbopack emits `new URL("x.ts")` as a raw asset.
 await build({
   entryPoints: [
@@ -28,6 +30,13 @@ await build({
 const ort = path.resolve("node_modules/onnxruntime-web/dist");
 const used = new Set(fs.readFileSync("public/maia-worker.js", "utf8").match(/ort-wasm-simd-threaded[\w.]*\.(?:mjs|wasm)/g));
 for (const ext of [".mjs", ".wasm"]) if (![...used].some((f) => f.endsWith(ext))) throw new Error(`maia: the worker names no ${ext} runtime`);
+// The worker downloads the runtime itself and checks it against a pin (src/core/maia-files.ts).
+const pins = fs.readFileSync("src/core/maia-files.ts", "utf8");
+for (const f of used) {
+  if (!f.endsWith(".wasm")) continue;
+  const hash = sha(fs.readFileSync(path.join(ort, f)));
+  if (!pins.includes(f) || !pins.includes(hash)) throw new Error(`maia: MAIA_RUNTIME in src/core/maia-files.ts must name ${f} with SHA-256 ${hash}`);
+}
 fs.rmSync("public/ort", { recursive: true, force: true });
 fs.mkdirSync("public/ort", { recursive: true });
 for (const f of used) fs.copyFileSync(path.join(ort, f), path.join("public/ort", f));
@@ -37,7 +46,6 @@ const MODELS = {
   "maia3-23m.onnx": "4e33890fea9f813d44d0d38e9d01f9da725311469152eaa5f80e4d77ffeaf04b",
 };
 fs.mkdirSync("public/models", { recursive: true });
-const sha = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 for (const [name, hash] of Object.entries(MODELS)) {
   const dest = path.join("public/models", name);
   if (fs.existsSync(dest) && sha(fs.readFileSync(dest)) === hash) continue;
