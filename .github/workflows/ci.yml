@@ -15,6 +15,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          # main installs every time: npm's downloads at least are kept
+          cache: ${{ github.event_name == 'push' && 'npm' || '' }}
       # The installed tree, not npm's download cache: `npm ci` took a third of the run.
       # Any change to the lockfile or to the Node version installs from scratch, and main always
       # does: a broken clean install cannot hide behind the cache.
